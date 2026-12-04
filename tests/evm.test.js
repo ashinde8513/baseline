@@ -927,9 +927,17 @@ test('the same budget on every element line passes the BAC check when either rea
   assert.equal(check(bad, 'bac-column').items.length, 1);
 });
 
-test('a WBS column named with a description word in brackets, or the other way round, is the WBS column', () => {
-  for (const h of ['Work Package (WBS)', 'Work Package (WBS ID)', 'WBS ID (Description)']) assert.equal(B.resolveHeader(h), 'wbs', h);
+test('a column whose brackets say WBS is the WBS column only when the file has no other', () => {
+  assert.equal(B.resolveHeader('WBS ID (Description)'), 'wbs');
   assert.equal(B.resolveHeader('WBS (Name)'), 'name');   // read whole, as "WBS name"
-  const r = ok('Work Package (WBS),Description,Period,BCWS,BCWP,ACWP\n1.1,Design,2026-01,100,90,95\n');
-  assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']]);
+  for (const h of ['Work Package (WBS)', 'Work Package (WBS ID)', 'Task (WBS)']) {
+    const r = ok(`${h},Description,Period,BCWS,BCWP,ACWP\n1.1,Design,2026-01,100,90,95\n`);
+    assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']], h);
+    assert.deepEqual(ok(`${h},Period,BCWS,BCWP,ACWP\n1.1,2026-01,100,90,95\n`).raw.leaves.map(l => l.wbs), ['1.1'], h + ' alone');
+  }
+  // Beside a real WBS column, a description that mentions WBS in brackets stays the name: the file is not refused for two WBS columns.
+  for (const h of ['Description (WBS)', 'Name (WBS Element)', 'Title (WBS)']) {
+    const r = ok(`WBS ID,${h},Period,BCWS,BCWP,ACWP,BAC\n1.1,Design,2026-01,100,90,95,500\n`);
+    assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']], h);
+  }
 });

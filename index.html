@@ -595,7 +595,6 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
   const base = f => f.replace(/^(cum|cur)_|_hours$/g, '');   // "Current Month Actual Cost (AC)": the same measure, so the qualifier stays
   if (!a || !b || base(a) === base(b)) return b;
   if (a === 'bac' && base(b) === 'bcws') return 'bac';
-  if ([a, b].includes('wbs') && [a, b].includes('name')) return 'wbs';   // "Work Package (WBS)" and "WBS ID (Description)" both hold the id
   return base(a) in MEASURES && base(b) in MEASURES ? null : b;   // "Planned Value (Month)" is still planned value
 }
 // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total". A name such as "Total station survey" is kept.
@@ -607,9 +606,11 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   const rows = parseTable(text), errors = [], warnings = [];
   const none = {errors: [{msg: 'No data rows found.', fix: 'Paste a header row and at least one row of data, or choose a CSV file.'}], warnings, raw: null};
   if (rows.length < 2) return none;
-  const head = rows[0].cells, map = {}, ignored = [];
+  const head = rows[0].cells, map = {}, ignored = [], fields = head.map(h => resolveHeader(h));
+  // "Work Package (WBS)" is the id column when the file has no other WBS column. Beside one, "Description (WBS)" stays a name.
+  if (!fields.includes('wbs')) { const i = fields.findIndex((f, i) => (f === 'name' || !f) && /\(\s*wbs\b/i.test(head[i])); if (i >= 0) fields[i] = 'wbs'; }
   head.forEach((h, i) => {
-    const f = resolveHeader(h);
+    const f = fields[i];
     if (!f) { if (h) ignored.push(h); }
     else if (map[f] != null) errors.push({row: rows[0].line, col: h, msg: `Two columns both read as ${fieldName(f)}: "${head[map[f]]}" and "${h}".`, fix: 'Remove or rename one of them.'});
     else map[f] = i;
