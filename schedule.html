@@ -730,7 +730,7 @@ const SH = (() => {
       na ? {na} : {ok: bei >= 0.95, value: bei, show: beiShow,
         brief: noBase.length && due.filter(t => t.af != null && t.af <= status).length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
         note: `${plural(finished.length, 'task')} complete ÷ ${due.length} baselined to finish by ${fmt(status)}${unbased.length ? `, plus ${unbased.length} with no baseline finish` : ''}.`,
-        tasks: [...due.filter(t => t.af == null).map(t => hit(t, `Baselined to finish ${fmt(t.bf)}, not finished`)), ...noBase.map(t => hit(t, 'No baseline finish, so it counts as due'))]});
+        tasks: [...due.filter(t => t.af == null || t.af > status).map(t => hit(t, `Baselined to finish ${fmt(t.bf)}, ${t.af == null ? 'not finished' : `finished ${fmt(t.af)}, after the status date`}`)), ...noBase.map(t => hit(t, 'No baseline finish, so it counts as due'))]});
 
     const flagged = new Map();   // task id -> the checks that name it
     for (const c of checks) for (const h of c.tasks) { const f = flagged.get(h.id) || []; if (!f.includes(c.n)) flagged.set(h.id, [...f, c.n]); }
@@ -761,7 +761,7 @@ const SH = (() => {
     if (!ends.length) return [];
     const ym = n => { const d = new Date(n * DAY); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
     const done = real.filter(t => t.af != null && t.af <= status), out = [];
-    // A sentinel or mistyped year must not stretch the plot: at most 20 years back and 30 years on from the status date.
+    // A placeholder or mistyped year must not stretch the plot: at most 20 years back and 30 years on from the status date.
     const from = Math.max(ym(min([...ends, ...real.flatMap(t => [t.bs, t.s, t.as]).filter(v => v != null)])), ym(status) - 240), to = Math.min(ym(max(ends)), ym(status) + 360);
     for (let m = from; m <= to; m++) {
       const first = Date.UTC(Math.floor(m / 12), m % 12, 1) / DAY, end = Date.UTC(Math.floor(m / 12), m % 12 + 1, 0) / DAY;

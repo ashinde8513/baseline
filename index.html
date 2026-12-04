@@ -498,7 +498,7 @@ function money(v, d = 2) {
 }
 const signed = (v, d) => { if (v == null) return 'n/a'; const m = money(v, d); return v > 0 && m !== '$0' ? '+' + m : m; };   // nor does a variance that rounds to zero
 const pct = (v, d = 1) => { if (v == null) return 'n/a'; const t = Math.abs(v * 100).toFixed(d); return `${v < 0 && +t ? MINUS : ''}${t}%`; };
-const idx = v => v == null ? 'n/a' : (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+const idx = v => v == null ? 'n/a' : (v < 0 && Math.abs(v) >= 0.005 ? MINUS : '') + Math.abs(v).toFixed(2);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const periodLabel = (p, short) => p ? `${MON[+p.slice(5, 7) - 1]} ${short ? p.slice(2, 4) : p.slice(0, 4)}` : '';
 const addMonths = (p, n) => { const t = +p.slice(0, 4) * 12 + +p.slice(5, 7) - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
@@ -595,6 +595,7 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
   const base = f => f.replace(/^(cum|cur)_|_hours$/g, '');   // "Current Month Actual Cost (AC)": the same measure, so the qualifier stays
   if (!a || !b || base(a) === base(b)) return b;
   if (a === 'bac' && base(b) === 'bcws') return 'bac';
+  if ([a, b].includes('wbs') && [a, b].includes('name')) return 'wbs';   // "Work Package (WBS)" and "WBS ID (Description)" both hold the id
   return base(a) in MEASURES && base(b) in MEASURES ? null : b;   // "Planned Value (Month)" is still planned value
 }
 // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total". A name such as "Total station survey" is kept.
@@ -615,14 +616,16 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   });
   const has = f => map[f] != null, cellOf = (r, f) => map[f] == null ? '' : r.cells[map[f]] ?? '';
   const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
-  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || !cellOf(r, 'wbs') && TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
+  // A total row goes whatever its WBS cell holds ("All", "1", "-"): counted as a work package it would double every figure. The warning names the rows.
+  const isTotal = r => TOTAL.test(cellOf(r, 'wbs')) || TOTAL.test(cellOf(r, 'name'));
+  const data = rows.slice(1).filter(r => !isTotal(r)), left = rows.slice(1).filter(isTotal), totals = left.length;
   if (!data.length) return none;
   const three = p => ['bcws', 'bcwp', 'acwp'].every(m => has(p + m)), both = has('period') && three('cur_') && three('cum_');
   const pers = new Set(has('period') ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
-  // One period is a snapshot with a date on it when the file has current and cumulative columns, or to-date values and a bac on every row.
-  // Read as time-phased, such a file would take its to-date BCWS as the whole budget. A blank bac would drop that row's budget, so it stays time-phased.
-  const everyBac = () => data.every(r => Number.isFinite(parseNum(cellOf(r, 'bac'))));
-  const snap = pers.size === 1 && !pers.has(null) && (both || has('bac') && (three('cum_') || three('')) && everyBac());
+  // One period is a snapshot with a date on it when the file has current and cumulative columns, or to-date values and a bac column in use.
+  // Read as time-phased, such a file would take its to-date BCWS as the whole budget. A work package with no bac at all is handled after the rows are read.
+  const someBac = () => data.some(r => Number.isFinite(parseNum(cellOf(r, 'bac'))));
+  const snap = pers.size === 1 && !pers.has(null) && (both || has('bac') && (three('cum_') || three('')) && someBac());
   const A = has('period') && !snap;
   const col = (m, order) => order.map(p => p + m).find(has);
   const order = A ? ['', 'cur_', 'cum_'] : ['cum_', ''];
@@ -638,7 +641,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     errors.push({msg: `BCWS, BCWP and ACWP are read from "${head[map[M.s]]}", "${head[map[M.p]]}" and "${head[map[M.a]]}", which mix cumulative and per-period values.`, fix: 'All three must be current-period or all three cumulative. Rename or remove columns so they match.'});
   if (errors.length) return {errors, warnings, raw: null};
   if (snap) warnings.push(both ? 'The file has one period and both current and cumulative columns, so it was read as a snapshot.'
-    : 'The file has one period and a bac on every row, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.');
+    : 'The file has one period and a bac column, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.');
   else if (both) warnings.push("The cumulative columns were not used: the file also has current-period columns, read as each period's value.");
   if (!A && !snap && !has('cum_bcws')) warnings.push('There is no period column, so BCWS, BCWP and ACWP were read as cumulative to date.');
 
@@ -676,12 +679,16 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   if (errors.length) return {errors, warnings, raw: null};
   if (!A) {
     const by = new Map();
-    for (const l of leaves.values()) by.set(l.wbs, [...(by.get(l.wbs) || []), l.bac]);
-    const rep = [...by].filter(([, v]) => v.length > 1 && v[0] && v.every(x => x === v[0])).map(([w]) => w);
+    for (const l of leaves.values()) by.set(l.wbs, [...(by.get(l.wbs) || []), l]);
+    const rep = [...by].filter(([, g]) => g.length > 1 && g[0].bac && g.every(l => l.bac === g[0].bac)).map(([w]) => w);
+    // A work package with no bac on any row has no stated budget. Its BCWS to date is the least the budget can be, and the page says so.
+    // A blank bac beside a stated one in the same work package is zero: the budget sits on the other row.
+    const bare = [...by].filter(([, g]) => g.every(l => l.bac == null) && g.some(l => l.cum.s > 0)).map(([w, g]) => { for (const l of g) if (l.cum.s > 0) l.bac = l.cum.s; return w; });
+    if (bare.length) warnings.push(`${bare.length} work package${bare.length > 1 ? 's have' : ' has'} no bac (${bare.slice(0, 3).join(', ')}${bare.length > 3 ? ' and others' : ''}), so BCWS to date was used as the budget. Fill in the bac column: BAC is understated otherwise.`);
     if (rep.length) warnings.push(`${rep.length} work package${rep.length > 1 ? 's carry' : ' carries'} the same bac on every element row (${rep.slice(0, 3).join(', ')}${rep.length > 3 ? ' and others' : ''}). Each row's bac was read as that row's own budget. If it is the work package budget repeated, keep it on one row only: BAC is overstated otherwise.`);
   }
   if (dupes) warnings.push(`${dupes} repeated row${dupes > 1 ? 's' : ''} for the same work package, element and period ${dupes > 1 ? 'were' : 'was'} added together.`);
-  if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out: totals are computed from the work packages.`);
+  if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out (row${totals > 1 ? 's' : ''} ${left.slice(0, 5).map(r => r.line).join(', ')}${totals > 5 ? ' and others' : ''}): totals are computed from the work packages. Rename a row if it is a work package.`);
   if (ignored.length) warnings.push(`Columns not used: ${ignored.join(', ')}.`);
   const all = [...leaves.values()];
   const raw = {shape: A ? 'A' : 'B', leaves: all, ignored, count: data.length, periods: [], gaps: [],
@@ -793,9 +800,12 @@ function analyze(raw, opts = {}) {
   const model = {shape: raw.shape, periods: P, si, last, status: A ? P[si] : null, mode, T, has: raw.has, leaves, gaps: raw.gaps, count: raw.count,
                  depth: Math.max(...leaves.map(l => l.wbs.split('.').length))};
   model.warnings = [];
-  const byWbs = new Map();   // a budget repeated on every element row of a work package is counted once
-  for (const l of leaves) if (l.bacGiven != null) byWbs.set(l.wbs, [...(byWbs.get(l.wbs) || []), l.bacGiven]);
-  const bacCol = [...byWbs.values()].reduce((t, v) => t + (v.length > 1 && v.every(x => x === v[0]) ? v[0] : v.reduce((a, x) => a + x, 0)), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
+  // The same budget on every element row of a work package is each row's own budget or the work package's budget repeated.
+  // The reading nearer the BCWS in the file is used, so neither layout raises a false alarm.
+  const byWbs = new Map();
+  for (const l of leaves) if (l.bacGiven != null) byWbs.set(l.wbs, [...(byWbs.get(l.wbs) || []), l]);
+  const stated = g => { const all = g.reduce((t, l) => t + l.bacGiven, 0), one = g[0].bacGiven, bcws = g.reduce((t, l) => t + l.x.bac, 0); return g.length > 1 && g.every(l => l.bacGiven === one) && Math.abs(one - bcws) < Math.abs(all - bcws) ? one : all; };
+  const bacCol = [...byWbs.values()].reduce((t, g) => t + stated(g), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
   const usd = v => '$' + Math.round(v).toLocaleString('en-US');   // whole dollars: rounded to thousands, the two totals can read the same
   if (A && raw.has.bac && bacCol > bcwsAll * 1.005) model.warnings.push(`The bac column totals ${usd(bacCol)} but the BCWS in the file totals ${usd(bcwsAll)}. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.`);
   model.total = makeNode(model, 'total', 'total', leaves, {id: '', name: 'Total'});
@@ -853,12 +863,13 @@ function integrity(model) {   // cost-side data checks, each listing the offendi
   add('earned-over-budget', 'Earned value stays within the budget', 'A work package cannot earn more than its budget at completion.',
       wps.filter(w => w.x.cum.p > w.x.bac + 0.5).map(w => it(w, `BCWP ${f(w.x.cum.p)} against BAC ${f(w.x.bac)}`)));
   add('bac-column', 'The BAC column matches the time-phased budget', 'A stated BAC should equal the sum of BCWS over all periods.',
-      (() => {   // a budget repeated on each element line of a work package is compared once, with the work package's BCWS
+      (() => {   // the same budget on every element line is each line's own budget or the work package's budget repeated: either reading may tie
         const by = new Map(), bad = [];
         for (const l of model.leaves) if (A && l.bacGiven != null) by.set(l.wbs, [...(by.get(l.wbs) || []), l]);
         for (const g of by.values()) {
-          const pairs = g.length > 1 && g.every(l => l.bacGiven === g[0].bacGiven) ? [[g[0], g.reduce((t, l) => t + l.x.bac, 0)]] : g.map(l => [l, l.x.bac]);
-          for (const [l, bcws] of pairs) if (Math.abs(l.bacGiven - bcws) > 1) bad.push({id: l.wbs, name: l.name, detail: `BAC column ${f(l.bacGiven)}, time-phased BCWS ${f(bcws)}`});
+          const sum = g.reduce((t, l) => t + l.x.bac, 0), off = g.filter(l => Math.abs(l.bacGiven - l.x.bac) > 1), same = g.length > 1 && g.every(l => l.bacGiven === g[0].bacGiven);
+          if (!same) for (const l of off) bad.push({id: l.wbs, name: l.name, detail: `BAC column ${f(l.bacGiven)}, time-phased BCWS ${f(l.x.bac)}`});
+          else if (off.length && Math.abs(g[0].bacGiven - sum) > 1) bad.push({id: g[0].wbs, name: g[0].name, detail: `BAC column ${f(g[0].bacGiven)}, time-phased BCWS ${f(sum)}`});
         }
         return bad;
       })(),

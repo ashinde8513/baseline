@@ -330,6 +330,9 @@ test('BEI names missing baselines when they drive the result', () => {
   const late = ['id,name,baseline_finish,actual_finish', ...Array.from({length: 20}, (_, i) => `${i + 1},T${i + 1},2026-06-10,2026-07-15`), '21,No baseline,,'].join('\n');
   const lateBei = check(run(late, {status: D('2026-06-30')}), 'bei');
   assert.deepEqual([lateBei.show, lateBei.brief], ['0.00', 'work is finishing behind the baseline (BEI 0.00)']);
+  // The 20 late finishes are listed as evidence, each with its date, and the task with no baseline follows.
+  assert.equal(lateBei.tasks.length, 21);
+  assert.equal(lateBei.tasks[0].why, 'Baselined to finish 10 Jun 2026, finished 15 Jul 2026, after the status date');
   assert.equal(behind.tasks[0].why, 'Baselined to finish 12 Jun 2026, not finished');
 });
 
@@ -387,7 +390,7 @@ test('circular logic names the loop, not the tasks after it', () => {
 
 test('the finish curve stays near the status date', () => {
   const status = D('2026-06-15');
-  // A sentinel finish in 9999 stops 30 years after the status month: June 2026 to June 2056 is 361 months.
+  // A placeholder finish in 9999 stops 30 years after the status month: June 2026 to June 2056 is 361 months.
   const far = SH.curve(SH.parse('id,baseline_finish,finish\n1,2026-06-30,9999-12-31\n').tasks, status);
   assert.deepEqual([far.length, far[0].label, far.at(-1).label], [361, 'Jun 2026', 'Jun 2056']);
   // A start typed as 1900 begins 20 years before the status month: June 2006 to June 2026 is 241 months.

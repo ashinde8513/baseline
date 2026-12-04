@@ -613,7 +613,7 @@ test('formatting: money, percent, index and the CSV formula guard', () => {
   assert.equal(B.money(0), '$0'); assert.equal(B.money(2.5e9), '$2.50B'); assert.equal(B.money(null), 'n/a');
   assert.equal(B.money(-0.4), '$0'); assert.equal(B.money(-0.5), '−$1');   // an amount that rounds to zero carries no minus sign
   assert.deepEqual([B.signed(0.4), B.signed(-0.4), B.signed(0.6), B.signed(-0.6)], ['$0', '$0', '+$1', '−$1']);
-  assert.deepEqual([B.pct(-0.0004), B.pct(-0.0006), B.pct(0.0004), B.idx(-0.001), B.idx(-0.006)], ['0.0%', '−0.1%', '0.0%', '0.00', '-0.01']);
+  assert.deepEqual([B.pct(-0.0004), B.pct(-0.0006), B.pct(0.0004), B.idx(-0.001), B.idx(-0.006), B.idx(-0.5), B.idx(1.234)], ['0.0%', '−0.1%', '0.0%', '0.00', '−0.01', '−0.50', '1.23']);   // one minus sign everywhere
   // Below $10K every dollar shows: rounded to thousands, $1,500 would read as $2K and $1,400 as $1K.
   assert.equal(B.money(1500), '$1,500'); assert.equal(B.money(-1400), '−$1,400'); assert.equal(B.money(9999), '$9,999'); assert.equal(B.money(9999.5), '$10K');
   assert.equal(B.signed(16200), '+$16K'); assert.equal(B.signed(-297000), '−$297K'); assert.equal(B.signed(0), '$0'); assert.equal(B.signed(null), 'n/a');
@@ -723,13 +723,13 @@ test('BCWS, BCWP and ACWP must all be per period or all cumulative', () => {
 
 test('total rows are left out and counted', () => {
   const r = ok('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,200\n2,50,50,40,50\nTotal,150,140,135,250\n');
-  assert.ok(r.warnings.includes('1 total row left out: totals are computed from the work packages.'));
+  assert.ok(r.warnings.includes('1 total row left out (row 4): totals are computed from the work packages. Rename a row if it is a work package.'));
   assert.equal(r.raw.count, 2); assert.equal(r.raw.leaves.length, 2);
   const t = B.analyze(r.raw).total.m;
   assert.deepEqual([t.bac, t.cum.bcws, t.cum.bcwp, t.cum.acwp], [250, 150, 140, 135]);   // 200 + 50, 100 + 50, 90 + 50, 95 + 40: the Total row is not added again
   // "Subtotal" in the WBS column, and "Grand Total" as the name of a row with no WBS. A name that only starts with the word stays.
   const two = ok('wbs,name,bcws,bcwp,acwp,bac\n1,Design,100,90,95,200\nSubtotal,,100,90,95,200\n2,Total station survey,50,50,40,50\n,Grand Total,150,140,135,250\n');
-  assert.ok(two.warnings.includes('2 total rows left out: totals are computed from the work packages.'));
+  assert.ok(two.warnings.includes('2 total rows left out (rows 3, 5): totals are computed from the work packages. Rename a row if it is a work package.'));
   assert.deepEqual(two.raw.leaves.map(l => l.wbs), ['1', '2']);
   assert.equal(B.analyze(two.raw).total.m.bac, 250);
   const rows = w => ok(`wbs,bcws,bcwp,acwp,bac\n1,1,1,1,1\n${w},1,1,1,1\n`).raw.count;
@@ -738,7 +738,14 @@ test('total rows are left out and counted', () => {
   for (const w of ['Totalizer', 'Total cost', 'T1', '1.1 Totalizer']) assert.equal(rows(w), 2, w);
   const named = ok('wbs,name,bcws,bcwp,acwp,bac\n1,Design,100,90,95,200\n,Totals,100,90,95,200\n2,Total station survey,50,50,40,50\n');
   assert.deepEqual(named.raw.leaves.map(l => l.wbs), ['1', '2']);   // "Totals" as a name goes; "Total station survey" stays
-  assert.equal(ok('wbs,name,bcws,bcwp,acwp,bac\n1.1,Total,1,1,1,1\n1.2,Totals,1,1,1,1\n').raw.count, 2);   // a row with its own WBS id is never dropped for its name
+  // A total row goes whatever its WBS cell holds: an export often puts the parent id, "All" or a dash there. Kept, it would double every figure.
+  for (const w of ['All,Grand Total', '-,Total', 'N/A,Total', 'Project,Totals', '1,Total 1', '1,Subtotal']) {
+    const r = ok(`wbs,name,period,bcws,bcwp,acwp,bac\n1.1,A,2026-01,100,90,95,500\n1.2,B,2026-01,100,90,95,500\n${w},2026-01,200,180,190,1000\n`);
+    assert.equal(r.raw.count, 2, w); assert.equal(B.analyze(r.raw).total.m.bac, 1000, w);
+    assert.ok(r.warnings.includes('1 total row left out (row 4): totals are computed from the work packages. Rename a row if it is a work package.'), w);
+  }
+  const phased = ok('wbs,name,period,bcws,bcwp,acwp\n1.1,A,2026-01,100,90,95\n1.1,A,2026-02,100,90,95\nAll,Grand Total,2026-01,100,90,95\nAll,Grand Total,2026-02,100,90,95\n');
+  assert.equal(B.analyze(phased.raw).total.m.bac, 200);   // not 400
   // A file of nothing but total rows has no data.
   assert.match(B.load('wbs,bcws,bcwp,acwp,bac\nTotal,1,1,1,1\n').errors[0].msg, /No data rows/);
 });
@@ -839,7 +846,7 @@ test('one period with a bac column is a snapshot, whether the columns are cumula
   for (const head of ['wbs,period,Cum BCWS,Cum BCWP,Cum ACWP,bac', 'wbs,period,bcws,bcwp,acwp,bac']) {
     const r = ok(head + '\n1,2026-03,100,80,90,200\n');
     assert.equal(r.raw.shape, 'B', head);
-    assert.deepEqual(r.warnings, ['The file has one period and a bac on every row, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.'], head);
+    assert.deepEqual(r.warnings, ['The file has one period and a bac column, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.'], head);
     const t = B.analyze(r.raw).total.m;
     assert.deepEqual([t.bac, t.cum.bcws, t.cum.bcwp, t.cum.acwp], [200, 100, 80, 90], head);
     near(t.complete, 0.4, 1e-12, head); near(t.scheduled, 0.5, 1e-12, head); near(t.spent, 0.45, 1e-12, head);   // 80, 100 and 90 over 200
@@ -847,11 +854,24 @@ test('one period with a bac column is a snapshot, whether the columns are cumula
   // Two periods, or no bac column, is still a time-phased file.
   assert.equal(ok('wbs,period,bcws,bcwp,acwp,bac\n1,2026-02,50,40,45,200\n1,2026-03,50,40,45,200\n').raw.shape, 'A');
   assert.equal(ok('wbs,period,bcws,bcwp,acwp\n1,2026-03,100,80,90\n').raw.shape, 'A');
-  // A blank bac would drop that row's budget, so a file with any blank bac stays time-phased: BAC is the BCWS in the file, 500 + 800.
-  for (const [b1, b2] of [['', ''], ['1000', '']]) {
-    const r = ok(`wbs,name,period,bcws,bcwp,acwp,bac\n1.1,Design,2026-03,500,470,500,${b1}\n1.2,Build,2026-03,800,650,710,${b2}\n`);
-    assert.equal(r.raw.shape, 'A', `bac "${b1}" and "${b2}"`); assert.equal(B.analyze(r.raw).total.m.bac, 1300);
-  }
+  // A bac column with nothing in it is not in use: the file stays time-phased and BAC is the BCWS in the file, 500 + 800.
+  const empty = ok('wbs,name,period,bcws,bcwp,acwp,bac\n1.1,Design,2026-03,500,470,500,\n1.2,Build,2026-03,800,650,710,\n');
+  assert.equal(empty.raw.shape, 'A'); assert.equal(B.analyze(empty.raw).total.m.bac, 1300);
+  // One work package states 1000 and the other states nothing: a snapshot. The silent one takes its BCWS to date, 800, and the page says so.
+  const part = ok('wbs,name,period,bcws,bcwp,acwp,bac\n1.1,Design,2026-03,500,470,500,1000\n1.2,Build,2026-03,800,650,710,\n');
+  assert.equal(part.raw.shape, 'B'); assert.equal(B.analyze(part.raw).total.m.bac, 1800);
+  assert.ok(part.warnings.includes('1 work package has no bac (1.2), so BCWS to date was used as the budget. Fill in the bac column: BAC is understated otherwise.'));
+  // An accounting zero ("$ -") on a row with no planned work is a budget of zero, with nothing to warn about: BAC 500, 90 ÷ 500 = 18% complete.
+  const zero = ok('wbs\tname\tperiod\tbcws\tbcwp\tacwp\tbac\n1.1\tA\t2026-03\t100\t90\t95\t500\n1.2\tB\t2026-03\t0\t0\t10\t" $ -  "\n');
+  assert.equal(zero.raw.shape, 'B'); assert.ok(!zero.warnings.some(w => w.includes('no bac')));
+  const z = B.analyze(zero.raw).total.m; assert.equal(z.bac, 500); near(z.complete, 0.18, 1e-12);
+  // The work package budget on one element row and blank on the other: 500 + 300, the blank rows add nothing and nothing is warned.
+  const one = ok('wbs,name,element,period,bcws,bcwp,acwp,bac\n1.1,A,Labor,2026-03,100,90,95,500\n1.1,A,Material,2026-03,100,90,95,\n1.2,B,Labor,2026-03,50,40,45,300\n1.2,B,Material,2026-03,50,40,45,\n');
+  assert.equal(one.raw.shape, 'B'); assert.equal(B.analyze(one.raw).total.m.bac, 800);
+  assert.ok(!one.warnings.some(w => w.includes('no bac') || w.includes('same bac')));
+  // The same holds with no period column at all.
+  const plain = ok('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,500\n2,800,650,710,\n');
+  assert.equal(B.analyze(plain.raw).total.m.bac, 1300); assert.ok(plain.warnings.some(w => w.startsWith('1 work package has no bac (2)')));
 });
 
 test('a snapshot with the same bac on every element row of a work package says so', () => {
@@ -892,4 +912,24 @@ test('typing a program name updates the headline only; the full redraw waits for
   const input = html.match(/\$\('#program'\)\.addEventListener\('input', [^\n]*/)[0];
   for (const call of ['hero()', 'detail()', 'reports()', 'render()', 'refresh()']) assert.ok(!input.includes(call), call);
   assert.ok(html.includes("$('#program').addEventListener('change', render);"));
+});
+
+test('the same budget on every element line passes the BAC check when either reading ties', () => {
+  // Labor and Material each carry their own budget of 200, and each line's BCWS adds up to 200: nothing to flag.
+  const own = ok('wbs,name,element,period,bcws,bcwp,acwp,bac\n1.1,A,Labor,2026-01,100,90,95,200\n1.1,A,Labor,2026-02,100,90,95,200\n1.1,A,Material,2026-01,100,90,95,200\n1.1,A,Material,2026-02,100,90,95,200\n');
+  const M = B.analyze(own.raw);
+  assert.equal(check(M, 'bac-column').level, 'pass'); assert.deepEqual(M.warnings, []);
+  // The work package budget of 400 repeated on both lines also ties, as one figure against 400 of BCWS.
+  const rep = B.analyze(ok('wbs,name,element,period,bcws,bcwp,acwp,bac\n1.1,A,Labor,2026-01,100,90,95,400\n1.1,A,Labor,2026-02,100,90,95,400\n1.1,A,Material,2026-01,100,90,95,400\n1.1,A,Material,2026-02,100,90,95,400\n').raw);
+  assert.equal(check(rep, 'bac-column').level, 'pass'); assert.deepEqual(rep.warnings, []);
+  // 300 on both lines ties neither way: one finding for the work package.
+  const bad = B.analyze(ok('wbs,name,element,period,bcws,bcwp,acwp,bac\n1.1,A,Labor,2026-01,100,90,95,300\n1.1,A,Labor,2026-02,100,90,95,300\n1.1,A,Material,2026-01,100,90,95,300\n1.1,A,Material,2026-02,100,90,95,300\n').raw);
+  assert.equal(check(bad, 'bac-column').items.length, 1);
+});
+
+test('a WBS column named with a description word in brackets, or the other way round, is the WBS column', () => {
+  for (const h of ['Work Package (WBS)', 'Work Package (WBS ID)', 'WBS ID (Description)']) assert.equal(B.resolveHeader(h), 'wbs', h);
+  assert.equal(B.resolveHeader('WBS (Name)'), 'name');   // read whole, as "WBS name"
+  const r = ok('Work Package (WBS),Description,Period,BCWS,BCWP,ACWP\n1.1,Design,2026-01,100,90,95\n');
+  assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']]);
 });

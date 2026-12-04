@@ -12,8 +12,8 @@ Last updated: 2026-12-04
 - Private demo copies of both pages exist as Claude artifacts, visible to Arya only. They are the same files with the Content-Security-Policy line removed, because the artifact host sets its own.
 
 ## Validation (2026-12-04)
-- `node --test` from the repository root: 79 tests, 79 pass, 0 fail (47 earned value, 32 schedule), on Node 22 and Node 26. Expected values in the tests are worked out by hand.
-- Independent code review of both pages. The earned value formulas matched a separate implementation in 600 randomized runs. The schedule engine was run on 5,000 random networks and the review found no engine error. The review's findings were fixed: 16 on the earned value page (mostly input handling) and 13 on the schedule page (mostly results that could mislead, and weak tests). A second review of those fixes found 9 more issues, and a third review of that round found 10 (3 of them wrong readings of plausible files), all fixed and covered by tests. The third review compared the old and new code on about 100,000 generated headers, 4,000 numbers and 3,000 files. The last round of fixes has not had its own independent review.
+- `node --test` from the repository root: 81 tests, 81 pass, 0 fail (49 earned value, 32 schedule), on Node 22 and Node 26. Expected values in the tests are worked out by hand.
+- Independent code review of both pages. The earned value formulas matched a separate implementation in 600 randomized runs. The schedule engine was run on 5,000 random networks and the review found no engine error. The review's findings were fixed: 16 on the earned value page (mostly input handling) and 13 on the schedule page (mostly results that could mislead, and weak tests). A second review of those fixes found 9 more issues, and a third review of that round found 10 (3 of them wrong readings of plausible files), all fixed and covered by tests. The third review compared the old and new code on about 100,000 generated headers, 4,000 numbers and 3,000 files. A fourth review of that round found 9 more (3 of them wrong readings of plausible files), fixed and covered by tests; its own repro scripts were re-run on the fixed page and every case now reads as expected. This last round of fixes has not had its own independent review, and every earlier round needed one.
 - Browser checks from a local server at 1280, 768, 375 and 320 pixels, light and dark: no page-level horizontal scroll, no clipped or colliding chart labels, keyboard reachable with a visible focus ring, zero console messages. The error state names the row and column and loads nothing.
 - Embedded-frame check: both pages render inside a sandboxed frame that allows scripts only, with downloads and printing hidden and copy offered instead. A chart whose frame is sized late is now redrawn on a timer.
 - Offline check: both pages were opened from `file://` in headless Chrome with name resolution blocked. The sample rendered with its charts and nothing was logged.
@@ -24,13 +24,13 @@ Last updated: 2026-12-04
 ## Known limits
 - Periods are calendar months. Weekly periods and fiscal calendars that do not follow calendar months are not supported.
 - One currency in US number format. A decimal comma is refused cell by cell, not misread.
-- In a time-phased file BAC is the sum of the BCWS in the file, so an export that stops at the status period understates BAC. The page warns when a `bac` column disagrees. A snapshot file uses its `bac` column, and a file with one period and a `bac` column is read as a snapshot.
-- Rows named Total, Subtotal or Grand Total, and variants such as `Sub-total`, `TOTAL:` and `1.1 Total`, are left out. A rollup row under any other name is added in as if it were a work package.
-- A work package budget that is repeated on each element line is counted once in the BAC warning. Two element lines with separate budgets of the same amount are then counted once as well, so that warning can be missed in that case.
+- In a time-phased file BAC is the sum of the BCWS in the file, so an export that stops at the status period understates BAC. The page warns when a `bac` column disagrees. A snapshot file uses its `bac` column, and a file with one period and a `bac` column in use is read as a snapshot.
+- Rows named Total, Subtotal or Grand Total, and variants such as `Sub-total`, `TOTAL:` and `1.1 Total`, are left out whatever their WBS cell holds, and the note gives their row numbers. A work package whose whole name is one of those words is left out with them. A rollup row under any other name, such as `Report total`, is added in as if it were a work package.
+- In a time-phased file the same budget on every element line of a work package is read as each line's own budget or as the work package's budget repeated, whichever is nearer the BCWS in the file. The BAC check passes when either reading ties.
 - A reported EAC is used only when every open work package has one. Otherwise the EAC is calculated from CPI and the realism test has nothing to test.
 - A snapshot file has no history, so the S-curve, the trends, the 3-period and 6-period estimates and earned schedule are not shown.
 - In a snapshot each row's `bac` is that row's own budget. When the same budget sits on every element row of a work package the page warns, because BAC is overstated if that is the work package budget repeated. It does not guess.
-- A file with one period is read as a snapshot only when every row has a `bac` value. With a blank one it stays time-phased.
+- A file with one period is read as a snapshot when its `bac` column has at least one value. A blank `bac` beside a stated one in the same work package counts as zero. A work package with no `bac` on any row takes its BCWS to date as its budget, and the page names it.
 - In print, bubble labels on the schedule-against-cost chart can sit on top of each other, the element detail draft can split across two pages, and the schedule page prints its status date and limit boxes.
 - The schedule page uses a Monday-to-Friday calendar with no holidays, and one calendar for every task.
 - The level-of-effort share and the 0/100 and 50/50 checks are rules of thumb and appear as notes, not failures.
@@ -45,6 +45,11 @@ Last updated: 2026-12-04
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
+### 2026-12-04 — Claude — Fourth review round
+- A fourth independent review found that three rules from the round before were wrong on plausible files, now corrected: a total row is left out whatever its WBS cell holds (kept, `All,Grand Total` doubled every figure); one period with a `bac` column in use is a snapshot even when some cells are blank or `$ -`; and `Work Package (WBS)` is the WBS column again.
+- Also fixed: a work package with no `bac` in a snapshot takes its BCWS to date and is named in a note; the BAC check and the BAC warning accept equal budgets on element lines under either reading; a negative index prints the same minus sign as money and percent; the BEI evidence lists tasks finished after the status date.
+- The total-row note now gives the row numbers it left out.
+
 ### 2026-12-04 — Claude — Second and third review rounds
 - The third review found that the second round had gone too far in three places, now corrected: only `(BAC)` corrects a budget header and any other parenthetical is set aside (`Planned Value (Month)` is planned value again); a one-period file is a snapshot only when every row has a `bac`; a row with its own WBS id is never dropped as a total for its name. Also fixed: the BAC data check compares a repeated budget once per work package, a snapshot with the same budget on every element row says so, the BEI headline counts only finishes up to the status date, and percent, index and signed amounts that round to zero carry no sign.
 - Found in the browser and fixed: the `hidden` attribute did nothing on elements with their own display rule, so a snapshot still showed the status period stepper and the per-period switch, and the schedule legend listed lines that were not drawn. Both pages now carry a `[hidden]` rule.
@@ -55,7 +60,3 @@ Last updated: 2026-12-04
 - Ran an independent code review and a browser pass on each page and fixed the findings. On the earned value page: a file with one period and both current and cumulative columns is read as a snapshot, Total rows are left out, numbers with a decimal comma or two signs are refused, more header and period forms are read, a workbook is refused with a hint, and a `bac` column that disagrees with the BCWS in the file raises a warning. On the schedule page: BEI lists the tasks with no baseline finish and says when they are the cause, a failing value never prints equal to its goal, a predecessor such as `1+3d` is read, and the Resources check reports no data when the file has no durations.
 - Renamed the invented sample to Dunlin-2, because its first name matched a real satellite program. Corrected two citations: the realism test cites item 5.12 only, and the level-of-effort share is described as a rule of thumb.
 - Charts now redraw on a timer when an embedded frame is sized after the script has run.
-
-### 2026-12-04 — Claude — First build
-- Wrote `index.html`, `schedule.html`, both test files, the sample generators and CSV files, the input templates, `README.md`, `docs/schedule-method.md`, `LICENSE`, `.gitignore` and `.github/workflows/test.yml`.
-- Departures from the build spec on the earned value page: one scrolling page with a section jump bar and no tabs; a work package's EAC is the value at or before the status period; quadrant and band names sit outside the plots; downloads and printing are hidden inside a frame.
