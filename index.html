@@ -608,7 +608,8 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   if (rows.length < 2) return none;
   const head = rows[0].cells, map = {}, ignored = [], fields = head.map(h => resolveHeader(h));
   // "Work Package (WBS)" is the id column when the file has no other WBS column. Beside one, "Description (WBS)" stays a name.
-  if (!fields.includes('wbs')) { const i = fields.findIndex((f, i) => (f === 'name' || !f) && /\(\s*wbs\b/i.test(head[i])); if (i >= 0) fields[i] = 'wbs'; }
+  // Only a column already read as a name can stand in, and two of them stay two WBS columns, so that file is refused.
+  if (!fields.includes('wbs')) head.forEach((h, i) => { if (fields[i] === 'name' && /\(\s*wbs\b/i.test(h)) fields[i] = 'wbs'; });
   head.forEach((h, i) => {
     const f = fields[i];
     if (!f) { if (h) ignored.push(h); }

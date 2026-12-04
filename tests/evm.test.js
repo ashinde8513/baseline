@@ -930,7 +930,7 @@ test('the same budget on every element line passes the BAC check when either rea
 test('a column whose brackets say WBS is the WBS column only when the file has no other', () => {
   assert.equal(B.resolveHeader('WBS ID (Description)'), 'wbs');
   assert.equal(B.resolveHeader('WBS (Name)'), 'name');   // read whole, as "WBS name"
-  for (const h of ['Work Package (WBS)', 'Work Package (WBS ID)', 'Task (WBS)']) {
+  for (const h of ['Work Package (WBS)', 'Work Package (WBS ID)', 'Title (WBS)']) {
     const r = ok(`${h},Description,Period,BCWS,BCWP,ACWP\n1.1,Design,2026-01,100,90,95\n`);
     assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']], h);
     assert.deepEqual(ok(`${h},Period,BCWS,BCWP,ACWP\n1.1,2026-01,100,90,95\n`).raw.leaves.map(l => l.wbs), ['1.1'], h + ' alone');
@@ -940,4 +940,13 @@ test('a column whose brackets say WBS is the WBS column only when the file has n
     const r = ok(`WBS ID,${h},Period,BCWS,BCWP,ACWP,BAC\n1.1,Design,2026-01,100,90,95,500\n`);
     assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']], h);
   }
+  // Only a column already read as a name can stand in. A column the page does not know is never the id, whatever its brackets say.
+  const lv = ok('Level (WBS),Work Package (WBS ID),Period,BCWS,BCWP,ACWP,EAC\n2,1.1,2026-01,100,90,95,1200\n2,1.1,2026-02,100,90,95,1200\n2,1.2,2026-01,50,40,45,600\n2,1.2,2026-02,50,40,45,600\n');
+  assert.deepEqual(lv.raw.leaves.map(l => l.wbs), ['1.1', '1.2']);
+  assert.ok(lv.warnings.some(w => /not used: .*Level \(WBS\)/.test(w)), lv.warnings.join(' | '));
+  const wt = ok('Actual Cost (wbs),Weight (wbs),Work Package (wbs),Earned Value ($K),Planned Value ($K),Period End\n95,8,WP1,90,100,2026-01\n45,9,WP2,40,50,2026-01\n');
+  assert.deepEqual(wt.raw.leaves.map(l => l.wbs), ['WP1', 'WP2']);
+  for (const h of ['Cost (WBS)', 'Task (WBS)']) assert.match(B.load(`${h},Work Package,Period,BCWS,BCWP,ACWP\n999,Design,2026-01,100,90,95\n`).errors[0].msg, /No WBS column/, h);
+  // Two candidates are two WBS columns: the file is refused, not guessed at.
+  assert.match(B.load('Description (WBS),Work Package (WBS),Period,BCWS,BCWP,ACWP\nDesign,1.1,2026-01,100,90,95\n').errors[0].msg, /Two columns both read as WBS/);
 });
