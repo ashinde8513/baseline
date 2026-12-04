@@ -1,0 +1,261 @@
+# Baseline
+
+Earned value analysis in your browser. Baseline takes a month of earned value data by work package and does the month-end pass in one go: it finds the accounts that tripped a variance threshold, drafts their variance analysis reports, tests the estimate at completion against independent estimates, and checks the data for the usual errors.
+
+It is one HTML file with no dependencies. Open `index.html` and it runs. Nothing is uploaded: the page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests.
+
+**Who it is for:** a program finance or cost analyst on a cost-reporting program, a control account manager who has to explain a variance, or a small contractor doing earned value in Excel. It mirrors public standards only (EIA-748 as read by the DoD interpretation guide, the DCMA program analysis pamphlet and the GAO cost guide).
+
+The repository holds two pages that share a top bar:
+
+| Page | File | What it does |
+| --- | --- | --- |
+| Earned value | `index.html` | Cost and schedule performance, variance drafts, estimates at completion, data checks. This README covers it. |
+| Schedule health | `schedule.html` | The DCMA 14-point check on a schedule export. Its notes are in `docs/schedule-method.md`. |
+
+## What the earned value page shows
+
+- **Headline:** how many accounts need a variance report, a one-sentence verdict (percent over or under cost, behind or ahead of schedule, and whether the reported EAC is believable), and nine tiles: CPI, SPI, percent complete against percent spent, CV, SV, BAC, EAC, VAC and TCPI to EAC.
+- **S-curve:** cumulative planned value over the whole baseline, earned value and actual cost to the status period, and a dashed projection from actual cost to the EAC at the forecast finish.
+- **CPI and SPI trend**, with the watch and red bands shaded.
+- **Bullseye:** one bubble per control account, SPI across and CPI up, sized by budget.
+- **Performance table** in the Format 1 layout (current period, cumulative, at completion). Group it by control account, WBS, CAM, organization or element of cost. Select a row to see that element's own curve, figures and draft.
+- **Variance analysis report drafts** for every element over threshold. The numbers, the drivers and the trend are filled in. Cause, impact and corrective action are left blank for a person to write: the page never invents a cause.
+- **Forecast:** six independent estimates at completion, where the reported EAC sits among them, the to-complete performance index, and earned schedule with a forecast finish month.
+- **Data checks:** fifteen cost-side tests, each listing the work packages that fail.
+- **Budget reconciliation** (optional): distributed budget plus undistributed budget is the performance measurement baseline; plus management reserve is the contract budget base.
+- **Fixed-price view** (optional): cost-to-cost percent complete, revenue, profit, the loss provision and the cumulative catch-up when the estimate moves.
+
+Copy any draft, copy all drafts, copy the table for Excel, download the table as CSV, or print the page.
+
+## Run it
+
+Open `index.html` in a browser. That is the whole install. It works offline, from a file share or from any static host.
+
+The sample program loads by default, so the page is never empty. Select **Load your data** to paste rows from Excel, paste a CSV, choose a file, or drop a file anywhere on the page.
+
+To serve it locally instead of opening the file:
+
+```bash
+python3 -m http.server 8841
+```
+
+## Input
+
+One table with a header row. Paste it straight from Excel (tab-separated), or as CSV with commas or semicolons. The first line decides the separator: a tab if it has one, then a comma, then a semicolon. Windows, Unix and old Mac line endings all work. An Excel workbook itself (`.xlsx`) is not read: save the sheet as CSV, or copy the cells and paste them.
+
+The page reads two shapes and tells them apart by whether there is a period column. There is one exception: a file with a period column that holds a single period, and has both current-period and cumulative columns, is one month's report with its date on it. It is read as a snapshot, and a note says so.
+
+**A. Time-phased:** one row per work package per period. This gives the full analysis. Template: `samples/evm-template.csv`.
+
+**B. Snapshot:** one row per work package with cumulative values and a `bac` column, like one page of a Format 1 report. Current-period columns are optional. Views that need history (the S-curve, the trends, the 3-period and 6-period estimates, earned schedule) show a short explanation instead. Template: `samples/evm-snapshot-template.csv`.
+
+Headers are matched without regard to case, spaces or punctuation, so `Control Account`, `control_account` and `CONTROL-ACCOUNT` are the same column. Text in parentheses is set aside when the rest of the header is a known column, so `Planned Value (PV)`, `Actual Cost (AC)` and `Latest Revised Estimate (LRE)` are read. A header is never matched on its parenthetical alone: `Notes (budget)` stays unused. Columns the page does not recognize are ignored and named in a note. Two columns that read as the same thing stop the load.
+
+| Column | Also read as | Notes |
+| --- | --- | --- |
+| `wbs` | wbs id, wbs number, wbs element, wbs code | Required. Dotted ids such as `1.4.2` build the WBS hierarchy. |
+| `name` | description, title, wbs name, wbs description, work package, work package name | |
+| `control_account` | ca, ca id, ca number, control account id, control account number | Defaults to the WBS id, so each work package stands as its own account. |
+| `control_account_name` | ca name, ca title, control account title | |
+| `cam` | control account manager, manager, owner | |
+| `obs` | organization, org, ipt, team, department, performing org, performing organization | |
+| `element` | element of cost, eoc, cost element, cost type, resource type | For example Labor, Material, Subcontract, ODC. A work package may have one row per element. |
+| `evt` | earned value technique, ev technique, ev method | Used by three of the data checks. |
+| `period` | date, month, period end, fiscal period, status date | Reads `2026-03`, `2026-03-31`, `3/31/2026`, `03/2026`, `Mar-26`, `Mar 2026`, `31-Mar-2026`, `March 31, 2026`. A time of day after the date, as in `3/31/2026 0:00`, is ignored. |
+| `bcws` | pv, planned value, budget, plan, planned, budgeted cost of work scheduled | Required. |
+| `bcwp` | ev, earned value, earned, budgeted cost of work performed | Required. |
+| `acwp` | ac, actual cost, actuals, actual, actual cost of work performed | Required. |
+| `bcws_hours`, `bcwp_hours`, `acwp_hours` | budget hours, planned hours, earned hours, actual hours (also hrs, hr) | Optional, for labor. They turn on the rate and efficiency split. |
+| `bac` | budget at completion | Required in a snapshot. Optional in shape A, where BAC is the sum of BCWS and the column is only checked against it. When the column totals more than 0.5% above the BCWS in the file, a note warns that the at-completion figures assume the file holds the whole baseline. |
+| `eac` | lre, estimate at completion, latest revised estimate | Optional. |
+| `etc` | estimate to complete | Optional. EAC is then cumulative ACWP plus ETC. |
+
+A measure can carry a qualifier before or after it: `cum`, `cumulative`, `ctd`, `itd` or `to date` for cumulative, and `cur`, `curr`, `current`, `incremental` or `monthly` for the current period. So `cum_bcws`, `BCWS ITD` and `Cumulative BCWS` are one column, and `cur_acwp`, `Current ACWP` and `Current Month ACWP` are another.
+
+BCWS, BCWP and ACWP must all be per-period or all cumulative. A file that mixes them, such as per-period BCWS beside cumulative ACWP, stops the load with a message naming the three columns. When a time-phased file has both current-period and cumulative columns, the current-period columns are used as each period's value and a note says the cumulative ones were left out.
+
+Numbers may carry `$`, commas as thousands separators, a `%` sign, and one marker for a negative: parentheses such as `(1,234)`, a leading minus or a trailing minus. Decimals use a point. A comma is accepted only between groups of three digits, so `1,234.5` is read and `1.234,56`, `12,5` and `1234,56` are refused instead of guessed at. Two negative markers on one number, such as `(-5)`, are refused too. A blank cell, a dash or `n/a` means no value.
+
+**Total rows.** A row whose WBS cell is `Total`, `Totals`, `Subtotal` or `Grand Total`, or whose WBS cell is blank while its name is one of those, is left out. The page computes its totals from the work packages, and a note counts the rows it left out.
+
+**Per period or cumulative.** Time-phased values are read as per-period amounts by default. When there are three or more periods and no work package's BCWS or ACWP ever falls from one period to the next, the page assumes running totals and says so. The **Values in the file are** control overrides the guess either way.
+
+**Status period.** It defaults to the last period with any earned value or actual cost. Step back through earlier months with the arrows beside it.
+
+**Errors.** A value that cannot be read stops the load. The message names the row, the column and the fix, and nothing is loaded until the file is clean. A row with more cells than the header row is an error as well: an unquoted comma inside a name shifts every column after it, so put the name in quotes or remove the comma. Rows that are shorter than the header, and extra cells that are empty, are fine. Repeated rows for the same work package, element and period are added together and reported in a note.
+
+### Turning a wide export into the long shape
+
+Many exports put one column per month. The page wants one row per work package per period. Excel's Power Query does the conversion without formulas (Excel for Microsoft 365, Windows or Mac):
+
+1. Select any cell in the export, then **Data > From Table/Range**. Confirm the range and that it has headers. The Power Query editor opens.
+2. Select the columns that describe the row: the WBS id, name, control account, CAM, element, and the measure column if the export has one (a column whose cells read BCWS, BCWP or ACWP). Hold Ctrl, or Command on a Mac, to select several.
+3. Right-click one of the selected headers and choose **Unpivot Other Columns**. Every month column collapses into two new columns, **Attribute** (the month) and **Value** (the amount).
+4. Rename **Attribute** to `period`.
+5. Now bring the three measures side by side:
+   - If the export had a measure column, select it, choose **Transform > Pivot Column**, set **Values Column** to `Value`, open **Advanced options** and choose **Sum**. You get one column each for BCWS, BCWP and ACWP.
+   - If instead each header combined a measure and a month, such as `BCWS Jan-26`, first select `period`, choose **Split Column > By Delimiter**, split on the space at the left-most delimiter, and name the two parts `measure` and `period`. Then pivot `measure` as above.
+   - If each measure came as its own export, do steps 1 to 4 for each one, rename **Value** to `bcws`, `bcwp` or `acwp`, and combine the three with **Home > Append Queries**. The page adds the three rows for a work package and period together and says so in a note.
+6. **Home > Close & Load**. Copy the loaded table with its header row and paste it into the page, or save the sheet as CSV.
+
+Month headers such as `Jan-26`, `2026-01` or `1/31/2026` are all read as months. If the export holds running totals, leave them as they are and set **Values in the file are** to Cumulative.
+
+## How the numbers are built
+
+Dollars are summed first, from work package up to control account, each WBS level, CAM, organization, element of cost and the total. Every ratio is then computed from the sums, so a total is never an average of ratios. A ratio with a zero base is shown as a dash, never as zero or infinity.
+
+### Variances and indices
+
+| Measure | Formula |
+| --- | --- |
+| Schedule variance | SV = BCWP − BCWS |
+| Cost variance | CV = BCWP − ACWP |
+| Schedule variance percent | SV% = SV ÷ BCWS |
+| Cost variance percent | CV% = CV ÷ BCWP |
+| Schedule performance index | SPI = BCWP ÷ BCWS |
+| Cost performance index | CPI = BCWP ÷ ACWP |
+| Percent complete, spent, scheduled | BCWP ÷ BAC, ACWP ÷ BAC, BCWS ÷ BAC |
+
+BCWS is the budgeted cost of work scheduled (planned value), BCWP the budgeted cost of work performed (earned value), and ACWP the actual cost of work performed. Source: EIA-748 as read by the [DoD EVMS Interpretation Guide](https://www.acq.osd.mil/asda/dpc/api/ipm/policy-guidance.html) and the [DoD EVM definitions](https://www.acq.osd.mil/asda/dpc/api/ipm/evm-definitions.html).
+
+### At completion
+
+| Measure | Formula |
+| --- | --- |
+| Budget at completion | BAC = sum of BCWS over all periods (shape A), or the `bac` column (shape B) |
+| Estimate at completion, reported | Sum of work package EACs, used only when every work package with work remaining has one |
+| Estimate at completion, calculated | ACWP + (BAC − BCWP) ÷ CPI, or ACWP + (BAC − BCWP) when CPI has no value. Marked "calculated" wherever it appears |
+| Variance at completion | VAC = BAC − EAC, VAC% = VAC ÷ BAC |
+| To-complete performance index | TCPI to BAC = (BAC − BCWP) ÷ (BAC − ACWP). TCPI to EAC = (BAC − BCWP) ÷ (EAC − ACWP) |
+
+In a time-phased file a work package's EAC is the value at or before the status period, or the earliest later one if none has been reported yet. That keeps the analysis honest when you step back to an earlier month.
+
+**EAC realism.** A gap between CPI and TCPI to EAC of more than 0.10 is flagged: optimistic when the work that remains would need a better index than the program has achieved, padded when it would need a much worse one. Source: [DCMA-EA PAM 200.1](https://www.dcma.mil/Portals/31/Documents/Policy/DCMA-PAM-200-1.pdf), the EVMS Program Analysis Pamphlet, item 5.12. The GAO guide gives a tighter rule of thumb: an EAC is too optimistic when TCPI is more than 5 points above CPI.
+
+### Independent estimates at completion
+
+Each is ACWP + (BAC − BCWP) ÷ a performance factor.
+
+| Estimate | Performance factor |
+| --- | --- |
+| CPI | Cumulative CPI |
+| CPI × SPI | Cumulative CPI times cumulative SPI |
+| Weighted | 0.8 × CPI + 0.2 × SPI. The weights are a common choice and a judgment call |
+| 3-period CPI | BCWP of the last three periods ÷ ACWP of the last three periods |
+| 6-period CPI | The same over six periods, when the file has six |
+| Budgeted rate | 1: the remaining work runs exactly to budget |
+
+The page shows the range and where the reported EAC sits in it. Source: the [GAO Cost Estimating and Assessment Guide](https://www.gao.gov/products/gao-20-195g) (GAO-20-195G).
+
+### Earned schedule
+
+C is the number of whole periods whose cumulative BCWS is at or below cumulative BCWP. ES = C + (BCWP − BCWS at C) ÷ (BCWS at C+1 − BCWS at C). AT is the number of periods elapsed. SV(t) = ES − AT. SPI(t) = ES ÷ AT. Forecast duration = planned duration ÷ SPI(t), shown as a finish month. SPI drifts back to 1.00 as work completes, so a late program looks healthy at the end; SPI(t) does not. Source: Walt Lipke, "Schedule Is Different", The Measurable News, 2003.
+
+### Labor rate and efficiency
+
+When hours are present: earned rate = BCWP ÷ earned hours, actual rate = ACWP ÷ actual hours, rate variance = (earned rate − actual rate) × actual hours, and efficiency variance = (earned hours − actual hours) × earned rate. The two add up to the labor cost variance exactly, and a test holds that identity.
+
+### Thresholds
+
+An element needs a variance analysis report when **both** the percent and the dollar threshold are exceeded, favorable or unfavorable. When the base of a percent is zero, the percent test counts as exceeded.
+
+| Basis | Default |
+| --- | --- |
+| Current period cost or schedule variance | 10% and $25,000 |
+| Cumulative cost or schedule variance | 10% and $50,000 |
+| Variance at completion | 10% and $100,000 |
+| Index watch line and red line | below 0.95 and below 0.90 |
+
+These are defaults only. Real thresholds come from the data requirements on your contract, and every one of them can be changed under **Change thresholds**. Thresholds are applied at the control account by default, or at a WBS level you choose.
+
+### Data checks
+
+1. Earned value stays within the budget (cumulative BCWP no greater than BAC).
+2. A `bac` column equals the sum of time-phased BCWS.
+3. Every actual cost has earned value behind it.
+4. Every earned dollar has cost behind it.
+5. No actual cost on work without a budget.
+6. Finished work is closed: no estimate to complete and no new actual cost once BCWP equals BAC.
+7. No EAC is below actual cost to date (from DCMA-EA PAM 200.1).
+8. EACs have been updated: an EAC still equal to BAC on work over 20% complete with a CPI below 0.90 is flagged.
+9. No negative BCWS, BCWP or ACWP in a period.
+10. Level of effort is at most 15% of the budget.
+11. 0/100 is used only on work inside one period.
+12. 50/50 is used only on work spanning at most two periods.
+13. No gaps in the period series.
+14. Every row has a control account.
+15. CPI and SPI sit between 0.5 and 1.5 on any work package holding at least 1% of the budget.
+
+Checks 10 to 12 are rules of thumb and are shown as notes, not failures. Checks 11 and 12 follow the [CMS earned value measures](https://www.cms.gov/Research-Statistics-Data-and-Systems/CMS-Information-Technology/EarnedValueManagement/Downloads/EV_Measures.pdf). The 15% level of effort share is a common rule of thumb; no published contract threshold was found for it.
+
+### Fixed-price view
+
+Percent complete = ACWP ÷ EAC. Revenue to date = price × percent complete. Booking rate = (price − EAC) ÷ price. Profit to date = revenue − ACWP while the EAC is at or below the price. Above it, the whole expected loss, price − EAC, is recognized, with a provision of (EAC − price) × (1 − percent complete). The cumulative catch-up is profit to date at the new EAC less profit to date at the prior EAC. This is a simplified illustration of over-time revenue recognition (ASC 606) with the loss provision of ASC 605-35. It is not accounting advice.
+
+## The sample program
+
+`samples/dunlin-evm.csv` is the "Dunlin-2 satellite bus": an invented cost-type program with 24 monthly periods from January 2026, 14 work packages in 7 control accounts, a budget of $48.4M and status at November 2026. Every name and number in it is made up. `samples/make-dunlin.js` generates it, and running that script also refreshes the copy inside `index.html`.
+
+It is built to give the page something to say:
+
+- **Four of the seven control accounts need a variance report** at the default thresholds.
+- **Avionics (1.4)** is overrunning on labor through both rate and efficiency. It trips the current and cumulative cost thresholds with a CPI of 0.83.
+- **Propulsion (1.3)** is behind schedule because a subcontracted valve is late. It trips the cumulative schedule threshold with an SPI of 0.88, and the current one, favorably, as the work starts to catch up.
+- **Assembly, integration and test (1.6)** trips both cost thresholds with a CPI of 0.85.
+- **Flight software (1.5)** is slightly ahead and under cost to date, but slipped enough in November to trip the current schedule threshold.
+- **Program management (1.7)** is level of effort and sits on plan.
+- **Three data checks fail.** Work package 1.2.1 is finished but still booked cost in November. Work package 1.4.1 reports an EAC below what it has already spent. Work package 1.6.1 still reports an EAC equal to its budget at 76% complete with a CPI of 0.85.
+- **The reported EAC looks optimistic.** At $48.70M it is below all six independent estimates ($50.16M to $52.69M), and finishing at it needs a TCPI of 1.08 against a CPI of 0.94.
+- **Earned schedule** puts the program half a month behind, with a forecast finish of February 2028 against a plan of December 2027.
+
+## Tests
+
+```bash
+node --test
+```
+
+No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<script id="core">` block and checks every formula against numbers worked out by hand, with the arithmetic written beside each expected value. It also covers the edge cases: zero denominators give no value rather than NaN or infinity, blank cells, negatives, both input shapes, cumulative detection, and bad rows reported with their row number. It compiles every script block as a syntax check, confirms the page holds no network or storage calls, and confirms the embedded sample and templates match the files in `samples/`. The same command runs in GitHub Actions on every push.
+
+## Limitations
+
+- **Monthly periods only.** Every period is mapped to a calendar month. Weekly periods and fiscal calendars that do not follow calendar months are not supported. `Mar-26` is read as March 2026, and `3/4/2026` as March.
+- **One currency, in dollars.** Numbers use the US format: a comma for thousands and a point for decimals. A file written with decimal commas, as many semicolon-separated exports are, is refused cell by cell rather than misread. Convert the numbers before loading it.
+- **Summary rows are recognized by name only.** Rows labeled Total, Subtotal or Grand Total are left out. A parent WBS element that carries its own rolled-up values under any other label is added in as if it were a work package, so remove rollup rows first.
+- **A snapshot with a date is recognized only in one layout:** a single period with both current-period and cumulative columns. Any other file with a period column is read as time-phased, where BAC is the sum of the BCWS in the file. A time-phased export that stops at the status period therefore understates BAC. The page warns when a `bac` column shows this.
+- **No baseline history.** BAC is whatever the file says. The page cannot see replans, reserve draws or an over-target baseline. Undistributed budget and management reserve are typed in by hand.
+- **The WBS hierarchy comes from dotted ids.** Other numbering schemes still group by control account, CAM, organization and element.
+- **A reported EAC is used only when every open work package has one.** Otherwise the EAC is calculated from CPI and marked as calculated, and the realism test has nothing to test.
+- **A snapshot has no history,** so trends, the S-curve, the 3-period and 6-period estimates and earned schedule are not shown.
+- **Earned schedule is linear inside a month** and is computed from the plan in the file, so a rebaselined plan moves it.
+- **The drafts are a starting point.** They state the numbers. The cause, the impact and the corrective action are the analyst's to write.
+- **The default thresholds are not your contract's.** Change them to match the data requirements you report against.
+- **The data checks are cost-side only.** Schedule-quality checks live on the Schedule health page.
+- **The fixed-price view is an illustration.** It ignores variable consideration, multiple performance obligations and uninstalled materials.
+- **It is not a certified earned value management system** and does not produce contract deliverables. It reads pasted tables and CSV, not the native files of cost tools.
+- **Inside a frame** (some hosted viewers), browsers block downloads and printing, so the page hides those buttons and offers the copy buttons instead.
+- It needs a current browser: the page uses the CSS `light-dark()` function for its light and dark themes.
+
+## Using this with work data
+
+The page keeps your data in the browser tab. It is held in memory, never written to storage, and gone when the tab closes. There is no server, no account and no analytics, and you can confirm that by reading the source or by disconnecting from the network and reloading.
+
+That does not make it right to load any data anywhere. Program cost and schedule data is often proprietary, controlled unclassified or export-controlled, and your employer's rules decide where it may be opened. Get approval before you use this page on real program data. Never put such data on a personal machine or a public site, and never commit it to a repository: `.gitignore` leaves data files dropped beside the page out of commits as a backstop, not as permission.
+
+The samples in this repository are invented. No real program, company or person appears in them.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | The earned value page: styles, core math, interface and the embedded sample |
+| `tests/evm.test.js` | Tests for the core math and the page's guarantees |
+| `samples/dunlin-evm.csv` | The invented sample program, time-phased |
+| `samples/make-dunlin.js` | Generator for the sample |
+| `samples/evm-template.csv` | Blank layout for time-phased data |
+| `samples/evm-snapshot-template.csv` | Blank layout for a snapshot |
+| `PROJECT_STATE.md` | Current status and the exact next step |
+
+## License
+
+MIT. Copyright (c) 2026 Resonance Ventures LLC. See `LICENSE`.

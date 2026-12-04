@@ -1,0 +1,187 @@
+# Schedule health: how the page works
+
+`schedule.html` is the second page of Baseline. It runs the DCMA 14-point schedule check on a task export and shows which checks pass, which fail, and the tasks behind each result. DCMA is the Defense Contract Management Agency, which reviews the schedules of United States defense contractors. The checks are also a common first screen for any large project schedule.
+
+The page is one HTML file with no dependencies. It works when opened from disk and from any static host. It loads an invented sample, the Dunlin-2 satellite bus, so it is never empty.
+
+## What you do with it
+
+1. Export the task table from your scheduling tool, or copy its rows.
+2. Choose **Load your schedule**, then paste the rows, pick the file, or drop the file on the page.
+3. Read the verdict, open any check to see its tasks, and filter the task table by check.
+4. Copy the summary, download the findings as a CSV file, or print the page.
+
+The status date starts at the latest actual date in the file. Change it if your status date is different. The limit for high float and high duration starts at 44 working days, which is two months. You can change that too.
+
+## What is counted
+
+The page counts the lowest-level tasks. It leaves out summary rows, level of effort tasks and milestones with zero duration. The page states these counts above the list of checks.
+
+- A task is **complete** when it has an actual finish. Every other task is **incomplete**.
+- A row is a **summary** when a Summary column says yes or its type contains "summary". A file with neither column gets a warning: every row then counts as a task or a milestone, and summary rows in the export distort every percentage. Add a Summary column or remove those rows.
+- A row is **level of effort** when its type says so. "LOE" and "hammock" also count.
+- A row is a **milestone** when a Milestone column says yes, its type says so, or its duration is zero.
+- A **relationship** is a predecessor link of an incomplete task. Checks 2, 3 and 4 count these.
+- A task has a successor when any row other than a summary names it as a predecessor.
+
+## The 14 checks
+
+Each check reports pass, fail or no data. A check with no data names the column it needs. It never passes silently.
+
+| No. | Check | What is measured | Goal |
+|---|---|---|---|
+| 1 | Logic | Incomplete tasks with no predecessor or no successor ÷ incomplete tasks | 5% or less |
+| 2 | Leads | Relationships with negative lag | 0 |
+| 3 | Lags | Relationships with positive lag ÷ relationships | 5% or less |
+| 4 | Relationship types | Finish-to-start relationships ÷ relationships | 90% or more |
+| 5 | Hard constraints | Incomplete tasks with a hard constraint ÷ incomplete tasks | 5% or less |
+| 6 | High float | Incomplete tasks with total float above the limit ÷ incomplete tasks | 5% or less |
+| 7 | Negative float | Incomplete tasks with total float below zero | 0 |
+| 8 | High duration | Incomplete tasks with a baseline duration above the limit ÷ incomplete tasks | 5% or less |
+| 9 | Invalid dates | Tasks with a forecast date before the status date and no actual, or an actual date after it | 0 |
+| 10 | Resources | Incomplete tasks of a day or more with no resources, cost or hours | 0 |
+| 11 | Missed tasks | Of the tasks baselined to finish by the status date, those that finished late or have not finished ÷ those tasks | 5% or less |
+| 12 | Critical path test | 600 working days are added to a critical task, and the project finish should move by about as much | Finish moves with it |
+| 13 | Critical path length index (CPLI) | (Critical path length + total float) ÷ critical path length | 0.95 or more |
+| 14 | Baseline execution index (BEI) | Tasks complete ÷ tasks that should be complete | 0.95 or more |
+
+Notes on the choices the page makes:
+
+- **Hard constraints** are Must Start On, Must Finish On, Start No Later Than and Finish No Later Than. The Primavera P6 names are also read: Mandatory Start, Mandatory Finish, Start On, Finish On, Start On or Before and Finish On or Before. Every other constraint is soft.
+- **High duration** uses the baseline duration. If the file has none, it uses the working days from baseline start to baseline finish. If the file has neither, it uses the current duration and says so.
+- **Resources** has no firm limit in the DCMA pamphlet, and it only applies to a schedule that carries resources. The page shows a goal of 0 and says this beside the result. The check needs durations to tell which tasks last a day or more, so a file with no duration data gets "No data", never a pass.
+- **Missed tasks** counts a task as late when its actual finish is after its baseline finish, even by one day.
+- **Critical path test.** The page extends the first incomplete task with the lowest total float that leads to the project finish by logic. The project finish is the task or milestone that finishes last. The check passes when that finish moves by at least 95% of 600 days, less any float the extended task had. A smaller move means logic is missing on the way, or a hard constraint is holding the dates. The 600 days are the customary stress value: any number large enough to stand out would do.
+- **CPLI.** The critical path length is the working days from the status date to the forecast finish of the last task or milestone. Total float is the working days between that forecast finish and its baseline finish. If the last task has a hard constraint with a date, the constraint date is used in place of the baseline finish.
+- **BEI.** The top line is the tasks with an actual finish on or before the status date. The bottom line is the tasks baselined to finish on or before the status date, plus the tasks that have no baseline finish at all. Some guides use 1.00, not 0.95, as the mark for a schedule that is on plan. The list under the check names the unfinished tasks that were due and the unfinished tasks with no baseline finish, because each of those counts as due. When the tasks that were due are 95% complete or better and the index still fails, the headline says so: "BEI is 0.33 because 4 tasks have no baseline finish".
+
+The goals are prompts for a closer look. They are not pass marks: a sound schedule can trip a check for a good reason.
+
+A failing value never prints the same as its goal. When rounding would make it look equal, the page shows more decimal places: 94 of 99 tasks complete is a BEI of 0.949, not 0.95.
+
+## The calendar and dates limitation
+
+The page reads dates and total float from your file. It calculates dates itself in one place only, the critical path test. It calculates total float only when the file has no total float column. When the file has that column and some incomplete tasks have no value in it, checks 6 and 7 say how many tasks could not be judged.
+
+Its own calendar is Monday to Friday with no holidays. It does not know your project calendars, resource calendars or shifts. Expect small differences from your scheduling tool wherever the page computes something itself, and prefer a file that carries the tool's own total float. When the page computes float, it says so beside checks 6 and 7.
+
+The dates engine works as follows:
+
+- It reads finish-to-start, start-to-start, finish-to-finish and start-to-finish links, with lags and leads.
+- A complete task stays where its actual dates put it.
+- A task in progress runs its remaining duration after the status date. If the file has no remaining duration, the page works it out from percent complete, and failing that from the forecast finish.
+- A task that has not started cannot start before the day after the status date.
+- A soft constraint is a floor. A Must Start On or Must Finish On constraint pins the task. A no-later-than constraint caps it. This is how Microsoft Project treats hard constraints by default.
+- A task with no predecessors stays at the start date in the file.
+- Links to summary rows, and links to ids that are not in the file, are ignored. The page warns you about both.
+- Circular logic stops check 12, and the page names the tasks in the loop, not the tasks that only follow it. It also stops checks 6 and 7 when the page has to compute float itself.
+
+## Input columns
+
+Use one row per task, with the header row first. Only the id column is required. Each check names the columns it needs when they are missing. Headers are matched without regard to case, spaces or punctuation, so "Task ID", "task_id" and "TaskID" are the same.
+
+| Column | Headers the page recognises | Notes |
+|---|---|---|
+| id | ID, Task ID, Activity ID, Unique ID, UID | Required and unique |
+| name | Name, Task Name, Activity Name, Description, Title | |
+| type | Type, Task Type, Activity Type | Task, milestone, summary or level of effort |
+| summary | Summary | Yes or no |
+| milestone | Milestone | Yes or no |
+| duration | Duration, Original Duration | Working days |
+| remaining_duration | Remaining Duration | Working days |
+| baseline_duration | Baseline Duration, BL Duration, BL Project Duration | Working days |
+| baseline_start | Baseline Start, BL Start, BL Project Start | |
+| baseline_finish | Baseline Finish, BL Finish, BL Project Finish | |
+| start | Start, Forecast Start, Current Start, Early Start | Current forecast |
+| finish | Finish, Forecast Finish, Current Finish, Early Finish | Current forecast |
+| actual_start | Actual Start | |
+| actual_finish | Actual Finish | A task is complete when this is filled |
+| percent_complete | Percent Complete, % Complete, Pct Complete, Duration % Complete, Activity % Complete | 0 to 100 |
+| predecessors | Predecessor Details, Predecessors, Predecessor, Preds, Unique ID Predecessors | See below |
+| constraint_type | Constraint Type, Constraint, Primary Constraint | |
+| constraint_date | Constraint Date, Primary Constraint Date | |
+| total_float | Total Float, Total Slack, Float, Slack | Working days |
+| resources | Resources, Resource Names, Resource | Any text means resourced |
+| cost | Cost, Budgeted Cost, Baseline Cost, Budgeted Total Cost | Any nonzero value means resourced |
+| work | Work, Hours, Budgeted Hours, Baseline Work, Budgeted Labor Units | Any nonzero value means resourced |
+
+Formats the page reads:
+
+- **Dates:** 2026-11-30, 11/30/2026, 30-Nov-26, 30 Nov 2026 and Nov 30, 2026. A leading weekday such as "Mon 11/30/26" is fine. A time of day is dropped. 2026/11/30, 11-30-2026 and 11.30.2026 are read as well. In a date written with slashes, dots or dashes the month comes first, unless the first number is above 12, so 3.4.2026 is 4 March. A two-digit year is read as 20xx, and a date written with dashes needs a four-digit year. Blank, NA, N/A, none, null and a dash all mean no date.
+- **Durations and float:** 12, 12d, 12 days, 3w, 40h and 2mo. A week is 5 working days, a day is 8 hours and a month is 20 working days. The question mark that Microsoft Project adds to an estimated duration is ignored. Elapsed units such as "5 edays" are treated as working units.
+- **Percent:** 45, 45% or 0.45. A value with a decimal point that is 1 or less is read as a fraction, so 0.45 means 45%.
+- **Numbers:** a dollar sign, thousands separators, a percent sign and negatives in brackets such as (1,234) are all accepted.
+- **Predecessors:** a list such as `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id means finish-to-start with no lag. A lag with no link type, such as `1+3d` or `7-2d`, is read as finish-to-start with that lag when the text before the sign is an id in the file. The form `A1000: SS 5d` is also read. A lag written as a percent is not supported, and the page reports it as an error.
+
+If any row cannot be read, nothing is loaded. The page lists each problem with its row number, its column and how to fix it. Row 1 is the header row.
+
+A blank template is in `samples/schedule-template.csv`. The load dialog can also put it in the paste box or download it.
+
+## Getting the columns out of Microsoft Project
+
+These steps describe the desktop version. Menu names differ a little between versions.
+
+1. Open the schedule in a task view such as the Gantt Chart.
+2. Add the columns you need with **Add New Column**: ID, Name, Summary, Milestone, Duration, Baseline Duration, Baseline Start, Baseline Finish, Start, Finish, Actual Start, Actual Finish, % Complete, Remaining Duration, Predecessors, Constraint Type, Constraint Date, Total Slack and Resource Names.
+3. Click the blank cell at the top left corner of the table to select every row, and copy.
+4. Paste into the page, or paste into Excel first to look the rows over. Check that the header row came across, and type it in if it did not.
+
+You can also use **File > Save As**, choose CSV, and pick the same task fields in the Export Wizard.
+
+One trap: Microsoft Project writes the Predecessors column with ID numbers and the Unique ID Predecessors column with Unique ID numbers. Export ID with Predecessors, or Unique ID with Unique ID Predecessors. When a file has both pairs, the page reads a matching pair. When it has a pair that cannot match, the page warns you.
+
+## Getting the columns out of Primavera P6
+
+These steps describe P6 Professional. Menu names differ a little between versions.
+
+1. Open the project and go to the Activities window.
+2. Open **View > Columns** and add: Activity ID, Activity Name, Activity Type, Original Duration, Remaining Duration, BL Project Start, BL Project Finish, Start, Finish, Actual Start, Actual Finish, Activity % Complete, Predecessor Details, Primary Constraint, Primary Constraint Date, Total Float, and Resources or Budgeted Labor Units.
+3. Set the layout to no grouping, so the grouping bands do not come across as rows without an id.
+4. Select every row, copy, and paste into the page or into Excel. Check that the header row came across.
+
+Points to watch:
+
+- Use **Predecessor Details**, which carries the relationship type and the lag. The plain Predecessors column lists ids only, so every link would be read as finish-to-start with no lag. If your version writes the details in a form the page reports as unreadable, edit that column to the form `A1000: SS 5d` or `A1000SS+5d`.
+- The baseline columns are empty until a project baseline is assigned.
+- Set the time units to days if you can. Hours are read at 8 hours a day.
+- P6 marks an actual date with "A" and a constrained date with "*". The page drops both marks. It still needs the Actual Start and Actual Finish columns to know which tasks are complete.
+- The spreadsheet export under **File > Export** puts relationships on their own sheet. The page does not read that sheet. It needs the links on the task rows.
+
+## What comes out
+
+- **Copy summary** puts a plain text summary on the clipboard: the verdict, the task counts and one line for each check.
+- **Download findings CSV** saves one row for each flagged task, with the check, result, value, goal, task id, task name and finding. A cell that a spreadsheet could run as a formula, or that starts with a tab or a carriage return, is written with an apostrophe in front.
+- **Print this page** prints the verdict, the chart, every check with its tasks, and the task table.
+
+Inside a preview frame that blocks downloads and printing, the page offers to copy the findings instead.
+
+## Using this with work data
+
+Program schedules are often proprietary. Many are controlled unclassified or export-controlled. Your employer's rules decide where a program schedule may be loaded, so get approval before you use real program data in any tool, this one included.
+
+The page runs entirely in the browser tab, and nothing is uploaded. It has no code that sends data anywhere, and its Content-Security-Policy blocks network requests. You can check this: view the page source and find the Content-Security-Policy line near the top, or disconnect from the network and reload. The loaded schedule is held in memory and is gone when the tab closes.
+
+The Dunlin-2 sample is invented. Its program, tasks, dates and resources do not describe any real program.
+
+## The sample and the tests
+
+`samples/schedule-dunlin.csv` is the sample the page loads. It has 87 rows: 70 tasks, 8 milestones, 7 summary rows and 2 level of effort tasks, with a status date of 30 November 2026. Problems are planted in it so that every part of the page has something to show. It reads 5 of 14 checks passing, a BEI of 0.88 and a CPLI of 0.93.
+
+`samples/make-schedule.js` builds the sample from a small network with the page's own engine, checks the planted story, and writes both CSV files and the copies embedded in the page:
+
+```bash
+node samples/make-schedule.js
+```
+
+The tests pull the core script out of the page and check every formula against numbers worked out by hand:
+
+```bash
+node --test tests/schedule.test.js
+```
+
+## Sources
+
+- DCMA-EA PAM 200.1, Earned Value Management System Program Analysis Pamphlet, October 2012. This is the source of the 14 checks and their goals. <https://www.dcma.mil/Portals/31/Documents/Policy/DCMA-PAM-200-1.pdf>
+- GAO Schedule Assessment Guide, GAO-16-89G, from the U.S. Government Accountability Office. It describes the scheduling practices behind the checks. <https://www.gao.gov/products/gao-16-89g>
+
+Check the pamphlet itself before you quote a goal in a formal review.

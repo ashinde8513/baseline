@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Baseline · Schedule health</title>
+<style>
+/* VOICE work: a program scheduler's desk the week before a review, held to a financial paper's graphics desk
+   IDEA the baseline: one blue plan line the schedule is judged against, and fourteen plain checks under it
+   PICTURE cumulative task finishes: the plan in blue, what really finished in aqua, the forecast dashed on to the end
+   COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind the verdict; plan blue, actual aqua; red and green only for status, each with a mark and a word
+   TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
+   LAYOUT top bar; settings row; verdict slab left + finish curve right; the 14 checks; task table; method. Stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--amber:light-dark(#a66a00,#e2a83a);--green:light-dark(#1d7a46,#5cc28a);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--earn:light-dark(#00876c,#00a888);--grid:light-dark(#eceef1,#242a32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.band.tight{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,h4{line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:800;margin-bottom:12px}
+p{margin:0}
+a{color:inherit}
+.sr{position:absolute;left:-9999px}
+.top{border-bottom:1px solid var(--rule);padding-block:14px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.mark{font-weight:800;font-size:20px;letter-spacing:-.02em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mark svg{width:26px;height:26px}
+.mark small{font-weight:500;font-size:14px;color:var(--slate);letter-spacing:0}
+.pages{display:flex;gap:4px;padding:4px;border:1px solid var(--rule);border-radius:12px;margin-left:auto}
+.pages a{padding:7px 12px;border-radius:8px;font-size:14px;font-weight:700;text-decoration:none;min-height:36px;display:flex;align-items:center;white-space:nowrap}
+.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}
+/* The page and section links look 36px tall and take taps over 44px. */
+.pages a,.jump a{position:relative}
+.pages a::after,.jump a::after{content:"";position:absolute;inset:-4px 0}
+.jump a::after{inset:-5px 0}
+.btn{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+.btn.ghost:hover{background:var(--panel)}
+.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible,svg:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.slab :focus-visible{outline-color:var(--slabink)}
+.jump{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}
+.jump a{flex:none;font-size:14px;font-weight:700;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--rule);text-decoration:none;display:flex;align-items:center}
+.jump a:hover{background:var(--panel)}
+.bar{display:flex;flex-wrap:wrap;gap:16px 20px;align-items:end}
+.field{display:grid;gap:6px;border:0;padding:0;margin:0}
+.field>label{font-size:13px;font-weight:700;color:var(--slate);padding:0}
+.field input,.field select,textarea{font:inherit;font-size:16px;min-height:44px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);width:100%}
+.field input[type=number]{max-width:9em}
+.note{font-size:13px;color:var(--slate);margin:8px 0 0;max-width:100ch}
+.warn{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;align-items:start;font-size:14px;margin-top:10px;max-width:100ch}
+.warn svg{width:20px;height:20px;margin-top:1px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:stretch}
+/* The slab stays light in both themes, so marks on it keep their light-theme inks. */
+.slab{background:var(--slab);color:var(--slabink);border-radius:16px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:16px;--red:#b3261e;--green:#17663a;--slate:#3d4753}
+.slab .who{font-size:14px;font-weight:700;opacity:.8;overflow-wrap:anywhere}
+.verdict{display:flex;gap:6px 16px;align-items:baseline;flex-wrap:wrap;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.verdict .n{font-size:clamp(56px,8vw,88px);line-height:.9;letter-spacing:-.04em}
+.read{font-size:16px;font-weight:500;max-width:46ch}
+.strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.strip a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;border-radius:10px;background:rgba(255,255,255,.55);text-decoration:none;font-size:12px;font-weight:800;line-height:1}
+.strip a:hover{background:rgba(255,255,255,.85)}
+.strip .tm{width:20px;height:20px}
+/* Three tiles across when each can be 124px wide, otherwise two: a narrow slab never squeezes a number onto two lines. */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(124px,30%),1fr));gap:10px;margin-top:auto}
+.kpi{background:rgba(255,255,255,.55);border-radius:10px;padding:10px 12px}
+.kpi span{display:block;font-size:13px;font-weight:500;line-height:1.3}
+.kpi b{display:block;font-size:24px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.kpi b.sm{font-size:16px;line-height:1.875}
+.kpi i{display:block;font-style:normal;font-size:13px;line-height:1.3}
+.pane{border:1px solid var(--rule);border-radius:14px;padding:14px 16px 10px;display:flex;flex-direction:column}
+.pane h2{font-size:16px;font-weight:800;margin:0}
+.pane>p{font-size:13px;color:var(--slate);margin-top:4px}
+.fig{position:relative;min-height:280px;flex:1;margin-top:8px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;border-radius:6px;touch-action:pan-y}
+svg text{font:13px Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--slate);paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-variant-numeric:tabular-nums}
+svg text.lab{fill:var(--ink);font-weight:700}
+.legend{font-size:13px;color:var(--slate);display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:8px}
+.key{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.key.plan{background:var(--plan)}.key.act{background:var(--earn)}.key.fc{background:repeating-linear-gradient(90deg,var(--earn) 0 5px,transparent 5px 8px)}
+.twin summary{cursor:pointer;font-size:14px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.twin .scroll{margin-bottom:8px;max-height:320px;overflow-y:auto}
+.head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.head h2{margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.empty{color:var(--slate);max-width:90ch;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,.l{text-align:left}
+thead th{font-weight:700;color:var(--slate);font-size:13px}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
+.scroll table th:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
+.scroll tr:last-child>*{border-bottom:0}
+#task-table tbody th{min-width:220px;max-width:320px;white-space:normal;font-weight:500;overflow-wrap:anywhere}
+#task-table tbody th small{display:block;color:var(--slate);font-size:12px}
+#task-table td.w{white-space:normal;min-width:120px;max-width:220px;overflow-wrap:anywhere}
+.id{font-weight:800}
+.sort{font:inherit;color:inherit;background:none;border:0;padding:0;margin:-6px 0;cursor:pointer;min-height:44px}
+.sort::after{content:"\2195";margin-left:4px;opacity:.45}
+th[aria-sort=ascending] .sort::after{content:"\2191";opacity:1}
+th[aria-sort=descending] .sort::after{content:"\2193";opacity:1}
+th[aria-sort=ascending],th[aria-sort=descending]{color:var(--ink)}
+.tag{display:inline-block;min-width:24px;padding:0 6px;border:1px solid var(--slate);border-radius:999px;font-size:12px;font-weight:800;text-align:center;text-decoration:none;cursor:help}
+.pill{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill.red{color:var(--red)}.pill.green{color:var(--green)}.pill.slate{color:var(--slate)}
+.tm{width:28px;height:28px;flex:none}
+.chk{border:1px solid var(--rule);border-radius:14px;margin-bottom:8px}
+.chk>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:28px minmax(0,1fr) auto 76px 14px;grid-template-areas:"i t v p c";gap:4px 14px;align-items:center;padding:10px 14px;min-height:60px;border-radius:14px}
+.chk>summary::-webkit-details-marker{display:none}
+.chk>summary::after{content:"";grid-area:c;width:9px;height:9px;border-right:2px solid var(--slate);border-bottom:2px solid var(--slate);transform:rotate(45deg);justify-self:center;margin-top:-4px}
+.chk[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.chk>summary:hover{background:var(--panel)}
+.chk .tm{grid-area:i}
+.chk .ct{grid-area:t}
+.chk .ct b{display:block;font-weight:800;line-height:1.3}
+.chk .ct small{display:block;color:var(--slate);font-size:13px;line-height:1.4;max-width:80ch}
+.chk .cv{grid-area:v;text-align:right}
+.chk .cv b{display:block;font-size:20px;font-weight:800;line-height:1.2;white-space:nowrap}
+.chk .cv small{display:block;color:var(--slate);font-size:13px}
+.chk .pill{grid-area:p;justify-self:start}
+.cb{padding:4px 14px 14px 56px;display:grid;gap:10px;justify-items:start}
+.cb p{max-width:84ch}
+/* Names and ids come from the file: let a long one break instead of widening the page. */
+.cb,.note,.warn,.err{overflow-wrap:anywhere}
+.cb .btn{white-space:normal;text-align:left}
+.hits{width:auto;max-width:100%}
+.hits th,.hits td{white-space:normal;text-align:left;vertical-align:top;padding:6px 16px 6px 0}
+.hits td:first-child{font-weight:800;white-space:nowrap}
+.hits tr:last-child>*{border-bottom:0}
+.err{border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px;background:var(--redwash);--red:light-dark(#b3261e,#f07067)}   /* a darker red: it sits on the wash, not on white */
+.err ul{margin:6px 0 0;padding-left:18px}
+.err b{color:var(--red)}
+.method{color:var(--slate);font-size:14px;border-top:1px solid var(--rule)}
+.method .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px 32px}
+.method h3{font-size:15px;color:var(--ink);margin-bottom:6px}
+.method p{margin:0 0 6px}
+dialog{border:1px solid var(--rule);border-radius:16px;padding:clamp(16px,3vw,28px);background:var(--bg);color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgba(16,20,24,.5)}
+dialog h2{margin-bottom:8px}
+dialog .field{margin-top:14px}
+dialog textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:170px;resize:vertical;white-space:pre}
+dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+dialog .row .gap{flex:1}
+body.drag::after{content:"Drop the file to check it";position:fixed;inset:12px;border:3px dashed var(--ink);border-radius:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);display:grid;place-items:center;font-size:22px;font-weight:800;z-index:20;pointer-events:none}
+.tip{position:fixed;z-index:30;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-width:260px}
+.tip h4{font-size:13px;font-weight:800;margin-bottom:4px}
+.tip div{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.tip div b{margin-left:14px}
+.framed .top-only{display:none}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.pages{margin-left:0}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.strip{grid-template-columns:repeat(5,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 7px}#task-table tbody th{min-width:150px}.cta{position:fixed;left:16px;right:16px;bottom:12px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25)}body{padding-bottom:72px}.chk>summary{grid-template-columns:28px minmax(0,1fr) auto 14px;grid-template-areas:"i t p c" ". v v v"}.chk .cv{text-align:left;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.cb{padding-left:14px}.acts .field{flex:1 1 100%}html{scroll-padding-bottom:72px}}
+@media(max-width:360px){.kpi b.sm{font-size:14px;white-space:nowrap}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.chk>summary::after{transition:transform .15s}}
+@media print{.cta,.jump,.acts,.btn,dialog,.tip,.pages,.twin summary,#status-reset{display:none!important}.band{padding-block:10px}.scroll{overflow:visible;border:0;max-height:none!important}table{font-size:10px}th,td{padding:3px 4px;white-space:normal}.chk,.pane,.slab{break-inside:avoid}.chk>summary::after{display:none}body{padding:0}.slab,.kpi,.strip a{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 27h24" stroke="var(--slate)" stroke-width="2.5" stroke-linecap="round"/><path d="M4 22C15 22 15 7 28 7" fill="none" stroke="var(--plan)" stroke-width="4" stroke-linecap="round"/></svg>Baseline <small>The <abbr title="Defense Contract Management Agency">DCMA</abbr> 14-point check on your schedule export</small></div>
+  <nav class="pages" aria-label="Baseline pages"><a href="index.html">Earned value</a><a href="schedule.html" aria-current="page">Schedule health</a></nav>
+  <button type="button" class="btn cta" id="open-load">Load your schedule</button>
+</div><div class="wrap"><nav class="jump" aria-label="Sections on this page"><a href="#overview">Overview</a><a href="#checks">The 14 checks</a><a href="#tasks">Task table</a><a href="#method">Method</a></nav></div></header>
+
+<main id="main">
+<section class="band controls" aria-label="Settings"><div class="wrap">
+  <div class="bar">
+    <div class="field"><label for="status">Status date</label><input id="status" type="date" required></div>
+    <div class="field"><label for="limit">Float and duration limit, working days</label><input id="limit" type="number" min="1" max="999" step="1" inputmode="numeric" required></div>
+  </div>
+  <p class="note" id="source"></p>
+  <div id="warn"></div>
+</div></section>
+
+<section class="band tight" id="overview"><div class="wrap hero">
+  <div class="slab" id="slab"></div>
+  <div class="pane">
+    <h2 id="fig-h">Task finishes against the baseline</h2>
+    <p id="fig-sub"></p>
+    <div class="fig"><svg id="fig" role="img" tabindex="0" aria-labelledby="fig-h" aria-describedby="fig-sub"></svg></div>
+    <p class="legend" aria-hidden="true"><span><i class="key plan"></i>Baseline plan</span><span><i class="key act"></i>Actual finishes</span><span><i class="key fc"></i>Forecast</span></p>
+    <details class="twin"><summary>Show this chart as a table</summary><div class="scroll" id="fig-table" tabindex="0" role="region" aria-label="Chart data"></div></details>
+  </div>
+</div></section>
+
+<section class="band tight" id="checks"><div class="wrap">
+  <div class="head"><h2>The 14 checks</h2><div class="acts"><button type="button" class="btn ghost" id="copy-summary">Copy summary</button><button type="button" class="btn ghost" id="findings">Download findings CSV</button><button type="button" class="btn ghost top-only" id="print">Print this page</button></div></div>
+  <p class="empty" id="pop"></p>
+  <div id="check-list"></div>
+</div></section>
+
+<section class="band tight" id="tasks"><div class="wrap">
+  <div class="head"><h2>Task table</h2><div class="acts"><div class="field"><label for="filter">Show</label><select id="filter"></select></div></div></div>
+  <div class="scroll" id="task-table" tabindex="0" role="region" aria-label="Task table, scrolls sideways"></div>
+  <p class="note" id="task-note"></p>
+</div></section>
+</main>
+
+<footer class="band method" id="method"><div class="wrap">
+  <div><h3>What is counted</h3><p>Total tasks are the lowest-level rows. Summary rows, level of effort and zero-duration milestones are left out. A task is complete when it has an actual finish, and every other task is incomplete. The relationship checks count the predecessor links of incomplete tasks. Durations and float are in working days.</p></div>
+  <div><h3>Logic and relationships</h3><p>1 Logic: incomplete tasks with no predecessor or no successor ÷ incomplete tasks. Goal 5% or less. 2 Leads: relationships with negative lag. Goal none. 3 Lags: relationships with positive lag ÷ relationships. Goal 5% or less. 4 Relationship types: finish-to-start relationships ÷ relationships. Goal 90% or more. In the predecessors column FS means finish-to-start, SS start-to-start, FF finish-to-finish and SF start-to-finish.</p></div>
+  <div><h3>Constraints, float and duration</h3><p>5 Hard constraints: incomplete tasks set to Must Start On, Must Finish On, Start No Later Than or Finish No Later Than (or the Primavera P6 names for them) ÷ incomplete tasks. Goal 5% or less. 6 High float: incomplete tasks with total float above the limit ÷ incomplete tasks. Goal 5% or less. 7 Negative float: incomplete tasks with total float below zero. Goal none. 8 High duration: incomplete tasks with a baseline duration above the limit ÷ incomplete tasks. Goal 5% or less. The limit is 44 working days, two months, unless you change it above.</p></div>
+  <div><h3>Dates and resources</h3><p>9 Invalid dates: tasks with a forecast start or finish before the status date and no actual, or an actual start or finish after it. Goal none. 10 Resources: incomplete tasks of a day or more with no resources, cost or hours. Goal none. The pamphlet sets no firm limit for resources, and the check only applies to a schedule that carries resources.</p></div>
+  <div><h3>Execution against the baseline</h3><p>11 Missed tasks: of the tasks baselined to finish by the status date, those that finished late or have not finished ÷ those tasks. Goal 5% or less. 14 Baseline execution index (BEI): tasks complete ÷ (tasks baselined to finish by the status date + tasks with no baseline finish). Goal 0.95 or more. Some guides use 1.00 as the on-plan mark.</p></div>
+  <div><h3>Critical path</h3><p>12 Critical path test: 600 working days are added to the first incomplete task with the lowest total float that leads to the project finish. The dates are recalculated, and the finish of the last task should move by about 600 days: at least 95% of 600, less any float the task had. If it does not, logic is missing or a hard constraint is holding the dates. 13 Critical path length index (CPLI): (critical path length + total float) ÷ critical path length. Goal 0.95 or more. Length is the working days from the status date to the forecast finish of the last task. Float is the working days between that finish and its baseline finish, or its hard constraint date if it has one.</p></div>
+  <div><h3>Calendar and dates</h3><p>The page reads dates and float from your file. It calculates dates itself only for the critical path test, and total float only when the file has no total_float column. Its calendar is Monday to Friday with no holidays, and it holds hard constraints the way Microsoft Project does by default. Expect small differences from a tool that uses your project calendars.</p></div>
+  <div><h3>Sources</h3><p>The checks and goals follow the 14-point assessment of the Defense Contract Management Agency (DCMA), set out in <a href="https://www.dcma.mil/Portals/31/Documents/Policy/DCMA-PAM-200-1.pdf" rel="noopener noreferrer">DCMA-EA PAM 200.1</a>, its Earned Value Management System Program Analysis Pamphlet of October 2012. The <a href="https://www.gao.gov/products/gao-16-89g" rel="noopener noreferrer">Schedule Assessment Guide</a> of the U.S. Government Accountability Office (GAO-16-89G) describes the practices behind them. The goals are prompts for a closer look, not pass marks: a sound schedule can trip a check for a good reason. Check the pamphlet itself before you quote a goal in a formal review.</p></div>
+  <div><h3>Privacy and work data</h3><p>Runs entirely in this browser tab. Nothing is uploaded. The page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests. To check, view the page source and find the Content-Security-Policy line near the top, or disconnect from the network and reload: it still works. Data is held in memory and is gone when the tab closes.</p><p>Program schedules are often proprietary, controlled unclassified or export-controlled. Your employer's rules decide where one may be loaded, so get approval before using real program data. The Dunlin-2 sample is invented.</p></div>
+</div></footer>
+
+<dialog id="load" aria-labelledby="load-h">
+  <h2 id="load-h">Load your schedule</h2>
+  <p>Paste rows from Excel or a CSV export of your schedule, or choose a file. Use one row per task, with the header row first. Runs entirely in this browser tab. Nothing is uploaded.</p>
+  <div class="field"><label for="paste">Rows, with the header row first</label><textarea id="paste" rows="9" spellcheck="false" autocomplete="off" placeholder="id,name,duration,baseline_finish,start,finish,actual_start,actual_finish,predecessors,total_float&#10;12,Build prototype,20,2026-02-20,2026-02-02,2026-02-27,2026-02-02,,11FS+2d,0&#10;13,Test prototype,10,2026-03-06,2026-03-02,2026-03-13,,,12,0"></textarea></div>
+  <div class="err" id="load-err" role="alert" hidden></div>
+  <p class="note">Only the id column is required, and each check names the columns it needs. Write dates like 2026-11-30 or 11/30/2026, durations in working days like 12, 12d or 3w, and links like 12FS+5d. Not sure of the layout? <button type="button" class="link" id="tpl">Put the template in the box</button><span class="top-only"> or <button type="button" class="link" id="dl-tpl">download it as a CSV</button></span>. You can also drop a file anywhere on the page.</p>
+  <div class="row"><button type="button" class="btn ghost" id="pick">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden><button type="button" class="btn ghost" id="use-sample">Load the sample</button><span class="gap"></span><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="button" class="btn" id="analyze">Check schedule</button></div>
+</dialog>
+<dialog id="out" aria-labelledby="out-h">
+  <h2 id="out-h">Copy this text</h2>
+  <p>This browser did not allow the page to copy for you. Select the text and copy it.</p>
+  <div class="field"><label for="out-text">Text to copy</label><textarea id="out-text" rows="12" readonly spellcheck="false"></textarea></div>
+  <div class="row"><span class="gap"></span><button type="button" class="btn" id="out-close">Close</button></div>
+</dialog>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<p class="sr" id="say" role="status" aria-live="polite"></p>
+
+<script type="text/plain" id="sample-csv">
+id,name,type,duration,baseline_duration,baseline_start,baseline_finish,start,finish,actual_start,actual_finish,percent_complete,remaining_duration,predecessors,constraint_type,constraint_date,total_float,resources
+1,Program management,Summary,531,511,2026-01-02,2027-12-17,2026-01-02,2028-01-14,2026-01-02,,,,,,,,
+2,Authority to proceed,Milestone,0,0,2026-01-02,2026-01-02,2026-01-02,2026-01-02,2026-01-02,2026-01-02,100,0,,,,0,
+3,System requirements review,Milestone,0,0,2026-02-13,2026-02-13,2026-02-13,2026-02-13,2026-02-13,2026-02-13,100,0,"12, 13",,,0,
+4,Preliminary design review,Milestone,0,0,2026-05-29,2026-05-29,2026-05-29,2026-05-29,2026-05-29,2026-05-29,100,0,"26, 27, 38, 49, 51, 64, 14",,,0,
+5,Critical design review,Milestone,0,0,2026-10-02,2026-10-02,2026-10-22,2026-10-22,2026-10-22,2026-10-22,100,0,"17, 66",,,0,
+6,Test readiness review,Milestone,0,0,2027-07-09,2027-07-09,2027-08-06,2027-08-06,,,0,0,"79, 21",,,0,
+7,Pre-ship review,Milestone,0,0,2027-11-12,2027-11-12,2027-12-10,2027-12-10,,,0,0,"83, 23, 84",,,0,
+8,Ship to launch site,Milestone,0,0,2027-12-17,2027-12-17,2028-01-14,2028-01-14,,,0,0,87,,,0,
+9,Program management and control,Level of effort,530,510,2026-01-05,2027-12-17,2026-01-05,2028-01-14,2026-01-05,,45,294,2,,,0,Program office
+10,Quality and mission assurance,Level of effort,530,510,2026-01-05,2027-12-17,2026-01-05,2028-01-14,2026-01-05,,45,294,2,,,0,Program office
+11,Systems engineering,Summary,505,485,2026-01-05,2027-11-12,2026-01-05,2027-12-10,2026-01-05,,,,,,,,
+12,Derive system requirements,Task,30,30,2026-01-05,2026-02-13,2026-01-05,2026-02-13,2026-01-05,2026-02-13,100,0,2,,,0,Systems
+13,Define the operations concept,Task,25,25,2026-01-05,2026-02-06,2026-01-05,2026-02-06,2026-01-05,2026-02-06,100,0,2,,,0,Systems
+14,Write interface control documents,Task,35,30,2026-02-16,2026-03-27,2026-02-16,2026-04-03,2026-02-16,2026-04-03,100,0,12,,,0,Systems
+15,Build the verification plan,Task,35,35,2026-02-16,2026-04-03,2026-02-16,2026-04-03,2026-02-16,2026-04-03,100,0,3,,,0,Systems
+16,Run coupled loads and thermal analysis,Task,55,50,2026-06-01,2026-08-07,2026-06-01,2026-08-14,2026-06-01,2026-08-14,100,0,4,,,0,Systems
+17,Prepare the critical design review package,Task,34,30,2026-08-24,2026-10-02,2026-09-07,2026-10-22,2026-09-07,2026-10-22,100,0,"28, 29, 44, 52, 16",,,0,Systems
+18,Complete the thermal analysis report,Task,35,35,2026-10-05,2026-11-20,2026-10-23,2026-12-10,2026-10-23,,77,8,"16, 5",,,-7,Systems
+19,Peer review the thermal analysis report,Task,10,10,2026-11-23,2026-12-04,2026-12-11,2026-12-24,,,0,10,18,,,-7,Systems
+20,Deliver the interim design data package,Task,3,3,2026-12-07,2026-12-09,2026-12-16,2026-12-18,,,0,3,19,Finish No Later Than,2026-12-18,0,Systems
+21,Update the risk register for the test phase,Task,10,10,2027-06-07,2027-06-18,2027-07-05,2027-07-16,,,0,10,,,,15,
+22,Write the operations handbook,Task,40,40,2026-11-16,2027-01-08,2026-12-21,2027-02-12,,,0,40,"74, 13",,,240,Systems
+23,Close out the verification matrix,Task,15,15,2027-10-25,2027-11-12,2027-11-22,2027-12-10,,,0,15,"83FF, 15",,,0,
+24,Structures,Summary,272,240,2026-02-16,2027-01-15,2026-02-16,2027-03-02,2026-02-16,,,,,,,,
+25,Design the primary structure,Task,40,40,2026-02-16,2026-04-10,2026-02-16,2026-04-10,2026-02-16,2026-04-10,100,0,3,,,0,Structures
+26,Analyse structural loads,Task,33,30,2026-04-13,2026-05-22,2026-04-13,2026-05-27,2026-04-13,2026-05-27,100,0,25,,,0,Structures
+27,Design the solar array deployment mechanism,Task,45,45,2026-02-16,2026-04-17,2026-02-16,2026-04-17,2026-02-16,2026-04-17,100,0,3,,,0,Structures
+28,Complete the detailed structure design,Task,50,50,2026-06-01,2026-08-07,2026-06-01,2026-08-07,2026-06-01,2026-08-07,100,0,4,,,0,Structures
+29,Detail the deployment mechanism,Task,66,60,2026-06-01,2026-08-21,2026-06-01,2026-08-31,2026-06-01,2026-08-31,100,0,4,,,0,Structures
+30,Procure structure panels and fittings,Task,70,44,2026-08-10,2026-10-08,2026-09-14,2026-12-18,2026-09-14,,80,14,28,,,18,Supply chain
+31,Machine and assemble the primary structure,Task,40,40,2026-10-09,2026-12-03,2026-12-21,2027-02-12,,,0,40,"30, 5",,,18,Structures
+32,Static load test of the structure,Task,15,15,2026-12-01,2026-12-21,2027-02-10,2027-03-02,,,0,15,31FS-3d,,,18,Structures
+33,Build the deployment mechanism,Task,53,40,2026-10-05,2026-11-27,2026-10-23,2027-01-05,2026-10-23,,51,26,"29, 5",,,34,Structures
+34,Life test the deployment mechanism,Task,30,30,2026-12-07,2027-01-15,2027-01-13,2027-02-23,,,0,30,33FS+5d,,,34,Structures
+35,Propulsion,Summary,290,270,2026-02-16,2027-02-26,2026-02-16,2027-03-26,2026-02-16,,,,,,,,
+36,Size the propulsion system,Task,30,30,2026-02-16,2026-03-27,2026-02-16,2026-03-27,2026-02-16,2026-03-27,100,0,3,,,0,Propulsion
+37,Write the valve procurement specification,Task,20,20,2026-03-30,2026-04-24,2026-03-30,2026-04-24,2026-03-30,2026-04-24,100,0,36,,,0,Propulsion
+38,Design the propellant tank mounts,Task,30,30,2026-03-30,2026-05-08,2026-03-30,2026-05-08,2026-03-30,2026-05-08,100,0,36,,,0,Propulsion
+39,Select a supplier and award the valve subcontract,Task,50,35,2026-04-27,2026-06-12,2026-04-27,2026-07-03,2026-04-27,2026-07-03,100,0,37,,,0,Supply chain
+40,Valve subcontract: build and qualify the valves,Task,135,130,2026-06-15,2026-12-11,2026-07-06,2027-01-08,2026-07-06,,79,29,39,,,0,Valve subcontractor
+41,Valves delivered,Milestone,0,0,2026-12-11,2026-12-11,2027-01-08,2027-01-08,,,0,0,40,,,0,
+42,Procure the propellant tank,Task,108,100,2026-06-01,2026-10-16,2026-06-01,2026-10-28,2026-06-01,2026-10-28,100,0,4,,,0,Supply chain
+43,Procure thrusters,Task,90,90,2026-06-01,2026-10-02,2026-06-01,2026-10-02,2026-06-01,2026-10-02,100,0,4,,,0,Supply chain
+44,Complete the propulsion detailed design,Task,50,50,2026-06-01,2026-08-07,2026-06-01,2026-08-07,2026-06-01,2026-08-07,100,0,4,,,0,Propulsion
+45,Assemble the propulsion module,Task,35,35,2026-12-14,2027-01-29,2027-01-11,2027-02-26,,,0,35,"41, 42, 43",,,0,Propulsion
+46,Proof and leak test the propulsion module,Task,15,15,2027-02-01,2027-02-19,2027-03-01,2027-03-19,,,0,15,45,,,0,Propulsion
+47,Deliver the propulsion module to integration,Task,5,5,2027-02-22,2027-02-26,2027-03-22,2027-03-26,,,0,5,46,,,0,Propulsion
+48,Avionics,Summary,311,284,2026-02-16,2027-03-18,2026-02-16,2027-04-26,2026-02-16,,,,,,,,
+49,Design the power distribution unit,Task,40,40,2026-02-16,2026-04-10,2026-02-16,2026-04-10,2026-02-16,2026-04-10,100,0,3,,,0,Avionics
+50,Design the flight computer board,Task,45,45,2026-02-16,2026-04-17,2026-02-16,2026-04-17,2026-02-16,2026-04-17,100,0,3,,,0,Avionics
+51,Breadboard test the flight computer,Task,30,30,2026-04-20,2026-05-29,2026-04-20,2026-05-29,2026-04-20,2026-05-29,100,0,50,,,0,Avionics
+52,Complete the avionics detailed design,Task,70,60,2026-06-01,2026-08-21,2026-06-01,2026-09-04,2026-06-01,2026-09-04,100,0,4,,,0,Avionics
+53,Procure electronic parts,Task,71,44,2026-08-24,2026-10-22,2026-09-21,2026-12-28,2026-09-21,,72,20,52,,,20,Supply chain
+54,Procure battery cells,Task,61,80,2026-08-24,2026-12-11,2026-09-07,2026-11-30,2026-09-07,2026-11-30,100,0,52,,,0,Supply chain
+55,Build the flight computer,Task,40,40,2026-10-23,2026-12-17,2026-12-29,2027-02-22,,,0,40,"53, 5",,,20,Avionics
+56,Build and test the power distribution unit,Task,44,44,2026-10-23,2026-12-23,2026-12-29,2027-02-26,,,0,44,"55SS, 53",,,40,Avionics
+57,Order harness connectors,Task,10,10,2026-10-05,2026-10-16,2026-11-23,2026-12-04,,,0,10,"52, 5",Start No Later Than,2026-12-15,10,Supply chain
+58,Fabricate the flight harness,Task,40,40,2026-11-09,2027-01-01,2027-01-05,2027-03-01,,,0,40,57FS+15d,,,39,Avionics
+59,Test the flight computer,Task,20,20,2026-12-11,2027-01-07,2027-02-16,2027-03-15,,,0,20,55FS-5d,,,20,Avionics
+60,Lay up the solar arrays,Task,44,44,2027-01-18,2027-03-18,2027-02-24,2027-04-26,,,0,44,"34, 5",,,34,Avionics
+61,Deliver avionics to integration,Task,5,5,2027-01-08,2027-01-14,2027-03-16,2027-03-22,,,0,5,"56, 58, 59, 54",,,29,Avionics
+62,Flight software,Summary,345,307,2026-02-16,2027-04-20,2026-02-16,2027-06-11,2026-02-16,,,,,,,,
+63,Define software requirements,Task,30,30,2026-02-16,2026-03-27,2026-02-16,2026-03-27,2026-02-16,2026-03-27,100,0,3,,,0,Software
+64,Design the software architecture,Task,30,30,2026-03-30,2026-05-08,2026-03-30,2026-05-08,2026-03-30,2026-05-08,100,0,63,,,0,Software
+65,Build 1: boot and command handling,Task,43,44,2026-06-01,2026-07-30,2026-06-01,2026-07-29,2026-06-01,2026-07-29,100,0,"64, 4",,,0,Software
+66,Build 2: attitude control,Task,42,44,2026-07-31,2026-09-30,2026-07-30,2026-09-25,2026-07-30,2026-09-25,100,0,65,,,0,Software
+67,Set up the software test bench,Task,25,25,2026-06-01,2026-07-03,2026-06-01,2026-07-03,2026-06-01,2026-07-03,100,0,51,,,0,Software
+68,Build 3: fault protection and payload modes,Task,85,60,2026-10-01,2026-12-23,2026-09-28,2027-01-22,2026-09-28,,54,39,66,,,36,Software
+69,Write software test scripts,Task,42,44,2026-10-01,2026-12-01,2026-09-28,2026-11-24,2026-09-28,2026-11-24,100,0,"66, 67",,,0,Software
+70,Hardware-in-the-loop testing,Task,44,44,2026-12-24,2027-02-23,2027-02-16,2027-04-16,,,0,44,"68, 69, 59SS",,,20,Software
+71,Software qualification test,Task,40,40,2027-02-24,2027-04-20,2027-04-19,2027-06-11,,,0,40,70,,,20,Software
+72,Write the software user manual,Task,15,15,2026-12-03,2026-12-23,2027-01-04,2027-01-22,,,0,15,68FF,,,255,Software
+73,"Assembly, integration and test",Summary,321,315,2026-10-05,2027-12-17,2026-10-23,2028-01-14,2026-10-23,,,,,,,,
+74,Write integration procedures,Task,41,30,2026-10-05,2026-11-13,2026-10-23,2026-12-18,2026-10-23,,66,14,"5, 15",,,26,Integration and test
+75,Build and proof ground support equipment,Task,44,44,2026-11-16,2027-01-14,2026-12-21,2027-02-18,,,0,44,"74, 5",,,26,Integration and test
+76,Integrate structure and propulsion,Task,25,25,2027-03-01,2027-04-02,2027-03-29,2027-04-30,,,0,25,"32, 47, 74, 75",,,0,Integration and test
+77,Integrate avionics and harness,Task,30,30,2027-04-05,2027-05-14,2027-05-03,2027-06-11,,,0,30,"76, 61",,,0,Integration and test
+78,Install solar arrays and mechanisms,Task,20,20,2027-05-17,2027-06-11,2027-06-14,2027-07-09,,,0,20,"77, 60",,,0,Integration and test
+79,Load flight software and run the functional test,Task,20,20,2027-06-14,2027-07-09,2027-07-12,2027-08-06,,,0,20,"78, 71",,,0,Integration and test
+80,Vibration and shock test,Task,20,20,2027-07-12,2027-08-06,2027-08-09,2027-09-03,,,0,20,6,,,0,Integration and test
+81,Thermal vacuum test,Task,35,35,2027-08-09,2027-09-24,2027-09-06,2027-10-22,,,0,35,80,,,0,Integration and test
+82,Electromagnetic compatibility test,Task,15,15,2027-09-27,2027-10-15,2027-10-25,2027-11-12,,,0,15,81,,,0,Integration and test
+83,Post-test functional check and mass properties,Task,20,20,2027-10-18,2027-11-12,2027-11-15,2027-12-10,,,0,20,82,,,0,Integration and test
+84,Ground segment compatibility test,Task,10,10,2027-10-18,2027-10-29,2027-10-18,2027-10-29,,,0,10,79,Must Finish On,2027-10-29,0,Integration and test
+85,Prepare the shipping container and logistics,Task,20,20,2027-09-13,2027-10-08,2027-10-11,2027-11-05,,,0,20,81SS+25d,,,25,
+86,Pack the spacecraft for shipment,Task,15,15,2027-11-15,2027-12-03,2027-12-13,2027-12-31,,,0,15,"7, 85",,,0,Integration and test
+87,Transport to the launch site,Task,10,10,2027-12-06,2027-12-17,2028-01-03,2028-01-14,,,0,10,86,,,0,Integration and test
+</script>
+<script type="text/plain" id="template-csv">
+id,name,type,duration,baseline_duration,baseline_start,baseline_finish,start,finish,actual_start,actual_finish,percent_complete,remaining_duration,predecessors,constraint_type,constraint_date,total_float,resources
+1,Design phase,Summary,50,45,2026-01-05,2026-03-06,2026-01-05,2026-03-13,2026-01-05,,,,,,,,
+2,Kickoff,Milestone,0,0,2026-01-05,2026-01-05,2026-01-05,2026-01-05,2026-01-05,2026-01-05,100,0,,,,0,
+3,Write requirements,Task,20,20,2026-01-05,2026-01-30,2026-01-05,2026-01-30,2026-01-05,2026-01-30,100,0,2,,,0,Engineer
+4,Build prototype,Task,20,15,2026-02-02,2026-02-20,2026-02-02,2026-02-27,2026-02-02,,50,10,3,,,0,Technician
+5,Test prototype,Task,10,10,2026-02-23,2026-03-06,2026-03-02,2026-03-13,,,0,10,4FS+2d,Finish No Later Than,2026-03-20,3,Test engineer
+6,Design review,Milestone,0,0,2026-03-06,2026-03-06,2026-03-13,2026-03-13,,,0,0,5,,,3,
+</script>
+<script id="core">
+'use strict';
+/* Baseline schedule health. Pure functions, no DOM: read a task export, then run the DCMA 14-point checks.
+   Dates are whole day numbers (days since 1 Jan 1970, UTC). Durations and float are working days.
+   Calendar: Monday to Friday, no holidays. */
+const SH = (() => {
+  const DAY = 864e5, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dict = o => Object.assign(Object.create(null), o);   // lookups keyed by file text: no inherited keys
+  const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const blank = s => /^(|na|n\/a|none|null|-|–|—)$/i.test(String(s ?? '').trim());
+  const max = a => a.reduce((m, v) => v > m ? v : m, -Infinity);
+  const min = a => a.reduce((m, v) => v < m ? v : m, Infinity);
+  const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+  // Working days. Day 0 was a Thursday. wi(n) counts the working days before day n, so a weekday's wi is its index.
+  const wi = n => Math.floor(n / 7) * 5 + [0, 1, 2, 2, 2, 3, 4][((n % 7) + 7) % 7];
+  const dayOf = i => Math.floor(i / 5) * 7 + [0, 1, 4, 5, 6][((i % 5) + 5) % 5];
+  const span = (a, b) => wi(b + 1) - wi(a + 1);   // working days after day a, up to and including day b
+  const fmt = n => { const d = new Date(n * DAY); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
+
+  function table(text) {   // CSV or tab-separated -> [{n: record number (1 = header), cells}], blank records dropped
+    text = String(text ?? '').replace(/^\uFEFF/, '');
+    const delim = (text.match(/[^\r\n]*\S[^\r\n]*/) || [''])[0].includes('\t') ? '\t' : ',';   // judged on the first line that is not blank
+    const out = []; let cells = [], cell = '', quoted = false, n = 1;
+    const end = () => { cells.push(cell); if (cells.some(c => c.trim() !== '')) out.push({n, cells}); cells = []; cell = ''; n++; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else if (c === '"' && cell === '') quoted = true;
+      else if (c === delim) { cells.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; end(); }
+      else cell += c;
+    }
+    if (cell !== '' || cells.length) end();
+    return out;
+  }
+
+  function num(v) {   // "$1,234", "(12)", "45%" -> number; blank -> null; unreadable -> NaN
+    let s = String(v ?? '').trim().replace(/−/g, '-');
+    if (blank(s)) return null;
+    const neg = /^\(.*\)$/.test(s);
+    s = s.replace(/[$,%()\s]/g, '');
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? (neg ? -1 : 1) * Number(s) : NaN;
+  }
+  // A bare 0.5 from an unformatted Excel cell means 50%.
+  const percent = v => { const n = num(v); return n == null || Number.isNaN(n) || /%/.test(v) || n > 1 || !/\./.test(String(v)) ? n : n * 100; };
+
+  const UNIT = {d: 1, w: 5, h: 1 / 8, m: 20};   // months as Microsoft Project counts them: 20 working days
+  function days(v) {   // "12", "12d", "12 days", "3w", "40h", "-5d" -> working days
+    const s = String(v ?? '').trim().toLowerCase().replace(/−/g, '-');
+    if (blank(s)) return null;
+    // shortcut: elapsed units (ed, ew) count as working units; split them out if a file leans on them.
+    const m = s.match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*e?(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
+    return m ? Number(m[1].replace(/,/g, '')) * UNIT[(m[2] || 'd')[0]] : NaN;
+  }
+
+  const MON = dict({jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12});
+  function date(v) {   // -> day number; blank or NA -> null; unreadable -> NaN
+    let s = String(v ?? '').trim();
+    if (blank(s)) return null;
+    s = s.replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+/i, '').replace(/\s*\*$/, '').replace(/\s+a$/i, '')   // "Mon 11/30/26"; P6 "15-Dec-26*" and "01-Nov-26 A"
+      .replace(/[ t]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(am|pm)?\s*(z|[-+]\d{2}:?\d{2})?$/i, '');                     // drop a time of day
+    let y, m, d, k;
+    if ((k = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/))) [y, m, d] = [+k[1], +k[2], +k[3]];
+    else if ((k = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2}|\d{4})$/) || s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/))) { [m, d, y] = [+k[1], +k[2], +k[3]]; if (m > 12) [m, d] = [d, m]; }   // month first unless that is impossible
+    else if ((k = s.match(/^(\d{1,2})[- ]?([a-z]{3})[a-z]*[-, ]*(\d{2}|\d{4})$/i))) [d, m, y] = [+k[1], MON[k[2].toLowerCase()], +k[3]];
+    else if ((k = s.match(/^([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{2}|\d{4})$/i))) [m, d, y] = [MON[k[1].toLowerCase()], +k[2], +k[3]];
+    else return NaN;
+    if (y < 100) y += 2000;
+    const t = new Date(Date.UTC(y, (m || 0) - 1, d));
+    return m && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t / DAY : NaN;
+  }
+
+  function links(v) {   // "12FS+5d, 14SS, 20FF-2d, 31" -> [{id, type, lag, raw}]; lag is NaN when unreadable
+    const s = String(v ?? '').trim();
+    if (blank(s)) return [];
+    return s.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(raw => {
+      const m = raw.match(/^(.+?)\s*:?\s*(?:(FS|SS|FF|SF)\s*(?:([-+−])?\s*(\d[\d.,]*\s*[a-z%]*\s*\??))?)?$/i);
+      return {id: m[1].trim(), type: (m[2] || 'FS').toUpperCase(), lag: m[4] ? days(m[4]) * (m[3] && m[3] !== '+' ? -1 : 1) : 0, raw};
+    });
+  }
+
+  const ALIASES = {
+    id: ['id', 'taskid', 'activityid', 'uniqueid', 'uid'],
+    name: ['name', 'taskname', 'activityname', 'description', 'title'],
+    type: ['type', 'tasktype', 'activitytype'],
+    summary: ['summary'], milestone: ['milestone'],
+    duration: ['duration', 'originalduration'],
+    remaining_duration: ['remainingduration'],
+    baseline_duration: ['baselineduration', 'blduration', 'blprojectduration'],
+    baseline_start: ['baselinestart', 'blstart', 'blprojectstart'],
+    baseline_finish: ['baselinefinish', 'blfinish', 'blprojectfinish'],
+    start: ['start', 'forecaststart', 'currentstart', 'earlystart'],
+    finish: ['finish', 'forecastfinish', 'currentfinish', 'earlyfinish'],
+    actual_start: ['actualstart'], actual_finish: ['actualfinish'],
+    percent_complete: ['percentcomplete', 'complete', 'pctcomplete', 'durationcomplete', 'activitycomplete'],
+    predecessors: ['predecessordetails', 'predecessors', 'predecessor', 'preds', 'uniqueidpredecessors'],   // P6 keeps link types and lags in Predecessor Details
+    constraint_type: ['constrainttype', 'constraint', 'primaryconstraint'],
+    constraint_date: ['constraintdate', 'primaryconstraintdate'],
+    total_float: ['totalfloat', 'totalslack', 'float', 'slack'],
+    resources: ['resources', 'resourcenames', 'resource'],
+    cost: ['cost', 'budgetedcost', 'baselinecost', 'budgetedtotalcost'],
+    work: ['work', 'hours', 'budgetedhours', 'baselinework', 'budgetedlaborunits'],
+  };
+  const SHORT = {duration: 'dur', remaining_duration: 'rem', baseline_duration: 'bdur', total_float: 'tf', baseline_start: 'bs', baseline_finish: 'bf',
+    start: 's', finish: 'f', actual_start: 'as', actual_finish: 'af', constraint_date: 'cdate'};
+  // Hard constraints pin a date (Microsoft Project names, then Primavera P6 names). Everything else is soft.
+  const HARD = dict({muststarton: 'MSO', mustfinishon: 'MFO', startnolaterthan: 'SNLT', finishnolaterthan: 'FNLT', mso: 'MSO', mfo: 'MFO', snlt: 'SNLT', fnlt: 'FNLT',
+    mandatorystart: 'MSO', mandatoryfinish: 'MFO', starton: 'MSO', finishon: 'MFO', startonorbefore: 'SNLT', finishonorbefore: 'FNLT'});
+  const SOFT = dict({startnoearlierthan: 'SNET', finishnoearlierthan: 'FNET', snet: 'SNET', fnet: 'FNET', startonorafter: 'SNET', finishonorafter: 'FNET'});
+  const nonzero = s => !blank(s) && !/^[$\s]*(0+\.?0*|\.0+)\s*[a-z]*$/i.test(s);   // "0", "$0.00" and "0 hrs" mean none
+
+  function parse(text) {   // -> {tasks, cols: Set of columns found, errors: [{row, col, msg}], warnings: [text]}
+    const rows = table(text), errors = [], warnings = [];
+    const stop = msg => ({tasks: [], cols: new Set(), errors: [{msg}], warnings});
+    if (rows.length < 2) return stop(rows.length ? 'Only a header row was found. Add at least one task row under it.' : 'Nothing to read. Paste the header row and your task rows, or choose a file.');
+    const head = rows[0].cells.map(norm), col = {};
+    for (const k in ALIASES) { const i = ALIASES[k].map(a => head.indexOf(a)).find(i => i >= 0); if (i >= 0) col[k] = i; }
+    if (col.id == null) return stop('No id column found. Name one column id (Task ID, Activity ID and Unique ID also work).');
+    // Microsoft Project numbers links by ID in Predecessors and by Unique ID in Unique ID Predecessors: read a matching pair.
+    const uid = ['uniqueid', 'uid'].map(a => head.indexOf(a)).find(i => i >= 0), uidPreds = head.indexOf('uniqueidpredecessors');
+    if (col.id === uid && col.predecessors !== uidPreds && uidPreds >= 0) col.predecessors = uidPreds;
+    else if (col.id !== uid && col.predecessors === uidPreds && uid != null) col.id = uid;
+    const label = k => rows[0].cells[col[k]].trim(), get = (r, k) => col[k] == null ? '' : String(r.cells[col[k]] ?? '').trim();
+    if (col.predecessors != null && (col.id === uid) !== (col.predecessors === uidPreds) && (col.id !== uid || head[col.predecessors] === 'predecessors'))
+      warnings.push(`This file pairs the ${label('id')} column with the ${label('predecessors')} column. Microsoft Project writes Predecessors with ID numbers and Unique ID Predecessors with Unique ID numbers, `
+        + 'so links may point at the wrong tasks. Export a matching pair.');
+    const bad = (r, k, msg) => { errors.push({row: r.n, col: label(k), msg}); return null; };
+    const read = (r, k, fn, hint) => { const v = fn(get(r, k)); return Number.isNaN(v) ? bad(r, k, `"${get(r, k)}" is not ${hint}`) : v; };
+    const tasks = [], seen = new Map();
+    for (const r of rows.slice(1)) {
+      const id = get(r, 'id');
+      if (!id) { bad(r, 'id', 'This row has no id. Give it one or delete the row.'); continue; }
+      if (seen.has(id)) { bad(r, 'id', `Id ${id} is already used on row ${seen.get(id)}. Ids must be unique.`); continue; }
+      seen.set(id, r.n);
+      const t = {row: r.n, id, name: get(r, 'name')};
+      for (const k of ['duration', 'remaining_duration', 'baseline_duration', 'total_float']) t[SHORT[k]] = read(r, k, days, 'a duration. Use working days such as 12, 12d, 3w or 40h.');
+      for (const k of ['baseline_start', 'baseline_finish', 'start', 'finish', 'actual_start', 'actual_finish', 'constraint_date'])
+        t[SHORT[k]] = read(r, k, date, 'a date. Use 2026-11-30 or 11/30/2026, and leave it blank or NA when there is none.');
+      t.pct = read(r, 'percent_complete', percent, 'a percent. Use a number from 0 to 100.');
+      if (t.pct != null && (t.pct < 0 || t.pct > 100)) bad(r, 'percent_complete', `${get(r, 'percent_complete')} is outside 0 to 100.`);
+      if (t.dur == null && t.s != null && t.f != null) t.dur = Math.max(0, wi(t.f + 1) - wi(t.s));
+      const ty = norm(get(r, 'type')), yes = k => /^(y|yes|true|1)$/i.test(get(r, k));
+      t.type = yes('summary') || ty.includes('summary') ? 'summary' : /loe|levelofeffort|hammock/.test(ty) ? 'loe'
+        : yes('milestone') || ty.includes('mile') || t.dur === 0 ? 'milestone' : 'task';
+      if (t.type === 'milestone') t.dur = 0;
+      const c = norm(get(r, 'constraint_type'));
+      t.con = HARD[c] || SOFT[c] || null; t.hard = !!HARD[c]; t.conName = get(r, 'constraint_type');
+      t.res = ['resources', 'cost', 'work'].some(k => col[k] != null) ? ['resources', 'cost', 'work'].some(k => nonzero(get(r, k))) : null;
+      t.preds = links(get(r, 'predecessors'));
+      if (t.preds.some(p => Number.isNaN(p.lag))) bad(r, 'predecessors', `A lag in "${get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d.`);
+      tasks.push(t);
+    }
+    const by = new Map(tasks.map(t => [t.id, t])), unknown = []; let onSummary = 0;
+    for (const t of tasks) {
+      // An id that itself ends in FS or SS (P6 ids can) wins over reading those letters as a link type.
+      t.preds = t.preds.map(p => {
+        if (by.has(p.raw)) return {id: p.raw, type: 'FS', lag: 0};
+        // "1+3d": a lag with no link type is finish-to-start, when the text before the sign is a task in the file.
+        const m = by.has(p.id) ? null : p.raw.match(/^(.+?)\s*([-+−])\s*(\d[\d.,]*\s*[a-z]*\s*\??)$/i), lag = m && by.has(m[1]) ? days(m[3]) : NaN;
+        return Number.isNaN(lag) ? {id: p.id, type: p.type, lag: p.lag} : {id: m[1], type: 'FS', lag: m[2] === '+' ? lag : -lag};
+      });
+      for (const p of t.preds) {
+        if (p.id === t.id) errors.push({row: t.row, col: label('predecessors'), msg: `Task ${t.id} lists itself as a predecessor.`});
+        else if (!by.has(p.id)) unknown.push(`${p.id} (row ${t.row})`);
+        else if (by.get(p.id).type === 'summary' || t.type === 'summary') onSummary++;
+      }
+    }
+    if (unknown.length) warnings.push(`${plural(unknown.length, 'predecessor is', 'predecessors are')} not in the file: ${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ' and more' : ''}. `
+      + 'Links to tasks outside the export are ignored by the dates engine, and a successor outside the export counts as missing.');
+    if (onSummary) warnings.push(`${plural(onSummary, 'link touches', 'links touch')} a summary task. Logic belongs on tasks, so the dates engine ignores those links.`);
+    if (col.type == null && col.summary == null) warnings.push('This file has no type or summary column, so every row counts as a task or a milestone. '
+      + 'Summary rows in the export then distort every percentage: add a Summary column or remove them.');
+    return {tasks, cols: new Set(Object.keys(col)), errors, warnings};
+  }
+
+  // ---- A small critical path engine, in working-day indices. A finish is exclusive: the morning after the last day.
+  function order(tasks) {   // topological order of everything except summaries, or {cycle: ids} when logic loops
+    const net = tasks.filter(t => t.type !== 'summary'), by = new Map(net.map(t => [t.id, t]));
+    const waits = new Map(net.map(t => [t.id, 0])), out = new Map(net.map(t => [t.id, []]));
+    for (const t of net) for (const p of t.preds) if (by.has(p.id)) { waits.set(t.id, waits.get(t.id) + 1); out.get(p.id).push(t.id); }
+    const ready = net.filter(t => !waits.get(t.id)).map(t => t.id), ord = [];
+    for (let i = 0; i < ready.length; i++) {
+      ord.push(by.get(ready[i]));
+      for (const s of out.get(ready[i])) { waits.set(s, waits.get(s) - 1); if (!waits.get(s)) ready.push(s); }
+    }
+    if (ord.length === net.length) return {ord, by, out};
+    // What is left is the loop and everything downstream of it. Peel off tasks that nothing left depends on, until only the loop remains.
+    const left = new Set(net.filter(t => waits.get(t.id) > 0).map(t => t.id));
+    for (let peeled = true; peeled;) { peeled = false; for (const id of [...left].reverse()) if (!out.get(id).some(s => left.has(s))) { left.delete(id); peeled = true; } }
+    return {cycle: [...left]};
+  }
+
+  const startSide = t => t.con === 'MSO' || t.con[0] === 'S';   // SNET, SNLT and MSO act on the start; the rest on the finish
+  function forward(tasks, status, extra = {}) {   // -> Map id -> {s, f}; extra adds working days to named tasks; null when logic loops
+    const g = order(tasks);
+    if (g.cycle) return null;
+    const now = wi(status + 1), r = new Map();
+    for (const t of g.ord) {
+      const dur = t.dur ?? 0, add = extra[t.id] || 0, ps = t.preds.filter(p => r.has(p.id)).map(p => ({...p, ...r.get(p.id)}));
+      // Earliest start the predecessors allow for a piece of work d days long.
+      const drive = d => max(ps.map(p => (p.type[0] === 'F' ? p.f : p.s) + p.lag - (p.type[1] === 'F' ? d : 0)));
+      let s, f;
+      if (t.af != null) { f = wi(t.af + 1); s = t.as != null ? wi(t.as) : f - dur; }   // complete: fixed where it happened
+      else if (t.as != null) {   // in progress: the remaining work runs after the status date and still respects its logic
+        const rem = (t.rem ?? (t.pct != null ? dur * (1 - t.pct / 100) : t.f != null ? Math.max(0, wi(t.f + 1) - now) : dur)) + add;
+        s = wi(t.as); f = Math.max(now, drive(rem)) + rem;
+      } else {
+        const d = dur + add;
+        s = Math.max(now, drive(d), ps.length || t.s == null ? -Infinity : wi(t.s));   // no logic: it stays where the file has it
+        if (t.con) {
+          const day = t.cdate ?? (startSide(t) ? t.s : t.f);   // no constraint date given: hold the date the file shows
+          if (day != null) {
+            const at = startSide(t) ? wi(day) : wi(day + 1) - d;
+            s = t.con[1] === 'N' && t.con[2] === 'E' ? Math.max(s, at) : t.con[1] === 'N' ? Math.min(s, at) : at;   // no earlier / no later / must
+          }
+        }
+        f = s + d;
+      }
+      r.set(t.id, {s, f});
+    }
+    return r;
+  }
+  const work = tasks => tasks.filter(t => t.type === 'task' || t.type === 'milestone');
+  const endOf = (tasks, r) => max(work(tasks).map(t => r.get(t.id).f));
+  // The activity that finishes last. On a tie a milestone wins, then the later row.
+  const lastBy = (list, f) => list.reduce((a, t) => { const d = f(t) - f(a); return d > 0 || (!d && (t.type === 'milestone' || a.type !== 'milestone')) ? t : a; });
+
+  function floats(tasks, status) {   // total float of each incomplete task from our own passes; null when logic loops
+    const g = order(tasks), r = forward(tasks, status);
+    if (!r) return null;
+    const end = endOf(tasks, r), late = new Map(), tf = new Map();
+    for (const t of [...g.ord].reverse()) {
+      const {s, f} = r.get(t.id), d = f - s;
+      let lf = min([end, ...g.out.get(t.id).map(id => g.by.get(id)).filter(q => q.af == null).flatMap(q => q.preds.filter(p => p.id === t.id)
+        .map(p => (p.type[1] === 'F' ? late.get(q.id).lf : late.get(q.id).ls) - p.lag + (p.type[0] === 'S' ? d : 0)))]);
+      if (t.hard && t.as == null && t.af == null) {
+        const day = t.cdate ?? (startSide(t) ? t.s : t.f);
+        if (day != null) lf = Math.min(lf, startSide(t) ? wi(day) + d : wi(day + 1));
+      }
+      late.set(t.id, {lf, ls: lf - d});
+      if (t.af == null) tf.set(t.id, lf - f);
+    }
+    return tf;
+  }
+
+  // ---- The 14 checks
+  const latest = tasks => { const m = max(tasks.flatMap(t => [t.as, t.af]).filter(v => v != null)); return m === -Infinity ? null : m; };
+  const lagText = n => n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}d` : '';
+  const TYPES = {SS: 'Start-to-start', FF: 'Finish-to-finish', SF: 'Start-to-finish'};
+
+  function analyze(data, opt = {}) {
+    const {tasks, cols} = data, limit = opt.limit ?? 44, add = opt.add ?? 600, status = opt.status ?? latest(tasks) ?? 0;
+    const real = tasks.filter(t => t.type === 'task'), open = real.filter(t => t.af == null), n = open.length;
+    const hit = (t, why) => ({id: t.id, name: t.name, why});
+    const miss = (...ks) => { const m = ks.filter(k => !cols.has(k)); return m.length ? `Needs ${m.length > 1 ? 'columns' : 'a column'} named ${m.join(' and ')}.` : ''; };
+    const none = n ? '' : 'There are no incomplete tasks to check.';
+    const checks = [];
+    const put = (key, name, what, goal, o) => checks.push({n: checks.length + 1, key, name, what, goal, status: o.na ? 'na' : o.ok ? 'pass' : 'fail',
+      show: o.na ? 'No data' : o.show, value: o.na ? null : o.value ?? null, note: o.na || o.note || '', brief: o.brief || '', tasks: o.na ? [] : o.tasks || []});
+    // A failing value never prints the same as its goal: it gets one more decimal place, then one more if it still does.
+    const shown = (v, ok, goal, pct) => { const f = d => pct ? `${(v * 100).toFixed(d)}%` : v.toFixed(d), dp = pct ? 1 : 2; return f([dp, dp + 1].find(d => ok || parseFloat(f(d)) !== goal) ?? dp + 2); };
+    const share = (list, of, cap, pool, tail) => { const v = list.length / of, show = shown(v, v <= cap, Math.round(cap * 100), true); return {ok: v <= cap, value: v, show, note: `${list.length} of ${pool}`, brief: `${show} ${tail}`, tasks: list}; };
+
+    // 1 Logic
+    const followed = new Set(tasks.filter(t => t.type !== 'summary').flatMap(t => t.preds.map(p => p.id)));
+    const gaps = open.filter(t => !t.preds.length || !followed.has(t.id))
+      .map(t => hit(t, !t.preds.length && !followed.has(t.id) ? 'No predecessor and no successor' : t.preds.length ? 'No successor' : 'No predecessor'));
+    let na = miss('predecessors') || none;
+    put('logic', 'Logic', 'Incomplete tasks with no predecessor, no successor, or neither.', '5% or less',
+      na ? {na} : share(gaps, n, 0.05, plural(n, 'incomplete task'), 'of incomplete tasks lack a predecessor or successor'));
+
+    // 2 to 4: the predecessor links of incomplete tasks
+    const rel = open.flatMap(t => t.preds.map(p => ({t, p})));
+    const relHit = (l, why) => hit(l.t, `${why}: ${l.p.id} ${l.p.type}${lagText(l.p.lag)}`);
+    na = miss('predecessors') || none || (rel.length ? '' : 'Incomplete tasks have no relationships to measure.');
+    const leads = rel.filter(l => l.p.lag < 0), lags = rel.filter(l => l.p.lag > 0), other = rel.filter(l => l.p.type !== 'FS');
+    put('leads', 'Leads', 'Relationships with negative lag, which let a task start before its predecessor is done.', '0',
+      na ? {na} : {ok: !leads.length, value: leads.length, show: String(leads.length), note: `${leads.length} of ${plural(rel.length, 'relationship')}`,
+        brief: `${plural(leads.length, 'relationship uses a lead', 'relationships use leads')}`, tasks: leads.map(l => relHit(l, 'Lead'))});
+    put('lags', 'Lags', 'Relationships with positive lag, which hide waiting time that should be a task.', '5% or less',
+      na ? {na} : share(lags.map(l => relHit(l, 'Lag')), rel.length, 0.05, plural(rel.length, 'relationship'), 'of relationships carry lags'));
+    const fs = 1 - other.length / rel.length, fsShow = shown(fs, fs >= 0.9, 90, true);
+    put('types', 'Relationship types', 'Share of relationships that are finish-to-start, the easiest logic to follow.', '90% or more',
+      na ? {na} : {ok: fs >= 0.9, value: fs, show: fsShow,
+        note: `${rel.length - other.length} of ${plural(rel.length, 'relationship')} are finish-to-start`, brief: `only ${fsShow} of relationships are finish-to-start`,
+        tasks: other.map(l => relHit(l, TYPES[l.p.type]))});
+
+    // 5 Hard constraints
+    const pinned = open.filter(t => t.hard).map(t => hit(t, t.conName + (t.cdate != null ? `, ${fmt(t.cdate)}` : '')));
+    na = miss('constraint_type') || none;
+    put('hard', 'Hard constraints', 'Incomplete tasks pinned to a date, which stops logic from moving them.', '5% or less',
+      na ? {na} : share(pinned, n, 0.05, plural(n, 'incomplete task'), 'of incomplete tasks are pinned by hard constraints'));
+
+    // 6 and 7: total float, from the file when it has it
+    const fromFile = cols.has('total_float'), canRun = cols.has('predecessors') && (cols.has('duration') || (cols.has('start') && cols.has('finish')));
+    const g = order(tasks), loop = g.cycle, own = fromFile || !canRun ? null : floats(tasks, status);
+    const loopMsg = loop ? `Circular logic involves tasks ${loop.slice(0, 5).join(', ')}${loop.length > 5 ? ' and more' : ''}. Break the loop first.` : '';
+    const tfOf = t => fromFile ? t.tf : own ? own.get(t.id) ?? null : null;
+    const floatNa = none || (fromFile ? (open.some(t => t.tf != null) ? '' : 'The total_float column is empty.')
+      : !canRun ? 'Needs a total_float column, or predecessors and duration to compute it.' : loopMsg);
+    const noTf = fromFile ? open.filter(t => t.tf == null).length : 0;
+    const floatNote = fromFile ? (noTf ? ` ${plural(noTf, 'incomplete task has', 'incomplete tasks have')} no total float in the file and could not be judged.` : '')
+      : ' Float was computed with a 5-day calendar; it may differ from your scheduling tool.';
+    const high = open.filter(t => tfOf(t) > limit).map(t => hit(t, `${tfOf(t)} working days of float`));
+    const negative = open.filter(t => tfOf(t) < 0).map(t => hit(t, `${String(tfOf(t)).replace('-', '−')} working days of float`));
+    put('highfloat', 'High float', `Incomplete tasks with more than ${limit} working days of total float, a sign of missing logic.`, '5% or less',
+      floatNa ? {na: floatNa} : {...share(high, n, 0.05, '', `of incomplete tasks have more than ${limit} days of float`), note: `${high.length} of ${plural(n, 'incomplete task')}.${floatNote}`});
+    put('negfloat', 'Negative float', 'Incomplete tasks already later than a date they must meet.', '0',
+      floatNa ? {na: floatNa} : {ok: !negative.length, value: negative.length, show: String(negative.length), note: `${negative.length} of ${plural(n, 'incomplete task')}.${floatNote}`,
+        brief: `${plural(negative.length, 'task has', 'tasks have')} negative float`, tasks: negative});
+
+    // 8 High duration
+    const planned = t => t.bdur ?? (t.bs != null && t.bf != null ? wi(t.bf + 1) - wi(t.bs) : t.dur);
+    const basis = cols.has('baseline_duration') || (cols.has('baseline_start') && cols.has('baseline_finish')) ? '' : ' Uses current duration: the file has no baseline duration.';
+    const long = open.filter(t => planned(t) > limit).map(t => hit(t, `${planned(t)} working days`));
+    na = none || (open.some(t => planned(t) != null) ? '' : 'Needs a baseline_duration column, or baseline_start and baseline_finish, or duration.');
+    put('duration', 'High duration', `Incomplete tasks baselined to run longer than ${limit} working days, too long to track progress on.`, '5% or less',
+      na ? {na} : {...share(long, n, 0.05, '', `of incomplete tasks run longer than ${limit} days`), note: `${long.length} of ${plural(n, 'incomplete task')}.${basis}`});
+
+    // 9 Invalid dates
+    const invalid = real.map(t => {
+      const w = [];
+      if (t.as == null && t.s != null && t.s < status) w.push(`Forecast start ${fmt(t.s)} is before the status date with no actual start`);
+      if (t.af == null && t.f != null && t.f < status) w.push(`Forecast finish ${fmt(t.f)} is before the status date with no actual finish`);
+      if (t.as > status) w.push(`Actual start ${fmt(t.as)} is after the status date`);
+      if (t.af > status) w.push(`Actual finish ${fmt(t.af)} is after the status date`);
+      return w.length ? hit(t, w.join('; ')) : null;
+    }).filter(Boolean);
+    na = ['start', 'finish', 'actual_start', 'actual_finish'].some(k => cols.has(k)) ? (real.length ? '' : 'There are no tasks to check.') : 'Needs start, finish, actual_start or actual_finish columns.';
+    put('dates', 'Invalid dates', 'Forecast dates in the past with no actual, and actual dates in the future.', '0',
+      na ? {na} : {ok: !invalid.length, value: invalid.length, show: String(invalid.length), note: `${invalid.length} of ${plural(real.length, 'task')}`,
+        brief: `${plural(invalid.length, 'task carries', 'tasks carry')} impossible dates`, tasks: invalid});
+
+    // 10 Resources
+    const bare = open.filter(t => (t.dur ?? 0) >= 1 && !t.res).map(t => hit(t, 'No resources, cost or hours'));
+    na = none || (['resources', 'cost', 'work'].some(k => cols.has(k)) ? '' : 'Needs a resources, cost or work column.')
+      || (open.some(t => t.dur != null) ? '' : 'Needs a duration column to tell which tasks last a day or more.');
+    put('resources', 'Resources', 'Incomplete tasks of a day or more with no resources, cost or hours.', '0',
+      na ? {na} : {ok: !bare.length, value: bare.length, show: String(bare.length), note: `${bare.length} of ${plural(n, 'incomplete task')}. DCMA sets no firm limit here, and the check only applies to a resource-loaded schedule.`,
+        brief: `${plural(bare.length, 'task has', 'tasks have')} no resources`, tasks: bare});
+
+    // 11 Missed tasks
+    const due = real.filter(t => t.bf != null && t.bf <= status);
+    const missed = due.filter(t => t.af == null || t.af > t.bf)
+      .map(t => hit(t, t.af == null ? `Baselined to finish ${fmt(t.bf)}, not finished` : `Finished ${fmt(t.af)}, ${plural(span(t.bf, t.af), 'working day')} after its baseline ${fmt(t.bf)}`));
+    const baseNa = miss('baseline_finish', 'actual_finish') || (real.some(t => t.bf != null) ? '' : 'The baseline_finish column is empty.');
+    na = baseNa || (due.length ? '' : 'No task was baselined to finish by the status date.');
+    put('missed', 'Missed tasks', 'Tasks baselined to finish by the status date that finished late or have not finished.', '5% or less',
+      na ? {na} : share(missed, due.length, 0.05, plural(due.length, 'task', 'tasks') + ' due', 'of tasks due have slipped past their baseline finish'));
+
+    // 12 Critical path test
+    const critical = open.filter(t => tfOf(t) != null && (t.dur ?? 0) > 0);
+    let cp;
+    if (floatNa) cp = {na: floatNa};
+    else if (loop) cp = {na: loopMsg};
+    else if (!critical.length) cp = {na: 'No incomplete task has both a duration and a total float.'};
+    else {
+      // The project finish is the activity that finishes last. Prefer a critical task that leads to it by logic.
+      const base = forward(tasks, status), last = lastBy(work(tasks), t => base.get(t.id).f), feeds = new Set(), todo = [last.id];
+      while (todo.length) { const id = todo.pop(); if (!feeds.has(id)) { feeds.add(id); for (const p of g.by.get(id).preds) if (g.by.has(p.id)) todo.push(p.id); } }
+      const tied = critical.filter(t => feeds.has(t.id)), pool = tied.length ? tied : critical, low = min(pool.map(tfOf));
+      const pick = pool.filter(t => tfOf(t) <= low + 0.5).sort((a, b) => (a.as ?? a.s ?? Infinity) - (b.as ?? b.s ?? Infinity))[0];
+      const slip = forward(tasks, status, {[pick.id]: add}).get(last.id).f - base.get(last.id).f, ok = slip >= 0.95 * (add - Math.max(0, low));
+      cp = {ok, value: slip, show: `${Math.round(slip)} of ${add} days`, brief: 'the critical path does not hold together under the stress test', tasks: ok ? [] : [hit(pick, 'The critical task that was extended')],
+        note: `Added ${add} working days to task ${pick.id}${pick.name ? ` (${pick.name})` : ''}, the first incomplete task with the lowest float${tied.length ? ' that leads to the project finish' : ''}. `
+          + `The project finish (task ${last.id}) moved ${Math.round(slip)}.`
+          + (ok ? '' : tied.length ? ' Something on the way is not tied in by logic, or a hard constraint holds the dates.' : ' No task with float leads to the project finish by logic.')
+          + ' Run on a Monday-to-Friday calendar with no holidays.'};
+    }
+    put('cptest', 'Critical path test', `Stretch the first critical task by ${add} working days. The project finish should move by about as much.`, 'Finish moves with it', cp);
+
+    // 13 Critical path length index
+    const ends = work(tasks).filter(t => t.f != null);
+    let cpli;
+    if (!ends.length) cpli = {na: miss('finish') || 'No task has a forecast finish.'};
+    else {
+      const last = lastBy(ends, t => t.f);
+      const pin = last.hard && last.cdate != null, target = pin ? last.cdate : last.bf, len = span(status, last.f);
+      if (target == null) cpli = {na: `Needs a baseline finish on the last task (${last.id}).`};
+      else if (len <= 0) cpli = {na: 'The forecast finish is not after the status date.'};
+      else {
+        const tf = span(last.f, target), v = (len + tf) / len;
+        cpli = {ok: v >= 0.95, value: v, show: shown(v, v >= 0.95, 0.95), tasks: v >= 0.95 ? [] : [hit(last, `Forecast ${fmt(last.f)} against ${fmt(target)}`)],
+          brief: `the forecast finish is ${plural(-tf, 'working day')} late (CPLI ${shown(v, v >= 0.95, 0.95)})`,
+          note: `${plural(len, 'working day')} from the status date to the forecast finish of task ${last.id} on ${fmt(last.f)}, which is `
+            + `${tf ? `${plural(Math.abs(tf), 'working day')} ${tf < 0 ? 'after' : 'before'}` : 'on'} its ${pin ? 'constraint date' : 'baseline finish'} of ${fmt(target)}.`};
+      }
+    }
+    put('cpli', 'Critical path length index', 'Whether the time left can absorb the remaining critical path: (length + float) ÷ length.', '0.95 or more', cpli);
+
+    // 14 Baseline execution index
+    const unbased = real.filter(t => t.bf == null), finished = real.filter(t => t.af != null && t.af <= status), den = due.length + unbased.length;
+    na = baseNa || (den ? '' : 'No task was baselined to finish by the status date.');
+    // Unfinished tasks that were never baselined sit in the denominator, so they can fail the index on their own.
+    const bei = finished.length / den, beiShow = shown(bei, bei >= 0.95, 0.95), noBase = unbased.filter(t => t.af == null);
+    put('bei', 'Baseline execution index', 'Tasks finished ÷ tasks the baseline said would be finished by now.', '0.95 or more',
+      na ? {na} : {ok: bei >= 0.95, value: bei, show: beiShow,
+        brief: noBase.length && finished.length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
+        note: `${plural(finished.length, 'task')} complete ÷ ${due.length} baselined to finish by ${fmt(status)}${unbased.length ? `, plus ${unbased.length} with no baseline finish` : ''}.`,
+        tasks: [...due.filter(t => t.af == null).map(t => hit(t, `Baselined to finish ${fmt(t.bf)}, not finished`)), ...noBase.map(t => hit(t, 'No baseline finish, so it counts as due'))]});
+
+    const flagged = new Map();   // task id -> the checks that name it
+    for (const c of checks) for (const h of c.tasks) { const f = flagged.get(h.id) || []; if (!f.includes(c.n)) flagged.set(h.id, [...f, c.n]); }
+    const count = s => checks.filter(c => c.status === s).length, kinds = k => tasks.filter(t => t.type === k).length;
+    return {status, limit, checks, flagged, float: new Map(tasks.map(t => [t.id, tfOf(t)])), passed: count('pass'), failed: count('fail'), nodata: count('na'),
+      pop: {rows: tasks.length, tasks: real.length, complete: real.length - n, incomplete: n, milestones: kinds('milestone'), summaries: kinds('summary'), loe: kinds('loe'), links: rel.length}};
+  }
+
+  const ORDER = [14, 13, 7, 1, 12, 11, 9, 2, 5, 10, 6, 8, 3, 4];   // which failures lead the headline
+  function headline(res) {
+    const top = ORDER.map(n => res.checks[n - 1]).filter(c => c.status === 'fail').slice(0, 2).map(c => c.brief);
+    if (!top.length) return res.nodata ? `Every check with data passes. ${plural(res.nodata, 'check')} could not run.` : 'Every check passes.';
+    const s = top.join(' and ');
+    return s[0].toUpperCase() + s.slice(1) + '.';
+  }
+
+  function summary(res, label) {   // plain text for an email or a review slide
+    const p = res.pop, word = {pass: 'Pass', fail: 'Fail', na: 'No data'};
+    return [`Schedule health: DCMA 14-point check${label ? `, ${label}` : ''}`, `Status date ${fmt(res.status)}`,
+      `${res.passed} of 14 checks pass, ${res.failed} fail${res.nodata ? `, ${res.nodata} could not run` : ''}. ${headline(res)}`,
+      `Tasks: ${p.tasks} (${p.complete} complete, ${p.incomplete} incomplete). Left out: ${plural(p.summaries, 'summary', 'summaries')}, ${plural(p.milestones, 'milestone')}, ${p.loe} level of effort.`, '',
+      ...res.checks.map(c => `${word[c.status].padEnd(8)}${String(c.n).padStart(2)} ${c.name}: ${c.status === 'na' ? c.note : `${c.show} (goal: ${c.goal.toLowerCase()}). ${c.note.replace(/([^.!?])$/, '$1.')}`}`),
+      '', 'Thresholds follow the DCMA 14-point assessment (DCMA-EA PAM 200.1). They are prompts for a closer look, not pass marks.'].join('\n');
+  }
+
+  function curve(tasks, status) {   // cumulative task finishes by month: baseline plan, actual to the status date, forecast after it
+    const real = tasks.filter(t => t.type === 'task'), ends = real.flatMap(t => [t.bf, t.af, t.f]).filter(v => v != null);
+    if (!ends.length) return [];
+    const ym = n => { const d = new Date(n * DAY); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+    const done = real.filter(t => t.af != null && t.af <= status), out = [];
+    // A sentinel or mistyped year must not stretch the plot: at most 20 years back and 30 years on from the status date.
+    const from = Math.max(ym(min([...ends, ...real.flatMap(t => [t.bs, t.s, t.as]).filter(v => v != null)])), ym(status) - 240), to = Math.min(ym(max(ends)), ym(status) + 360);
+    for (let m = from; m <= to; m++) {
+      const first = Date.UTC(Math.floor(m / 12), m % 12, 1) / DAY, end = Date.UTC(Math.floor(m / 12), m % 12 + 1, 0) / DAY;
+      out.push({first, end, label: `${MONTHS[m % 12]} ${Math.floor(m / 12)}`, base: real.filter(t => t.bf != null && t.bf <= end).length,
+        done: first <= status ? done.filter(t => t.af <= end).length : null,
+        forecast: end >= status ? done.length + real.filter(t => !(t.af != null && t.af <= status) && t.f != null && t.f <= end).length : null});
+    }
+    return out;
+  }
+
+  const csv = rows => rows.map(r => r.map(v => {   // cells that a spreadsheet would run as a formula get an apostrophe
+    const s = String(v ?? ''), safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  }).join(',')).join('\r\n');
+
+  return {parse, analyze, headline, summary, curve, csv, table, num, days, date, links, wi, dayOf, span, fmt, iso, order, forward, floats, latest, endOf};
+})();
+if (typeof module !== 'undefined') module.exports = SH;
+</script>
+<script>
+'use strict';
+// Baseline schedule health, page code: reads SH (the core block above) and draws the page. No network, no storage.
+(() => {
+const $ = (q, el = document) => el.querySelector(q);
+const framed = window.self !== window.top;   // inside a preview frame the browser refuses downloads and printing
+document.documentElement.classList.toggle('framed', framed);
+
+// h('p', {class: 'note'}, 'text', child): strings become text nodes, so nothing read from a file is ever parsed as markup.
+const make = ns => (tag, attrs, ...kids) => {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const k in attrs) if (attrs[k] != null && attrs[k] !== false) el.setAttribute(k, attrs[k]);
+  el.append(...kids.flat().filter(k => k != null && k !== false && k !== ''));
+  return el;
+};
+const h = make(), s = make('http://www.w3.org/2000/svg');
+const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const dot = t => /[.!?]$/.test(t) ? t : t + '.';
+const trim = v => String(+v.toFixed(1)).replace('-', '−');
+const signed = (n, unit = '') => n == null ? '' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${trim(Math.abs(n))}${unit}`;
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+const say = text => { $('#say').textContent = ''; setTimeout(() => { $('#say').textContent = text; }, 30); };
+
+// Each result has its own shape as well as its own colour: a tick, a cross, a dash.
+const MARK = {pass: ['var(--green)', 'M9.5 16.5l4.5 4.5 8.5-9.5'], fail: ['var(--red)', 'M11 11l10 10M21 11L11 21'], na: ['var(--slate)', 'M10 16h12']};
+const WORD = {pass: 'Pass', fail: 'Fail', na: 'No data'}, TONE = {pass: 'green', fail: 'red', na: 'slate'};
+const icon = k => s('svg', {viewBox: '0 0 32 32', class: 'tm', 'aria-hidden': 'true'},
+  s('circle', {cx: 16, cy: 16, r: 13.5, fill: 'none', stroke: MARK[k][0], 'stroke-width': 2.5}),
+  s('path', {d: MARK[k][1], fill: 'none', stroke: MARK[k][0], 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
+const caution = () => s('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'},
+  s('path', {d: 'M16 4l13 23H3z', fill: 'none', stroke: 'var(--amber)', 'stroke-width': 2.5, 'stroke-linejoin': 'round'}),
+  s('path', {d: 'M16 13v7M16 23.5v.5', fill: 'none', stroke: 'var(--amber)', 'stroke-width': 3, 'stroke-linecap': 'round'}));
+
+const sampleText = $('#sample-csv').textContent.trim(), templateText = $('#template-csv').textContent.trim() + '\n';
+const dlg = $('#load'), paste = $('#paste'), fig = $('#fig'), tip = $('#tip');
+const st = {};   // what is loaded and how it is being viewed; held in memory only
+
+function load(text, label, sample = false) {
+  const data = SH.parse(text);
+  if (data.errors.length) { showErrors(data.errors); return false; }
+  const auto = SH.latest(data.tasks);
+  Object.assign(st, {data, label, sample, auto, status: auto ?? today(), limit: 44, filter: 'all', sort: null, dir: 1, all: false});
+  run();
+  say(`Checked ${sample ? 'the sample' : label}: ${st.res.passed} of 14 checks pass.`);
+  return true;
+}
+
+function run() {
+  st.res = SH.analyze(st.data, {status: st.status, limit: st.limit});
+  st.pts = SH.curve(st.data.tasks, st.status);
+  const real = st.data.tasks.filter(t => t.type === 'task');
+  st.planNow = real.filter(t => t.bf != null && t.bf <= st.status).length;
+  st.doneNow = real.filter(t => t.af != null && t.af <= st.status).length;
+  st.hasBase = real.some(t => t.bf != null);
+  st.hasFc = real.some(t => t.af == null && t.f != null);
+  render();
+}
+
+function showErrors(errors) {
+  const box = $('#load-err');
+  box.replaceChildren(h('b', {}, 'Not loaded. '), `Fix ${errors.length === 1 ? 'this' : `these ${errors.length} problems`}, then check again. Rows are counted with the header as row 1.`,
+    h('ul', {}, errors.slice(0, 20).map(e => h('li', {}, e.row ? `Row ${e.row}, column ${e.col}: ${e.msg}` : e.msg)),
+      errors.length > 20 && h('li', {}, `And ${errors.length - 20} more.`)));
+  box.hidden = false;
+  paste.setAttribute('aria-invalid', 'true'); paste.setAttribute('aria-describedby', 'load-err');
+  if (!dlg.open) dlg.showModal();
+}
+
+function render() {
+  const {data, res} = st;
+  $('#status').value = SH.iso(st.status);
+  $('#limit').value = st.limit;
+  $('#source').replaceChildren(
+    st.sample ? 'Loaded: the Dunlin-2 sample, an invented schedule with planted problems. ' : `Loaded: ${st.label}. `,
+    `${plural(res.pop.rows, 'row')} read. `,
+    st.auto == null ? 'The file has no actual dates, so the status date starts at today.'
+      : st.status === st.auto ? 'The status date is the latest actual date in the file.'
+      : h('button', {type: 'button', class: 'link', id: 'status-reset'}, `Reset the status date to the latest actual date in the file, ${SH.fmt(st.auto)}`));
+  $('#warn').replaceChildren(...data.warnings.map(w => h('p', {class: 'warn'}, caution(), h('span', {}, h('b', {}, 'Check this. '), w))));
+  renderSlab(); renderFig(); renderChecks(); renderTasks();
+}
+
+function renderSlab() {
+  const {res} = st, c = Object.fromEntries(res.checks.map(k => [k.key, k])), p = res.pop;
+  const kpi = (label, value, sub, sm) => h('div', {class: 'kpi'}, h('span', {}, label), h('b', sm ? {class: 'sm'} : {}, value), h('i', {}, sub));
+  const of = (k, value, sub) => kpi(k.name, k.status === 'na' ? 'No data' : value, k.status === 'na' ? `See check ${k.n}` : sub);
+  $('#slab').replaceChildren(
+    h('p', {class: 'who'}, st.sample ? 'Dunlin-2 satellite bus · sample data, invented' : st.label),
+    h('h1', {class: 'verdict'}, h('span', {class: 'sr'}, 'Schedule health: '), h('span', {class: 'n'}, String(res.passed)),
+      h('span', {}, ` of 14 checks pass${res.nodata ? `, ${res.nodata} could not run` : ''}`)),
+    h('p', {class: 'read'}, SH.headline(res)),
+    h('ol', {class: 'strip', 'aria-label': 'Result of each check'}, res.checks.map(k => h('li', {},
+      h('a', {href: `#c${k.n}`, title: `${k.n}. ${k.name}: ${WORD[k.status]}`, 'aria-label': `Check ${k.n}, ${k.name}: ${WORD[k.status]}`}, icon(k.status), String(k.n))))),
+    h('div', {class: 'kpis'},
+      of(c.bei, c.bei.show, `Goal ${c.bei.goal}`),
+      of(c.cpli, c.cpli.show, `Goal ${c.cpli.goal}`),
+      of(c.missed, c.missed.show, c.missed.note),
+      kpi('Logic gaps', c.logic.status === 'na' ? 'No data' : String(c.logic.tasks.length), c.logic.status === 'na' ? 'See check 1' : `${c.logic.show} of incomplete tasks`),
+      kpi('Tasks', p.tasks.toLocaleString('en-US'), `${p.complete} complete, ${p.incomplete} incomplete`),
+      kpi('Status date', SH.fmt(st.status), st.auto == null ? 'No actual dates in the file' : st.status === st.auto ? 'Latest actual in the file' : 'Set by you', true)));
+}
+
+// ---- The finish curve: drawn at pixel size, so text stays 13px at any width
+let geo = null;   // what the pointer and the keyboard need to read the chart; set by draw()
+function renderFig() {
+  const pts = st.pts;
+  $('#fig-sub').textContent = !pts.length ? 'No task has a finish date to plot.'
+    : 'Tasks finished, added up month by month. '
+      + (st.hasBase ? `By ${SH.fmt(st.status)} the baseline had ${plural(st.planNow, 'task')} finished and ${st.doneNow} ${st.doneNow === 1 ? 'is' : 'are'}.`
+        : `By ${SH.fmt(st.status)}, ${plural(st.doneNow, 'task')} had finished. The file has no baseline finishes, so there is no plan line.`)
+      + ' Point at the chart, or focus it and use the arrow keys, to read a month.';
+  const keys = document.querySelectorAll('.legend span');   // plan, actual, forecast: the legend lists only the lines that are drawn
+  keys[0].hidden = !st.hasBase; keys[1].hidden = !pts.length; keys[2].hidden = !st.hasFc;
+  const cell = v => h('td', {}, v == null ? '' : String(v));
+  $('#fig-table').replaceChildren(h('table', {},
+    h('thead', {}, h('tr', {}, ['Month end', 'Baseline plan', 'Actual', 'Forecast'].map(t => h('th', {scope: 'col'}, t)))),
+    h('tbody', {}, pts.map(p => h('tr', {}, h('th', {scope: 'row'}, p.label), cell(st.hasBase ? p.base : null), cell(p.done), cell(st.hasFc ? p.forecast : null))))));
+  draw();
+}
+
+function draw() {
+  const box = fig.getBoundingClientRect(), W = box.width, H = box.height, pts = st.pts;
+  fig.replaceChildren(); geo = null; hideTip();
+  if (!pts || !pts.length || W < 120 || H < 120) return;
+  fig.setAttribute('viewBox', `0 0 ${W} ${H}`);   // one unit is one pixel on screen; on paper, where the box differs, the drawing scales to fit
+  const n = pts.length, top = Math.max(1, ...pts.flatMap(p => [p.base, p.done ?? 0, p.forecast ?? 0]));
+  const L = 14 + 8 * String(top).length, R = 16, T = 28, B = 26, pw = W - L - R, ph = H - T - B;
+  const x = i => L + pw * (i + 1) / n, y = v => T + ph * (1 - v / top);   // month i is drawn at its last day
+  const k = pts.findIndex(p => st.status <= p.end);                        // the month the status date falls in
+  const xs = k < 0 ? x(n - 1) : x(k - 1) + (x(k) - x(k - 1)) * Math.min(1, Math.max(0, (st.status - pts[k].first + 1) / (pts[k].end - pts[k].first + 1)));
+  const line = (list, attrs) => s('path', {d: 'M' + list.map(p => `${p[0].toFixed(1)} ${y(p[1]).toFixed(1)}`).join('L'), fill: 'none', 'stroke-width': 2,
+    'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...attrs});
+  const ring = (cx, v, fill, r = 5) => s('circle', {cx, cy: y(v), r, fill, stroke: 'var(--bg)', 'stroke-width': 2});
+
+  // Recessive frame: solid hairlines, a few round numbers, years and months along the bottom.
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(v => top / v <= 4.5) || Math.ceil(top / 4);
+  const ticks = [];
+  for (let v = 0; v < top - step * 0.4; v += step) ticks.push(v);
+  ticks.push(top);
+  for (const v of ticks) fig.append(s('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? 'var(--grid)' : 'var(--rule)'}), s('text', {x: L - 8, y: y(v) + 4.5, 'text-anchor': 'end'}, String(v)));
+  const mw = pw / n, every = [1, 2, 3, 6, 12, 24, 60].find(v => v * mw >= 58) || 120;
+  pts.forEach((p, i) => {
+    const d = new Date(p.first * 864e5), m = d.getUTCMonth();
+    if ((d.getUTCFullYear() * 12 + m) % every) return;
+    fig.append(s('text', {x: (x(i - 1) + x(i)) / 2, y: H - 6, 'text-anchor': 'middle'}, m && every < 12 ? p.label.slice(0, 3) : String(d.getUTCFullYear())));
+  });
+
+  const plan = [[x(-1), 0], ...pts.map((p, i) => [x(i), p.base]), [xs, st.planNow]].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const past = k < 0 ? n : k;   // months that ended before the status date
+  const act = [[x(-1), 0], ...pts.slice(0, past).map((p, i) => [x(i), p.done]), [xs, st.doneNow]];
+  const fc = k < 0 || !st.hasFc ? [] : [[xs, st.doneNow], ...pts.slice(k).map((p, i) => [x(k + i), p.forecast])];
+  const hi = st.planNow >= st.doneNow;   // the higher label sits above and to the left, the lower one below and to the right
+  const lab = (text, v, above) => {
+    const left = above ? xs - 10 > L + 84 : xs + 10 > W - R - 84;
+    return s('text', {x: left ? xs - 10 : xs + 10, y: y(v) + (above ? -10 : 19), 'text-anchor': left ? 'end' : 'start', class: 'lab'}, text);
+  };
+  const cross = s('g', {visibility: 'hidden'}, s('line', {y1: T, y2: T + ph, stroke: 'var(--slate)'}), ring(0, 0, 'var(--plan)', 4.5), ring(0, 0, 'var(--earn)', 4.5));
+  fig.append(...[
+    s('line', {x1: xs, x2: xs, y1: T - 6, y2: T + ph, stroke: 'var(--slate)'}),
+    s('text', {x: xs, y: T - 12, 'text-anchor': xs > W - R - 74 ? 'end' : xs < L + 74 ? 'start' : 'middle', class: 'lab'}, `Status date ${SH.fmt(st.status)}`),
+    st.hasBase && line(plan, {stroke: 'var(--plan)'}),
+    fc.length > 1 && line(fc, {stroke: 'var(--earn)', 'stroke-dasharray': '2 6'}),
+    xs > x(-1) && line(act, {stroke: 'var(--earn)', 'stroke-width': 2.5}),
+    fc.length > 1 && ring(fc.at(-1)[0], fc.at(-1)[1], 'var(--earn)', 4),
+    cross,
+    st.hasBase && ring(xs, st.planNow, 'var(--plan)'), ring(xs, st.doneNow, 'var(--earn)'),
+    st.hasBase && lab(`Plan ${st.planNow}`, st.planNow, hi), lab(`Actual ${st.doneNow}`, st.doneNow, !hi || !st.hasBase)].filter(Boolean));
+  geo = {L, pw, n, x, y, cross, i: null, at: Math.max(0, k < 0 ? n - 1 : k)};
+}
+
+function point(i, px, py) {   // read one month: crosshair on the chart, numbers in the tooltip
+  if (!geo) return;
+  const {x, y, cross} = geo, p = st.pts[i], [rule, a, b] = cross.children, v = p.forecast != null && st.hasFc ? p.forecast : p.done;
+  geo.i = i;
+  rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i));
+  a.setAttribute('cx', x(i)); a.setAttribute('cy', y(p.base)); a.setAttribute('visibility', st.hasBase ? 'inherit' : 'hidden');
+  b.setAttribute('cx', x(i)); b.setAttribute('cy', y(v ?? 0)); b.setAttribute('visibility', v == null ? 'hidden' : 'inherit');
+  cross.setAttribute('visibility', 'visible');
+  const row = (cls, name, val) => h('div', {}, h('span', {}, h('i', {class: `key ${cls}`}), name), h('b', {}, String(val)));
+  tip.replaceChildren(...[h('h4', {}, `End of ${p.label}`), st.hasBase && row('plan', 'Baseline plan', p.base), p.done != null && row('act', 'Actual', p.done),
+    p.forecast != null && st.hasFc && row('fc', 'Forecast', p.forecast)].filter(Boolean));
+  tip.hidden = false;
+  const r = fig.getBoundingClientRect(), tx = px ?? r.left + x(i), ty = py ?? r.top + y(v ?? p.base);
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, tx + 14))}px`;
+  tip.style.top = `${Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, ty + 14))}px`;
+}
+function hideTip() { tip.hidden = true; if (geo) geo.cross.setAttribute('visibility', 'hidden'); }
+
+function renderChecks() {
+  const {res} = st, p = res.pop, open = new Set([...document.querySelectorAll('.chk[open]')].map(d => d.id));
+  $('#pop').textContent = `Counted: ${plural(p.tasks, 'task')} (${p.complete} complete, ${p.incomplete} incomplete) and ${plural(p.links, 'relationship')} into incomplete tasks. `
+    + `Left out: ${plural(p.summaries, 'summary row')}, ${plural(p.milestones, 'milestone')} and ${p.loe} level of effort. Open a check to see the tasks behind it.`;
+  $('#check-list').replaceChildren(...res.checks.map(c => {
+    const na = c.status === 'na', ids = new Set(c.tasks.map(t => t.id)).size;
+    return h('details', {class: 'chk', id: `c${c.n}`, open: open.has(`c${c.n}`) && ''},
+      h('summary', {}, icon(c.status),
+        h('span', {class: 'ct'}, h('b', {}, `${c.n}. ${c.name}`), h('small', {}, na ? c.note : c.what)),
+        h('span', {class: 'cv'}, h('b', {}, c.show), !na && h('small', {}, `Goal: ${c.goal.toLowerCase()}${ids ? ` · ${plural(ids, 'task')}` : ''}`)),
+        h('span', {class: `pill ${TONE[c.status]}`}, WORD[c.status])),
+      h('div', {class: 'cb'},
+        h('p', {}, na ? c.what : dot(c.note)),
+        c.tasks.length ? h('table', {class: 'hits'},
+          h('thead', {}, h('tr', {}, ['Id', 'Task', 'Finding'].map(t => h('th', {scope: 'col'}, t)))),
+          h('tbody', {}, c.tasks.slice(0, 50).map(t => h('tr', {}, h('td', {}, t.id), h('td', {}, t.name), h('td', {}, t.why)))))
+          : !na && h('p', {class: 'note'}, 'No task is flagged.'),
+        c.tasks.length > 50 && h('p', {class: 'note'}, `And ${c.tasks.length - 50} more. The task table and the findings file list every one.`),
+        ids > 0 && h('button', {type: 'button', class: 'btn ghost', 'data-show': c.n}, `Show ${ids === 1 ? 'this task' : `these ${ids} tasks`} in the task table`)));
+  }));
+}
+
+const STATE = ['Not started', 'In progress', 'Complete'];
+const COLS = [['Task', r => r.t.row], ['Status', r => r.state], ['Duration', r => r.t.dur], ['Baseline finish', r => r.t.bf], ['Finish', r => r.fin],
+  ['Against baseline', r => r.late], ['Total float', r => r.tf], ['Predecessors'], ['Findings', r => r.flags.length]];   // heading, then the value it sorts by
+function renderTasks() {
+  const {data, res} = st;
+  const rows = data.tasks.filter(t => t.type !== 'summary').map(t => {
+    const fin = t.af ?? t.f;
+    return {t, fin, flags: res.flagged.get(t.id) || [], state: t.af != null ? 2 : t.as != null ? 1 : 0,
+      late: t.bf != null && fin != null ? SH.span(t.bf, fin) : null, tf: res.float.get(t.id) ?? null};
+  });
+  const opts = [['all', `Every task and milestone (${rows.length})`], ['any', `Tasks with findings (${rows.filter(r => r.flags.length).length})`],
+    ...res.checks.filter(c => c.tasks.length).map(c => [String(c.n), `Check ${c.n}: ${c.name} (${new Set(c.tasks.map(t => t.id)).size})`])];
+  if (!opts.some(o => o[0] === st.filter)) st.filter = 'all';
+  $('#filter').replaceChildren(...opts.map(([value, text]) => h('option', {value}, text)));
+  $('#filter').value = st.filter;
+
+  const list = rows.filter(r => st.filter === 'all' || (st.filter === 'any' ? r.flags.length : r.flags.includes(+st.filter)));
+  if (st.sort != null) {
+    const f = COLS[st.sort][1];
+    list.sort((a, b) => { const u = f(a), v = f(b); return u == null ? (v == null ? 0 : 1) : v == null ? -1 : (u - v) * st.dir; });   // blanks last
+  }
+  const shown = st.all ? list : list.slice(0, 300);
+  $('#task-table').replaceChildren(h('table', {},
+    h('thead', {}, h('tr', {}, COLS.map(([name, f], i) => h('th', {scope: 'col', class: [1, 7, 8].includes(i) && 'l', 'aria-sort': f && (st.sort !== i ? 'none' : st.dir > 0 ? 'ascending' : 'descending')},
+      f ? h('button', {type: 'button', class: 'sort', 'data-col': i}, name) : name)))),
+    h('tbody', {}, shown.map(({t, fin, flags, state, late, tf}) => h('tr', {},
+      h('th', {scope: 'row'}, h('span', {class: 'id'}, t.id), ' ', t.name, t.type !== 'task' && h('small', {}, t.type === 'loe' ? 'Level of effort' : 'Milestone')),
+      h('td', {class: 'l'}, STATE[state] + (state === 1 && t.pct != null ? `, ${Math.round(t.pct)}%` : '')),
+      h('td', {}, t.dur == null ? '' : `${trim(t.dur)} d`),
+      h('td', {}, t.bf == null ? '' : SH.fmt(t.bf)),
+      h('td', {}, fin == null ? '' : SH.fmt(fin)),
+      h('td', {}, late == null ? '' : late > 0 ? `${trim(late)} d late` : late < 0 ? `${trim(-late)} d early` : 'On time'),
+      h('td', {}, tf == null ? '' : trim(tf)),
+      h('td', {class: 'l w'}, t.preds.map(p => `${p.id}${p.type !== 'FS' || p.lag ? p.type : ''}${p.lag ? signed(p.lag, 'd') : ''}`).join(', ')),
+      h('td', {class: 'l'}, flags.flatMap(n => [h('abbr', {class: 'tag', title: res.checks[n - 1].name}, String(n)), ' '])))))));
+  $('#task-note').replaceChildren(
+    ...(list.length > shown.length ? [`Showing the first ${shown.length} of ${plural(list.length, 'row')}. `, h('button', {type: 'button', class: 'link', id: 'show-all'}, 'Show all rows'), '. ']
+      : [list.length ? `${plural(list.length, 'row')}. ` : 'No row matches. ']),
+    'Finish is the actual finish when a task is complete and the forecast otherwise. Against baseline counts the working days between that finish and the baseline finish. '
+    + 'Findings lists the numbers of the checks a task fails, as numbered in the 14 checks above. Summary rows are left out.');
+}
+
+// ---- Out: copy, download, print
+async function copy(text, btn) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {   // older browsers and some frames: select the text in a box and ask the browser to copy it
+    const box = $('#out-text');
+    box.value = text; $('#out').showModal(); box.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    if (!ok) return;   // the box stays open so the text can be copied by hand
+    $('#out').close();
+  }
+  btn.dataset.label ??= btn.textContent;
+  btn.textContent = 'Copied';
+  say('Copied to the clipboard.');
+  setTimeout(() => { btn.textContent = btn.dataset.label; }, 1600);
+}
+function download(name, text) {
+  const a = h('a', {href: URL.createObjectURL(new Blob(['\uFEFF' + text], {type: 'text/csv'})), download: name});   // the mark at the front tells Excel the file is UTF-8
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const findings = () => SH.csv([['check', 'name', 'result', 'value', 'goal', 'task_id', 'task_name', 'finding'],
+  ...st.res.checks.flatMap(c => (c.tasks.length ? c.tasks : [{}]).map(t => [c.n, c.name, WORD[c.status], c.show, c.goal, t.id ?? '', t.name ?? '', t.why ?? (c.status === 'na' ? c.note : '')]))]);
+
+async function readFile(f) {
+  if (!/\.(csv|tsv|txt)$/i.test(f.name) && !/^text\//.test(f.type))
+    return showErrors([{msg: `"${f.name}" is not a text file. Export the task table as CSV, or copy the rows from your scheduling tool or Excel and paste them in the box.`}]);
+  const text = await f.text();
+  if (load(text, f.name)) { paste.value = ''; if (dlg.open) dlg.close(); }
+  else if (text.length <= 2e5) paste.value = text;   // small enough to fix in the box
+}
+
+// ---- Wiring
+$('#open-load').addEventListener('click', () => { $('#load-err').hidden = true; paste.removeAttribute('aria-invalid'); dlg.showModal(); });
+dlg.addEventListener('close', () => $('#open-load').focus());
+$('#cancel').addEventListener('click', () => dlg.close());
+$('#analyze').addEventListener('click', () => { if (load(paste.value, 'Pasted schedule')) dlg.close(); });
+$('#use-sample').addEventListener('click', () => { load(sampleText, '', true); dlg.close(); });
+$('#tpl').addEventListener('click', () => { paste.value = templateText; $('#load-err').hidden = true; paste.focus(); });
+$('#dl-tpl').addEventListener('click', () => download('schedule-template.csv', templateText));
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f); });
+$('#out-close').addEventListener('click', () => $('#out').close());
+
+const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragover', e => { if (hasFile(e)) { e.preventDefault(); document.body.classList.add('drag'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', e => {
+  if (!hasFile(e)) return;
+  e.preventDefault(); document.body.classList.remove('drag');
+  if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+
+$('#status').addEventListener('change', e => { const v = SH.date(e.target.value); st.status = v == null || Number.isNaN(v) ? st.auto ?? today() : v; run(); });
+$('#limit').addEventListener('change', e => { const v = Math.round(Number(e.target.value)); st.limit = v >= 1 && v <= 999 ? v : 44; run(); });
+$('#source').addEventListener('click', e => { if (e.target.id === 'status-reset') { st.status = st.auto; run(); $('#status').focus(); } });
+
+$('#copy-summary').addEventListener('click', e => copy(SH.summary(st.res, st.sample ? 'Dunlin-2 satellite bus (sample data)' : st.label), e.currentTarget));
+$('#findings').addEventListener('click', e => framed ? copy(findings(), e.currentTarget) : download('schedule-findings.csv', findings()));
+$('#print').addEventListener('click', () => print());
+if (framed) $('#findings').textContent = 'Copy findings as CSV';
+else document.querySelectorAll('.method a[href^="http"]').forEach(a => { a.target = '_blank'; });   // keep the loaded schedule when a source is opened
+
+let shut = [];   // print everything, including the detail behind each check
+addEventListener('beforeprint', () => { shut = [...document.querySelectorAll('details:not([open])')]; shut.forEach(d => { d.open = true; }); });
+addEventListener('afterprint', () => { shut.forEach(d => { d.open = false; }); shut = []; });
+
+$('#slab').addEventListener('click', e => { const a = e.target.closest('a[href^="#c"]'), d = a && $(a.getAttribute('href')); if (d) d.open = true; });
+$('#check-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-show]');
+  if (!b) return;
+  st.filter = b.dataset.show; st.all = false;
+  renderTasks();
+  $('#tasks').scrollIntoView();
+  $('#filter').focus({preventScroll: true});
+});
+$('#filter').addEventListener('change', e => { st.filter = e.target.value; st.all = false; renderTasks(); });
+$('#task-table').addEventListener('click', e => {
+  const b = e.target.closest('.sort');
+  if (!b) return;
+  const i = +b.dataset.col;
+  if (st.sort === i) st.dir = -st.dir; else { st.sort = i; st.dir = 1; }
+  renderTasks();
+  $(`#task-table .sort[data-col="${i}"]`).focus();
+});
+$('#task-note').addEventListener('click', e => { if (e.target.id === 'show-all') { st.all = true; renderTasks(); } });
+
+const hover = e => { if (geo) point(Math.max(0, Math.min(geo.n - 1, Math.round((e.clientX - fig.getBoundingClientRect().left - geo.L) / geo.pw * geo.n - 1))), e.clientX, e.clientY); };
+fig.addEventListener('pointermove', hover);
+fig.addEventListener('pointerdown', hover);
+fig.addEventListener('pointerleave', hideTip);
+fig.addEventListener('blur', hideTip);
+fig.addEventListener('focus', () => { if (geo && fig.matches(':focus-visible')) point(geo.i ?? geo.at); });
+fig.addEventListener('keydown', e => {
+  if (!geo) return;
+  if (e.key === 'Escape') return hideTip();
+  const i = {ArrowLeft: (geo.i ?? geo.at) - 1, ArrowRight: (geo.i ?? geo.at) + 1, Home: 0, End: geo.n - 1}[e.key];
+  if (i == null) return;
+  e.preventDefault();
+  point(Math.max(0, Math.min(geo.n - 1, i)));
+});
+addEventListener('pointerdown', e => { if (!fig.contains(e.target)) hideTip(); });
+addEventListener('scroll', () => { if (tip.hidden) return; if (geo && geo.i != null && fig.matches(':focus-visible')) point(geo.i); else hideTip(); }, {passive: true});
+
+load(sampleText, '', true);
+new ResizeObserver(draw).observe(fig);
+// An embedded frame can get its size after this script has run, and a frame that is not being painted gets no resize callback:
+// while the chart has no size, try again on a timer.
+(function late(n) { if (n && fig.getBoundingClientRect().width < 120) setTimeout(() => { draw(); late(n - 1); }, 250); })(60);
+})();
+</script>
+</body>
+</html>

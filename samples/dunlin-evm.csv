@@ -1,0 +1,224 @@
+wbs,name,control_account,control_account_name,cam,obs,element,evt,period,bcws,bcwp,acwp,bcws_hours,bcwp_hours,acwp_hours,eac
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-01,91300,91300,88051,736,736,716,2397000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-02,260100,260100,257386,2098,2098,2067,2394000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-03,389300,389300,384839,3140,3140,3114,2390000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-04,459200,459200,446948,3703,3703,3606,2377000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-05,459200,459200,451937,3703,3703,3622,2370000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-06,389300,389300,380939,3140,3140,3048,2362000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-07,260100,260100,253405,2098,2098,2045,2355000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-08,91500,91500,88720,738,738,719,2352225
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-06,26200,21000,20961,222,178,177,1800000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-07,76900,66700,67181,652,565,571,1800000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-08,123300,114000,116657,1045,966,986,1803000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-09,162400,154600,150850,1376,1310,1288,1799000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-10,192100,186200,180600,1628,1578,1532,1794000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-11,210700,207000,211296,1786,1754,1782,1798000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-12,217000,,,1839,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-01,210700,,,1786,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-02,192100,,,1628,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-03,162400,,,1376,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-04,123300,,,1045,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-05,76900,,,652,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-06,26000,,,220,,,
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-01,90500,90500,95963,780,780,816,3005000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-02,260500,260500,275641,2246,2246,2374,3021000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-03,399100,399100,417039,3441,3441,3586,3039000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-04,489500,489500,537265,4220,4220,4602,3086000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-05,520900,52100,56082,4491,449,475,3090000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-06,489500,517800,532526,4220,4464,4536,3105000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-07,399100,480400,502922,3441,4141,4300,3128000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-08,260500,385300,405218,2246,3322,3487,3147000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-09,90400,243400,250305,779,2098,2152,3154000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-10,0,81400,87910,,702,744,3160871
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-11,0,0,20136,,0,172,3181007
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-08,36500,25600,25699,397,278,282,1800000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-09,106400,85400,87634,1157,928,947,1802000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-10,167800,149400,152106,1824,1624,1664,1805000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-11,215500,201100,207853,2342,2186,2256,1812000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-12,245800,,,2672,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-01,256200,,,2785,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-02,245800,,,2672,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-03,215500,,,2342,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-04,167800,,,1824,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-05,106400,,,1157,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-06,36300,,,395,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-08,60800,42600,42900,,,,3000000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-09,177400,142400,141000,,,,2999000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-10,279600,248900,256600,,,,3007000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-11,359200,335300,341400,,,,3013000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-12,409700,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-01,426900,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-02,409700,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-03,359200,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-04,279600,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-05,177400,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-06,60500,,,,,,
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-01,63600,38200,39472,526,316,321,2601000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-02,184700,136200,142091,1526,1126,1158,2607000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-03,287600,246500,251016,2377,2037,2033,2612000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-04,362400,332400,344140,2995,2747,2786,2623000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-05,401700,386000,412373,3320,3190,3342,2650000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-06,401700,401700,429931,3320,3320,3479,2678000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-07,362400,378100,386082,2995,3125,3133,2686000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-08,287600,317600,324015,2377,2625,2648,2692000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-09,184700,225800,236545,1526,1866,1934,2703000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-10,63600,112100,119049,526,926,960,2710000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-11,0,25400,26935,,210,218,2711649
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-05,137000,137000,138300,,,,5601000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-06,397700,397700,403400,,,,5607000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-07,619400,433600,442300,,,,5616000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-08,780600,498000,487000,,,,5605000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-09,865200,554900,560500,,,,5610000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-10,865200,692200,684600,,,,5603000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-11,780600,865200,858000,,,,5596000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-12,619400,,,,,,
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2027-01,397700,,,,,,
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2027-02,137200,,,,,,
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-01,81800,57300,70052,693,486,552,4802000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-02,239800,192400,238713,2032,1631,1883,4809000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-03,381400,338900,396694,3232,2872,3163,4818000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-04,497100,462400,580798,4213,3919,4627,4835000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-05,578800,554300,665394,4905,4697,5266,4852000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-06,621200,608400,734206,5264,5156,5792,4871000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-07,621200,621200,789709,5264,5264,6315,4896000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-08,578800,591600,746902,4905,5014,5926,4919000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-09,497100,521600,667388,4213,4420,5255,4941000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-10,381400,416100,555388,3232,3526,4377,4962000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-11,239800,282300,371587,2032,2392,2956,4976000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-12,81600,,,692,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-06,21900,13100,16748,211,126,151,2000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-07,64600,47600,57532,621,458,522,2001000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-08,104500,88500,104639,1005,851,952,2003000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-09,139900,125700,147698,1345,1209,1350,2005000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-10,169100,157500,193814,1626,1514,1765,2009000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-11,191000,182200,228606,1837,1752,2089,2013000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-12,204500,,,1966,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-01,209100,,,2011,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-02,204500,,,1966,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-03,191000,,,1837,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-04,169100,,,1626,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-05,139900,,,1345,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-06,104500,,,1005,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-07,64600,,,621,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-08,21800,,,210,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-06,43700,26200,27300,,,,4000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-07,129200,95000,98800,,,,4000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-08,209100,177200,191400,,,,4002000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-09,279800,251500,261000,,,,4003000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-10,338300,314900,329800,,,,4004000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-11,382000,364500,383500,,,,4006000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-12,409000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-01,418100,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-02,409000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-03,382000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-04,338300,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-05,279800,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-06,209100,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-07,129200,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-08,43400,,,,,,
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-01,0,32400,31491,,255,249,3999000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-02,81000,143200,139727,638,1128,1117,3996000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-03,236500,291000,270109,1862,2291,2145,3975000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-04,372800,415300,396115,2935,3270,3173,3956000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-05,478900,505800,484687,3771,3983,3843,3934000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-06,546200,555400,543927,4301,4373,4346,3923000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-07,569300,560100,519545,4483,4410,4137,3882000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-08,546200,519300,491264,4301,4089,3903,3854000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-09,478900,436400,412759,3771,3436,3278,3831000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-10,372800,318300,312943,2935,2506,2475,3825000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-11,236500,174300,172600,1862,1372,1368,3824000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-12,80900,,,637,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-10,52300,52300,52467,412,412,420,3600000
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-11,153900,153900,154856,1212,1212,1228,3601000
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-12,246500,,,1941,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-01,324800,,,2557,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-02,384200,,,3025,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-03,421300,,,3317,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-04,433900,,,3417,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-05,421300,,,3317,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-06,384200,,,3025,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-07,324800,,,2557,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-08,246500,,,1941,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-09,153900,,,1212,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-10,52400,,,413,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-04,28400,11400,14104,261,105,128,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-05,82800,50100,60506,760,460,548,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-06,130500,101900,121912,1197,935,1093,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-07,167600,145300,176772,1538,1333,1591,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-08,191200,177100,214747,1754,1625,1947,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-09,199200,194400,229216,1828,1783,2069,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-10,191200,196000,242976,1754,1798,2205,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-11,167600,181700,227882,1538,1667,2034,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-12,130500,,,1197,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-01,82800,,,760,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-02,28200,,,259,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-04,16200,6500,6900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-05,47300,28600,32200,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-06,74600,58200,65200,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-07,95800,83100,92500,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-08,109200,101200,110900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-09,113900,111100,121900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-10,109200,112000,124300,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-11,95800,103800,111300,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-12,74600,,,,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2027-01,47300,,,,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2027-02,16100,,,,,,
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-02,77000,,,706,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-03,224700,,,2061,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-04,354100,,,3249,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-05,454900,,,4173,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-06,518900,,,4761,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-07,540800,,,4961,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-08,518900,,,4761,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-09,454900,,,4173,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-10,354100,,,3249,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-11,224700,,,2061,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-12,77000,,,706,,,3800000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-01,141700,141700,146355,1027,1027,1044,3405000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-02,141700,141700,138880,1027,1027,991,3402000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-03,141700,141700,141594,1027,1027,1010,3402000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-04,141700,141700,144102,1027,1027,1034,3404000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-05,141700,141700,147633,1027,1027,1064,3410000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-06,141700,141700,141465,1027,1027,1025,3410000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-07,141700,141700,147599,1027,1027,1052,3416000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-08,141700,141700,143478,1027,1027,1033,3418000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-09,141700,141700,140420,1027,1027,999,3416000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-10,141700,141700,143467,1027,1027,1030,3418000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-11,141700,141700,142763,1027,1027,1019,3419000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-12,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-01,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-02,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-03,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-04,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-05,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-06,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-07,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-08,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-09,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-10,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-11,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-12,140900,,,1021,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-01,16700,16700,16000,,,,399000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-02,16700,16700,16100,,,,399000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-03,16700,16700,16100,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-04,16700,16700,16500,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-05,16700,16700,16500,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-06,16700,16700,15900,,,,397000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-07,16700,16700,16100,,,,396000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-08,16700,16700,16000,,,,396000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-09,16700,16700,15900,,,,395000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-10,16700,16700,16600,,,,395000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-11,16700,16700,15900,,,,394000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-12,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-01,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-02,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-03,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-04,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-05,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-06,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-07,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-08,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-09,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-10,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-11,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-12,15900,,,,,,

@@ -1,0 +1,832 @@
+// Tests for the earned value page. Run from the repo root: node --test
+// The page keeps its math in <script id="core">. This file pulls that block out of index.html, runs it, and checks
+// every formula against numbers worked out by hand (the arithmetic is written beside each expected value).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].map(m => ({attrs: m[1], body: m[2]}));
+const coreSrc = scripts.find(s => /id="core"/.test(s.attrs)).body;
+const mod = {exports: {}};
+new vm.Script(`(function (module) {${coreSrc}\n})`, {filename: 'index.html#core'}).runInThisContext()(mod);   // this repo's own page script
+const B = mod.exports;
+
+const near = (actual, expected, tol = 1e-6, msg) => {
+  assert.ok(typeof actual === 'number' && Number.isFinite(actual), `${msg || 'value'} should be a finite number, got ${actual}`);
+  assert.ok(Math.abs(actual - expected) <= tol, `${msg || 'value'}: expected ${expected}, got ${actual}`);
+};
+const csv = rows => rows.map(r => r.join(',')).join('\n') + '\n';
+const ok = text => { const r = B.load(text); assert.deepEqual(r.errors, []); return r; };
+const model = (text, opts) => B.analyze(ok(text).raw, opts);
+const check = (M, id) => M.checks.find(c => c.id === id);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fixture: three work package lines over six months. Status is April 2026 (the last month with BCWP or ACWP).
+//
+//              Jan   Feb   Mar   Apr   May   Jun   | BAC
+// 1.1.1 BCWS   100   200   200   100               |  600   Labor, control account 1.1, CAM A. Reyes, Engineering
+//       BCWP    80   180   200   100               |        cumulative 560
+//       ACWP   100   220   230    90               |        cumulative 640
+//       earned hours 8 18 20 10 = 56; actual hours 9 21 22 8 = 60; EAC 650, 700, 720, 705
+// 1.1.2 BCWS         300   300   200   200         | 1000   Material, control account 1.1, CAM A. Reyes, Manufacturing
+//       BCWP         300   250   150               |        cumulative 700
+//       ACWP         280   260   170               |        cumulative 710;  EAC 1000, 990, 1020
+// 1.2.1 BCWS               150   150    50    50   |  400   Labor, control account 1.2, CAM B. Osei, Engineering
+//       BCWP               100   120               |        cumulative 220
+//       ACWP               150   130               |        cumulative 280
+//       earned hours 10 12 = 22; actual hours 14 12 = 26; EAC 480, 470
+//
+// Totals at April: BCWS 600+800+300 = 1700; BCWP 560+700+220 = 1480; ACWP 640+710+280 = 1630; BAC 2000; EAC 705+1020+470 = 2195.
+const HEAD = ['wbs', 'name', 'control_account', 'control_account_name', 'cam', 'obs', 'element', 'evt', 'period', 'bcws', 'bcwp', 'acwp', 'bcws_hours', 'bcwp_hours', 'acwp_hours', 'eac'];
+const X = ['1.1.1', 'Design', '1.1', 'Airframe', 'A. Reyes', 'Engineering', 'Labor', 'Percent complete'];
+const Y = ['1.1.2', 'Build', '1.1', 'Airframe', 'A. Reyes', 'Manufacturing', 'Material', 'Units complete'];
+const Z = ['1.2.1', 'Test', '1.2', 'Test', 'B. Osei', 'Engineering', 'Labor', 'Milestone'];
+const ROWS = [
+  [...X, '2026-01', 100, 80, 100, 10, 8, 9, 650],
+  [...X, '2026-02', 200, 180, 220, 20, 18, 21, 700],
+  [...X, '2026-03', 200, 200, 230, 20, 20, 22, 720],
+  [...X, '2026-04', 100, 100, 90, 10, 10, 8, 705],
+  [...Y, '2026-02', 300, 300, 280, '', '', '', 1000],
+  [...Y, '2026-03', 300, 250, 260, '', '', '', 990],
+  [...Y, '2026-04', 200, 150, 170, '', '', '', 1020],
+  [...Y, '2026-05', 200, '', '', '', '', '', ''],
+  [...Z, '2026-03', 150, 100, 150, 15, 10, 14, 480],
+  [...Z, '2026-04', 150, 120, 130, 15, 12, 12, 470],
+  [...Z, '2026-05', 50, '', '', 5, '', '', ''],
+  [...Z, '2026-06', 50, '', '', 5, '', '', ''],
+];
+const FIX = csv([HEAD, ...ROWS]);
+const SMALL = {curAmt: 10, cumAmt: 100, vacAmt: 100};   // dollar thresholds scaled to the fixture; percents stay at 10%
+
+test('every script block in the page compiles', () => {
+  const js = scripts.filter(s => !/type="text\/plain"/.test(s.attrs));
+  assert.equal(js.length, 2, 'the core block and the UI block');
+  for (const s of js) new vm.Script(s.body);
+  assert.match(coreSrc.trim(), /if \(typeof module !== 'undefined'\) module\.exports = Baseline;$/);
+});
+
+test('the page is self-contained: one-line CSP, shared nav, no network or storage code', () => {
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">`;
+  const lines = html.split('\n');
+  const at = lines.findIndex(l => l.trim() === csp);
+  assert.ok(at > 0, 'the CSP meta is on one line of its own');
+  assert.match(lines[at - 1], /name="viewport"/);
+  assert.match(lines[at - 2], /charset="utf-8"/);
+  assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a></nav>'));
+  for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource', 'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', '<link', '@import', 'url(', ' src=', '<iframe', '<form'])
+    assert.ok(!html.includes(banned), `the page must not contain ${banned}`);
+  assert.ok(html.includes('Runs entirely in this browser tab. Nothing is uploaded.'));
+});
+
+test('parseNum reads dollars, separators, parentheses, signs and percent; blank is null; junk is NaN', () => {
+  const cases = [['12500', 12500], ['$1,234.50', 1234.5], ['(1,234)', -1234], ['($1,234.50)', -1234.5], ['-$5', -5], ['$-5', -5], ['−5', -5], ['5-', -5],
+                 ['+7', 7], ['12%', 0.12], ['-3.5%', -0.035], ['.5', 0.5], ['5.', 5], ['1e3', 1000], [' 1 234 ', 1234], ['0', 0]];
+  for (const [text, want] of cases) near(B.parseNum(text), want, 1e-12, JSON.stringify(text));
+  for (const blank of ['', '   ', '-', '–', 'n/a', 'NA', 'null', null, undefined]) assert.equal(B.parseNum(blank), null, JSON.stringify(blank));
+  for (const junk of ['abc', '12abc', '(x)', '1.2.3', '--', '$']) assert.ok(Number.isNaN(B.parseNum(junk)), JSON.stringify(junk));
+});
+
+test('parsePeriod reads the common month and month-end forms', () => {
+  for (const text of ['2026-03', '2026-03-31', '2026/3', '2026-03-31T00:00:00', '3/31/2026', '03/31/26', '3/2026', '03-2026', 'Mar-26', 'Mar 2026', 'March 2026', "Mar '26", '31-Mar-26', '31 March 2026', '2026 Mar'])
+    assert.equal(B.parsePeriod(text), '2026-03', text);
+  assert.equal(B.parsePeriod('Sept 2027'), '2027-09');
+  assert.equal(B.parsePeriod('12/31/2026'), '2026-12');
+  for (const junk of ['', 'Smarch', '13/2026', '2026-13', 'Q1 2026', 'tomorrow', '1899-01']) assert.equal(B.parsePeriod(junk), null, junk);
+  assert.equal(B.addMonths('2026-11', 3), '2027-02');
+  assert.equal(B.addMonths('2026-01', -1), '2025-12');
+  assert.equal(B.periodLabel('2026-11'), 'Nov 2026');
+  assert.equal(B.periodLabel('2026-11', true), 'Nov 26');
+});
+
+test('header aliases match without regard to case, spaces or punctuation', () => {
+  const want = {
+    'WBS': 'wbs', 'WBS ID': 'wbs', 'wbs_number': 'wbs', 'WBS Element': 'wbs', 'Description': 'name', 'Title': 'name', 'WBS Name': 'name', 'Work Package': 'name',
+    'Control Account': 'ca', 'CA': 'ca', 'CA ID': 'ca', 'ca_number': 'ca', 'Control Account Name': 'caName', 'CAM': 'cam', 'Control Account Manager': 'cam', 'Manager': 'cam', 'Owner': 'cam',
+    'OBS': 'obs', 'Organization': 'obs', 'Org': 'obs', 'IPT': 'obs', 'Team': 'obs', 'Department': 'obs', 'Performing Org': 'obs',
+    'Element': 'element', 'Element of Cost': 'element', 'EOC': 'element', 'Cost Element': 'element', 'Cost Type': 'element', 'Resource Type': 'element',
+    'EVT': 'evt', 'Earned Value Technique': 'evt', 'EV Technique': 'evt', 'EV Method': 'evt',
+    'Period': 'period', 'Date': 'period', 'Month': 'period', 'Period End': 'period', 'Fiscal Period': 'period', 'Status Date': 'period',
+    'BCWS': 'bcws', 'PV': 'bcws', 'Planned Value': 'bcws', 'Budget': 'bcws', 'Plan': 'bcws', 'BCWP': 'bcwp', 'EV': 'bcwp', 'Earned Value': 'bcwp', 'Earned': 'bcwp',
+    'ACWP': 'acwp', 'AC': 'acwp', 'Actual Cost': 'acwp', 'Actuals': 'acwp', 'Actual': 'acwp',
+    'Budget Hours': 'bcws_hours', 'Planned Hours': 'bcws_hours', 'Earned Hours': 'bcwp_hours', 'Actual Hours': 'acwp_hours', 'bcwp_hours': 'bcwp_hours', 'ACWP (hrs)': 'acwp_hours',
+    'cur_bcws': 'cur_bcws', 'Current BCWP': 'cur_bcwp', 'ACWP Current': 'cur_acwp', 'Current Period BCWS': 'cur_bcws', 'cum_bcws': 'cum_bcws', 'Cumulative BCWP': 'cum_bcwp', 'ACWP (Cum)': 'cum_acwp',
+    'CTD ACWP': 'cum_acwp', 'ITD BCWP': 'cum_bcwp', 'BCWS to date': 'cum_bcws', 'Cum Earned Hours': 'cum_bcwp_hours', 'Current Actual Hours': 'cur_acwp_hours',
+    'BAC': 'bac', 'Budget at Completion': 'bac', 'EAC': 'eac', 'LRE': 'eac', 'Estimate at Completion': 'eac', 'Latest Revised Estimate': 'eac', 'ETC': 'etc', 'Estimate to Complete': 'etc',
+  };
+  for (const [header, field] of Object.entries(want)) assert.equal(B.resolveHeader(header), field, header);
+  for (const other of ['Notes', 'Cost center', '', 'Hours']) assert.equal(B.resolveHeader(other), null, other);
+});
+
+test('parseTable handles tabs from Excel, quoted cells, CRLF, a BOM and blank lines, and keeps line numbers', () => {
+  const rows = B.parseTable('﻿wbs,name,bcws\r\n\r\n1.1,"Assembly, integration and test",100\r\n1.2,"He said ""go""",200\r\n');
+  assert.deepEqual(rows.map(r => r.cells), [['wbs', 'name', 'bcws'], ['1.1', 'Assembly, integration and test', '100'], ['1.2', 'He said "go"', '200']]);
+  assert.deepEqual(rows.map(r => r.line), [1, 3, 4]);
+  assert.deepEqual(B.parseTable('wbs\tname\tbcws\n1.1\tDesign, phase 1\t$1,200\n').map(r => r.cells), [['wbs', 'name', 'bcws'], ['1.1', 'Design, phase 1', '$1,200']]);
+  assert.deepEqual(B.parseTable(''), []);
+});
+
+test('time-phased fixture: current period and cumulative values, variances and indices', () => {
+  const r = ok(FIX), M = B.analyze(r.raw), t = M.total.m;
+  assert.equal(r.raw.shape, 'A');
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(M.periods, ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06']);
+  assert.equal(M.status, '2026-04', 'defaults to the last period with BCWP or ACWP');
+  assert.equal(M.mode, 'period');
+  assert.equal(M.leaves.length, 3);
+  // cumulative
+  assert.equal(t.cum.bcws, 1700); assert.equal(t.cum.bcwp, 1480); assert.equal(t.cum.acwp, 1630);
+  assert.equal(t.cum.sv, -220);                    // 1480 - 1700
+  assert.equal(t.cum.cv, -150);                    // 1480 - 1630
+  near(t.cum.svp, -0.129411765, 1e-9);             // -220 / 1700
+  near(t.cum.cvp, -0.101351351, 1e-9);             // -150 / 1480
+  near(t.cum.spi, 0.870588235, 1e-9);              // 1480 / 1700
+  near(t.cum.cpi, 0.907975460, 1e-9);              // 1480 / 1630
+  // current period, April: BCWS 100+200+150, BCWP 100+150+120, ACWP 90+170+130
+  assert.equal(t.cur.bcws, 450); assert.equal(t.cur.bcwp, 370); assert.equal(t.cur.acwp, 390);
+  assert.equal(t.cur.sv, -80); assert.equal(t.cur.cv, -20);
+  near(t.cur.svp, -0.177777778, 1e-9);             // -80 / 450
+  near(t.cur.cvp, -0.054054054, 1e-9);             // -20 / 370
+  near(t.cur.spi, 0.822222222, 1e-9);              // 370 / 450
+  near(t.cur.cpi, 0.948717949, 1e-9);              // 370 / 390
+  // percent complete, spent, scheduled
+  near(t.complete, 0.74, 1e-12);                   // 1480 / 2000
+  near(t.spent, 0.815, 1e-12);                     // 1630 / 2000
+  near(t.scheduled, 0.85, 1e-12);                  // 1700 / 2000
+  // one period earlier and three periods earlier, for the trend line of the draft
+  near(t.prev.cpi, 0.895161290, 1e-9);             // March: 1110 / 1240
+  near(t.prev.spi, 0.888, 1e-12);                  // March: 1110 / 1250
+  near(t.prev3.cpi, 0.8, 1e-12);                   // January: 80 / 100
+  near(t.prev3.spi, 0.8, 1e-12);                   // January: 80 / 100
+});
+
+test('time-phased fixture: BAC, EAC, VAC, TCPI and the realism reading', () => {
+  const t = model(FIX).total.m;
+  assert.equal(t.bac, 2000);                       // 600 + 1000 + 400
+  assert.equal(t.eac, 2195);                       // 705 + 1020 + 470, each the latest value at the status period
+  assert.equal(t.eacCalc, false);
+  assert.equal(t.vac, -195);                       // 2000 - 2195
+  near(t.vacp, -0.0975, 1e-12);                    // -195 / 2000
+  near(t.tcpiBac, 1.405405405, 1e-9);              // (2000 - 1480) / (2000 - 1630) = 520 / 370
+  near(t.tcpiEac, 0.920353982, 1e-9);              // 520 / (2195 - 1630) = 520 / 565
+  near(t.gap, -0.012378522, 1e-9);                 // 0.907975460 - 0.920353982
+  assert.equal(t.reading, 'consistent');           // |gap| is under 0.10
+});
+
+test('independent estimates at completion', () => {
+  const t = model(FIX).total.m;
+  near(t.ieac.cpi, 2202.702703, 1e-6);             // 1630 + 520 / (1480/1630)
+  near(t.ieac.cpispi, 2287.834186, 1e-6);          // 1630 + 520 / (0.907975460 * 0.870588235)
+  near(t.ieac.weighted, 2207.458242, 1e-5);        // 1630 + 520 / (0.8 * 0.907975460 + 0.2 * 0.870588235) = 1630 + 520 / 0.900498015
+  near(t.ieac.cpi3, 2198.285714, 1e-6);            // Feb to Apr: BCWP 480+700+220 = 1400, ACWP 540+710+280 = 1530; 1630 + 520 / (1400/1530)
+  assert.equal(t.ieac.cpi6, null, 'needs six periods of history; the status period is the fourth');
+  assert.equal(t.ieac.budget, 2150);               // 1630 + 520
+  assert.equal(t.lo, 2150);
+  near(t.hi, 2287.834186, 1e-6);
+});
+
+test('the six-period estimate appears once there are six periods of history', () => {
+  // BCWP 10 a month, ACWP 10, 10, 10, 12, 12, 12, 12; BCWS 10 a month for ten months. Status is month 7.
+  const rows = [['wbs', 'period', 'bcws', 'bcwp', 'acwp']];
+  for (let i = 1; i <= 10; i++) rows.push(['1', `2026-${String(i).padStart(2, '0')}`, 10, i <= 7 ? 10 : '', i <= 7 ? (i <= 3 ? 10 : 12) : '']);
+  const t = model(csv(rows)).total.m;
+  assert.equal(t.cum.acwp, 78);                    // 30 + 48
+  near(t.ieac.cpi3, 78 + 30 / (30 / 36), 1e-9);    // last three months: BCWP 30, ACWP 36 -> 114
+  near(t.ieac.cpi6, 78 + 30 / (60 / 68), 1e-9);    // last six months: BCWP 60, ACWP 10 + 10 + 48 = 68 -> 112
+  near(t.ieac.cpi, 78 + 30 / (70 / 78), 1e-9);     // 111.428571
+});
+
+test('dollars are summed first and ratios come from the sums', () => {
+  const M = model(FIX), cpis = M.leaves.map(l => l.x.cum.p / l.x.cum.a);
+  const mean = cpis.reduce((a, b) => a + b) / cpis.length;      // (0.875 + 0.985915 + 0.785714) / 3 = 0.882210
+  near(mean, 0.882210, 1e-6);
+  near(M.total.m.cum.cpi, 1480 / 1630, 1e-12);
+  assert.ok(Math.abs(M.total.m.cum.cpi - mean) > 0.02, 'the total CPI is not the average of the work package CPIs');
+  const ca = B.reportNodes(M, 'ca');
+  assert.deepEqual(ca.map(n => [n.id, n.name, n.cam]), [['1.1', 'Airframe', 'A. Reyes'], ['1.2', 'Test', 'B. Osei']]);
+  const a = ca[0].m, b = ca[1].m;
+  assert.deepEqual([a.cum.bcws, a.cum.bcwp, a.cum.acwp, a.cum.sv, a.cum.cv, a.bac, a.eac, a.vac], [1400, 1260, 1350, -140, -90, 1600, 1725, -125]);
+  near(a.cum.spi, 0.9, 1e-12); near(a.cum.cpi, 0.933333333, 1e-9);        // 1260/1400, 1260/1350
+  assert.deepEqual([a.cur.bcws, a.cur.bcwp, a.cur.acwp, a.cur.sv, a.cur.cv], [300, 250, 260, -50, -10]);
+  assert.deepEqual([b.cum.bcws, b.cum.bcwp, b.cum.acwp, b.cum.sv, b.cum.cv, b.bac, b.eac, b.vac], [300, 220, 280, -80, -60, 400, 470, -70]);
+  near(b.cum.spi, 0.733333333, 1e-9); near(b.cum.cpi, 0.785714286, 1e-9); // 220/300, 220/280
+});
+
+test('roll-ups by WBS level, CAM, organization and element of cost', () => {
+  const M = model(FIX);
+  const wbs = B.groups(M, 'wbs');
+  assert.deepEqual(wbs.map(n => [n.id, n.depth, n.kind]), [['1', 0, 'wbs'], ['1.1', 1, 'wbs'], ['1.1.1', 2, 'wp'], ['1.1.2', 2, 'wp'], ['1.2', 1, 'wbs'], ['1.2.1', 2, 'wp']]);
+  assert.equal(wbs[0].m.cum.bcwp, 1480); assert.equal(wbs[0].m.bac, 2000);
+  assert.equal(wbs[1].name, 'Airframe');
+  const table = B.groups(M, 'ca');
+  assert.deepEqual(table.map(n => n.id), ['1.1', '1.1.1', '1.1.2', '1.2', '1.2.1']);
+  const by = k => Object.fromEntries(B.groups(M, k).map(n => [n.id, [n.m.cum.bcws, n.m.cum.bcwp, n.m.cum.acwp, n.m.bac]]));
+  assert.deepEqual(by('cam'), {'A. Reyes': [1400, 1260, 1350, 1600], 'B. Osei': [300, 220, 280, 400]});
+  assert.deepEqual(by('obs'), {'Engineering': [900, 780, 920, 1000], 'Manufacturing': [800, 700, 710, 1000]});   // 1.1.1 + 1.2.1; 1.1.2
+  assert.deepEqual(by('element'), {'Labor': [900, 780, 920, 1000], 'Material': [800, 700, 710, 1000]});
+  assert.deepEqual(B.reportNodes(M, 1).map(n => n.id), ['1']);
+  assert.deepEqual(B.reportNodes(M, 2).map(n => n.id), ['1.1', '1.2']);
+  assert.deepEqual(B.reportNodes(M, 3).map(n => n.id), ['1.1.1', '1.1.2', '1.2.1']);
+  assert.equal(M.depth, 3);
+});
+
+test('dotted ids sort naturally and a file with no control account column uses the work package', () => {
+  const rows = [['wbs', 'period', 'bcws', 'bcwp', 'acwp'], ['1.10', '2026-01', 5, 5, 5], ['1.9', '2026-01', 5, 5, 5], ['1.2', '2026-01', 5, 5, 5]];
+  const M = model(csv(rows));
+  assert.deepEqual(B.reportNodes(M, 'ca').map(n => n.id), ['1.2', '1.9', '1.10']);
+  assert.deepEqual(B.groups(M, 'ca').map(n => n.id), ['1.2', '1.9', '1.10'], 'no child rows when the account is the work package');
+  assert.equal(check(M, 'blank-account').level, 'na');
+});
+
+test('labor rate and efficiency variances sum to the labor cost variance', () => {
+  const M = model(FIX), L = M.total.m.labor;
+  // Labor lines 1.1.1 and 1.2.1: BCWP 560 + 220 = 780, ACWP 640 + 280 = 920, earned hours 56 + 22 = 78, actual hours 60 + 26 = 86.
+  near(L.earnedRate, 10, 1e-12);                   // 780 / 78
+  near(L.actualRate, 10.697674419, 1e-9);          // 920 / 86
+  near(L.rate, -60, 1e-9);                         // (10 - 10.697674419) * 86
+  near(L.efficiency, -80, 1e-9);                   // (78 - 86) * 10
+  assert.equal(L.cv, -140);                        // 780 - 920
+  near(L.rate + L.efficiency, L.cv, 1e-9);
+  const one = B.groups(M, 'wbs').find(n => n.id === '1.1.1').m.labor;
+  near(one.rate, -40, 1e-9);                       // (560/56 - 640/60) * 60
+  near(one.efficiency, -40, 1e-9);                 // (56 - 60) * 10
+  near(one.rate + one.efficiency, 560 - 640, 1e-9);
+  assert.equal(B.groups(M, 'wbs').find(n => n.id === '1.1.2').m.labor, null, 'no hours on the material line');
+  for (const n of [...B.groups(M, 'ca'), ...B.groups(M, 'cam'), M.total]) if (n.m.labor) near(n.m.labor.rate + n.m.labor.efficiency, n.m.labor.cv, 1e-9, n.id);
+});
+
+test('earned schedule', () => {
+  // The worked example: plan 100, 300, 600, 1000; BCWP 450 at the third period.
+  const e = B.earnedSchedule([100, 300, 600, 1000], 450, 2);
+  assert.equal(e.es, 2.5);                         // C = 2, then (450 - 300) / (600 - 300)
+  assert.equal(e.at, 3);
+  assert.equal(e.svt, -0.5);
+  near(e.spit, 0.833333333, 1e-9);                 // 2.5 / 3
+  assert.equal(e.pd, 4);
+  near(e.forecast, 4.8, 1e-9);                     // 4 / 0.833333333
+  // The fixture: plan 100, 600, 1250, 1700, 1950, 2000; BCWP 1480 at the fourth period.
+  const M = model(FIX);
+  assert.deepEqual(B.curve(M, M.leaves).s, [100, 600, 1250, 1700, 1950, 2000]);
+  near(M.es.es, 3.511111111, 1e-9);                // 3 + (1480 - 1250) / (1700 - 1250)
+  assert.equal(M.es.at, 4);
+  near(M.es.svt, -0.488888889, 1e-9);
+  near(M.es.spit, 0.877777778, 1e-9);              // 3.511111111 / 4
+  assert.equal(M.es.pd, 6);
+  near(M.es.forecast, 6.835443038, 1e-9);          // 6 / 0.877777778
+  // Edges: ahead of plan, all work earned, trailing months with no budget, nothing earned, no budget at all.
+  near(B.earnedSchedule([100, 300, 600, 1000], 700, 2).es, 3.25, 1e-12);   // 3 + (700 - 600) / 400
+  assert.equal(B.earnedSchedule([100, 300, 600, 1000], 1000, 3).es, 4);
+  const late = B.earnedSchedule([100, 300, 600, 1000, 1000, 1000], 1000, 5);
+  assert.equal(late.pd, 4); assert.equal(late.es, 4); near(late.spit, 4 / 6, 1e-12); near(late.forecast, 6, 1e-9);
+  const none = B.earnedSchedule([100, 300], 0, 0);
+  assert.equal(none.es, 0); assert.equal(none.forecast, null);
+  assert.equal(B.earnedSchedule([0, 0], 0, 1), null);
+  assert.equal(B.earnedSchedule([], 0, 0), null);
+});
+
+test('the status period can be stepped back, and the EAC follows it', () => {
+  const M = model(FIX, {status: '2026-03'}), t = M.total.m;
+  assert.equal(M.si, 2);
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp], [1250, 1110, 1240]);
+  assert.deepEqual([t.cur.bcws, t.cur.bcwp, t.cur.acwp], [650, 550, 640]);   // March alone
+  assert.equal(t.eac, 2190);                       // 720 + 990 + 480, the values on the March rows
+  assert.equal(t.bac, 2000, 'BAC does not move with the status period');
+  near(t.ieac.cpi3, 1240 + 890 / (1110 / 1240), 1e-9);   // three periods of history: January to March is everything so far
+  assert.equal(model(FIX, {status: '2026-02'}).total.m.ieac.cpi3, null);
+  assert.equal(model(FIX, {status: 'not a period'}).status, '2026-04');
+});
+
+test('EAC rules: latest value, later value when none yet, ETC, calculated when missing', () => {
+  // A work package that has not started: its estimate sits only on a later row.
+  const later = csv([['wbs', 'period', 'bcws', 'bcwp', 'acwp', 'eac'], ['1', '2026-01', 100, 100, 110, 110], ['2', '2026-02', 200, '', '', 200]]);
+  let t = model(later).total.m;
+  assert.equal(t.eac, 310); assert.equal(t.eacCalc, false);
+  // ETC: EAC is cumulative ACWP plus ETC. ACWP 90 + 60 = 150, ETC 70 on the last row.
+  const etc = csv([['wbs', 'period', 'bcws', 'bcwp', 'acwp', 'etc'], ['1', '2026-01', 100, 80, 90, 130], ['1', '2026-02', 100, 50, 60, 70], ['1', '2026-03', 100, '', '', '']]);
+  t = model(etc).total.m;
+  assert.equal(t.eac, 220);                        // 150 + 70
+  assert.equal(model(etc, {status: '2026-01'}).total.m.eac, 220, 'January: ACWP 90 + ETC 130');
+  // No EAC column at all: calculated from CPI. BAC 300, BCWP 130, ACWP 150 -> 150 + 170 / (130/150).
+  const bare = csv([['wbs', 'period', 'bcws', 'bcwp', 'acwp'], ['1', '2026-01', 100, 80, 90], ['1', '2026-02', 100, 50, 60], ['1', '2026-03', 100, '', '']]);
+  t = model(bare).total.m;
+  assert.equal(t.eacCalc, true);
+  near(t.eac, 346.153846154, 1e-9);                // 150 + 170 * 150 / 130
+  near(t.vac, 300 - 346.153846154, 1e-9);
+  assert.equal(t.gap, null); assert.equal(t.reading, null, 'a calculated EAC is not tested against itself');
+  // CPI undefined (nothing earned): fall back to ACWP plus the remaining budget.
+  const noEv = csv([['wbs', 'period', 'bcws', 'bcwp', 'acwp'], ['1', '2026-01', 100, 0, 40], ['1', '2026-02', 100, '', '']]);
+  t = model(noEv).total.m;
+  assert.equal(t.cum.cpi, 0); assert.equal(t.ieac.cpi, null); assert.equal(t.eac, 240); assert.equal(t.eacCalc, true);   // 40 + (200 - 0)
+  // One open work package without an EAC makes the roll-up calculated; a finished one without an EAC counts at its ACWP.
+  const mixed = csv([['wbs', 'control_account', 'period', 'bcws', 'bcwp', 'acwp', 'eac'], ['1.1', '1', '2026-01', 100, 100, 120, ''], ['1.2', '1', '2026-01', 100, 50, 50, 210], ['2.1', '2', '2026-01', 100, 50, 80, '']]);
+  const M = model(mixed), ca = B.reportNodes(M, 'ca');
+  assert.equal(ca[0].m.eacCalc, false); assert.equal(ca[0].m.eac, 330);   // 120 (finished, its ACWP) + 210
+  assert.equal(ca[1].m.eacCalc, true); near(ca[1].m.eac, 80 + 50 / (50 / 80), 1e-9);   // 160
+  assert.equal(M.total.m.eacCalc, true); near(M.total.m.eac, 250 + 100 / (200 / 250), 1e-9);   // 375
+});
+
+test('realism reading: optimistic, padded and consistent', () => {
+  const x = eac => ({cum: {s: 500, p: 400, a: 500}, cur: null, prev: null, prev3: null, l3: null, l6: null, bac: 1000, eac, lab: null});
+  // CPI 0.8. EAC 1000: TCPI = 600 / 500 = 1.2, gap -0.4 -> optimistic. EAC 1250: TCPI = 600 / 750 = 0.8 -> consistent. EAC 1500: TCPI = 0.6, gap +0.2 -> padded.
+  let m = B.metrics(x(1000)); near(m.tcpiEac, 1.2, 1e-12); near(m.gap, -0.4, 1e-12); assert.equal(m.reading, 'optimistic');
+  m = B.metrics(x(1250)); near(m.tcpiEac, 0.8, 1e-12); near(m.gap, 0, 1e-12); assert.equal(m.reading, 'consistent');
+  m = B.metrics(x(1500)); near(m.tcpiEac, 0.6, 1e-12); near(m.gap, 0.2, 1e-12); assert.equal(m.reading, 'padded');
+  // The line itself: a gap of exactly 0.10 does not trip, and the threshold is editable.
+  m = B.metrics(x(500 + 600 / 0.9)); near(m.gap, -0.1, 1e-9); assert.equal(m.reading, 'consistent');   // TCPI = 600 / (600 / 0.9) = 0.9
+  // The same line where the arithmetic is not exact in floating point. BCWP 700, ACWP 1000, BAC 1500, EAC 2000:
+  // CPI = 700 / 1000 = 0.70, TCPI = (1500 - 700) / (2000 - 1000) = 0.80, gap -0.10 (stored as -0.10000000000000009).
+  const y = (p, eac) => ({...x(eac), cum: {s: 900, p, a: 1000}, bac: 1500});
+  m = B.metrics(y(700, 2000)); near(m.cum.cpi, 0.7, 1e-12); near(m.tcpiEac, 0.8, 1e-12); assert.equal(m.reading, 'consistent');
+  // The other side. BCWP 800: CPI 0.80, TCPI = 700 / 1000 = 0.70, gap +0.10.
+  m = B.metrics(y(800, 2000)); near(m.cum.cpi, 0.8, 1e-12); near(m.tcpiEac, 0.7, 1e-12); assert.equal(m.reading, 'consistent');
+  // Just past it on each side. EAC 1990: TCPI = 800 / 990 = 0.8081, gap -0.108. EAC 2020 with BCWP 800: TCPI = 700 / 1020 = 0.6863, gap +0.114.
+  assert.equal(B.metrics(y(700, 1990)).reading, 'optimistic'); assert.equal(B.metrics(y(800, 2020)).reading, 'padded');
+  assert.equal(B.metrics(x(1000), {...B.DEFAULTS, realism: 0.5}).reading, 'consistent');
+  // TCPI is undefined once the estimate is already spent or no work remains.
+  m = B.metrics(x(450)); assert.equal(m.tcpiEac, null); assert.equal(m.reading, null);
+  m = B.metrics({...x(1000), cum: {s: 1000, p: 1000, a: 1100}}); assert.equal(m.tcpiEac, null); assert.equal(m.tcpiBac, null);
+});
+
+test('variance thresholds need both the percent and the dollar test', () => {
+  const M = model(FIX, {T: SMALL});
+  const names = n => n.trips.map(t => `${t.basis} ${t.kind} ${t.favorable ? 'favorable' : 'unfavorable'}`);
+  // Total: current SV -80 (17.8%) trips; current CV -20 is only 5.4%; cumulative CV -150 (10.1%) and SV -220 (12.9%) trip; VAC -195 is 9.75%.
+  assert.deepEqual(names(M.total), ['current schedule unfavorable', 'cumulative cost unfavorable', 'cumulative schedule unfavorable']);
+  const [a, b] = B.reportNodes(M, 'ca');
+  // 1.1: cumulative SV -140 is exactly 10% of 1400, which does not exceed the threshold; current SV -50 is 16.7% and over $10.
+  assert.deepEqual(names(a), ['current schedule unfavorable']);
+  // 1.2: cumulative CV -60 is 27% but under the $100 line, so no report; current SV -30 is 20% and over $10.
+  assert.deepEqual(names(b), ['current schedule unfavorable']);
+  assert.deepEqual(model(FIX).total.trips, [], 'nothing in the fixture reaches the default dollar thresholds');
+  // Favorable variances trip too, and a percent with a zero base counts as exceeded.
+  const m = {cur: {cv: 30000, cvp: 0.5, sv: 40000, svp: null}, cum: {cv: -60000, cvp: -0.05, sv: 0, svp: 0}, vac: 200000, vacp: 0.2};
+  assert.deepEqual(B.trips(m).map(t => [t.basis, t.kind, t.favorable]), [['current', 'cost', true], ['current', 'schedule', true], ['at completion', 'cost', true]]);
+  assert.deepEqual(B.trips({cur: null, cum: {cv: -60000, cvp: -0.2, sv: -1, svp: -0.5}, vac: 0, vacp: 0}).map(t => t.basis + ' ' + t.kind), ['cumulative cost']);
+  assert.deepEqual(B.DEFAULTS, {amber: 0.95, red: 0.90, curPct: 0.10, curAmt: 25000, cumPct: 0.10, cumAmt: 50000, vacPct: 0.10, vacAmt: 100000, realism: 0.10});
+});
+
+test('a cumulative file is detected and gives the same answer as the per-period file', () => {
+  const run = {}, cumRows = ROWS.map(r => {
+    const k = r[0], t = run[k] || (run[k] = [0, 0, 0, 0, 0, 0]), out = r.slice();
+    for (let i = 0; i < 6; i++) { if (r[9 + i] !== '') t[i] += r[9 + i]; out[9 + i] = r[9 + i] === '' && i !== 0 ? '' : t[i]; }
+    return out;
+  });
+  const r = ok(csv([HEAD, ...cumRows]));
+  assert.equal(r.raw.guessCum, true, 'no value ever falls, so the file reads as cumulative');
+  assert.equal(ok(FIX).raw.guessCum, false);
+  const C = B.analyze(r.raw), P = model(FIX);
+  assert.equal(C.mode, 'cumulative');
+  for (const k of ['bcws', 'bcwp', 'acwp', 'sv', 'cv']) { assert.equal(C.total.m.cum[k], P.total.m.cum[k], 'cum ' + k); assert.equal(C.total.m.cur[k], P.total.m.cur[k], 'cur ' + k); }
+  assert.equal(C.total.m.bac, 2000); assert.equal(C.total.m.eac, 2195);
+  near(C.total.m.ieac.cpi3, P.total.m.ieac.cpi3, 1e-9);
+  near(C.total.m.labor.rate, -60, 1e-9); near(C.total.m.labor.efficiency, -80, 1e-9);
+  assert.deepEqual(B.curve(C, C.leaves).s, [100, 600, 1250, 1700, 1950, 2000]);
+  // The user can override the guess either way.
+  // Read per period, the running totals are added up as they stand: 100+300+500+600, 300+600+800+1000, 150+300+350+400.
+  assert.equal(B.analyze(r.raw, {mode: 'period'}).total.m.bac, 1500 + 2700 + 1200);
+  assert.equal(model(FIX, {mode: 'cumulative'}).mode, 'cumulative');
+  // Columns that say cumulative in their names settle it.
+  const named = ok(csv([['wbs', 'period', 'cum_bcws', 'cum_bcwp', 'cum_acwp'], ['1', '2026-01', 10, 8, 9], ['1', '2026-02', 30, 20, 25]]));
+  const N = B.analyze(named.raw, {mode: 'period'});
+  assert.equal(N.mode, 'cumulative'); assert.equal(N.total.m.bac, 30); assert.equal(N.total.m.cur.bcwp, 12); assert.equal(N.total.m.cum.acwp, 25);
+});
+
+test('snapshot shape: current and cumulative columns with BAC', () => {
+  // The fixture at April as a snapshot, pasted from Excel: tabs, dollar signs, separators, parentheses, mixed headers.
+  const text = ['WBS\tDescription\tCA\tControl Account Name\tCAM\tOrg\tCost Element\tCurrent BCWS\tCurrent BCWP\tCurrent ACWP\tCum BCWS\tCum BCWP\tCum ACWP\tCum Earned Hours\tCum Actual Hours\tBAC\tLRE',
+                '1.1.1\tDesign\t1.1\tAirframe\tA. Reyes\tEngineering\tLabor\t$100\t$100\t$90\t$600\t$560\t$640\t56\t60\t$600\t$705',
+                '1.1.2\tBuild\t1.1\tAirframe\tA. Reyes\tManufacturing\tMaterial\t200\t150\t170\t800\t700\t710\t\t\t"1,000"\t"1,020"',
+                '1.2.1\tTest\t1.2\tTest\tB. Osei\tEngineering\tLabor\t150\t120\t130\t300\t220\t280\t22\t26\t400\t470'].join('\n');
+  const r = ok(text), S = B.analyze(r.raw), P = model(FIX), s = S.total.m, p = P.total.m;
+  assert.equal(r.raw.shape, 'B'); assert.deepEqual(r.warnings, []);
+  assert.equal(S.status, null); assert.equal(S.mode, null); assert.equal(S.es, null);
+  for (const k of ['bcws', 'bcwp', 'acwp', 'sv', 'cv', 'svp', 'cvp', 'spi', 'cpi']) { assert.equal(s.cum[k], p.cum[k], 'cum ' + k); assert.equal(s.cur[k], p.cur[k], 'cur ' + k); }
+  for (const k of ['bac', 'eac', 'vac', 'vacp', 'tcpiBac', 'tcpiEac', 'gap', 'reading', 'complete', 'spent']) assert.equal(s[k], p[k], k);
+  near(s.ieac.cpi, 2202.702703, 1e-6); near(s.ieac.cpispi, 2287.834186, 1e-6); near(s.ieac.weighted, 2207.458242, 1e-5); assert.equal(s.ieac.budget, 2150);
+  assert.equal(s.ieac.cpi3, null); assert.equal(s.ieac.cpi6, null); assert.equal(s.prev, null); assert.equal(s.prev3, null);
+  near(s.labor.rate, -60, 1e-9); near(s.labor.efficiency, -80, 1e-9);
+  assert.deepEqual(B.reportNodes(S, 'ca').map(n => [n.id, n.name, n.m.cum.cv, n.m.eac]), [['1.1', 'Airframe', -90, 1725], ['1.2', 'Test', -60, 470]]);
+  for (const id of ['bac-column', 'period-gaps', 'evt-0-100', 'evt-50-50']) assert.equal(check(S, id).level, 'na', id);
+});
+
+test('snapshot shape: plain columns read as cumulative with a warning, and BAC is required', () => {
+  const r = ok('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,200\n2,50,50,40,50\n'), M = B.analyze(r.raw), t = M.total.m;
+  assert.ok(r.warnings.some(w => /read as cumulative/.test(w)));
+  assert.equal(t.cur, null);
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.bac], [150, 140, 135, 250]);
+  assert.equal(t.eacCalc, true); near(t.eac, 135 + 110 / (140 / 135), 1e-9);
+  assert.deepEqual(M.total.trips, []);
+  const bad = B.load('wbs,bcws,bcwp,acwp\n1,100,90,95\n');
+  assert.equal(bad.raw, null);
+  assert.ok(bad.errors.some(e => /No BAC column/.test(e.msg) && /period column/.test(e.fix)));
+});
+
+test('zero denominators give null, never NaN or Infinity, anywhere in the model or the draft', () => {
+  const texts = {
+    zeros: 'wbs,period,bcws,bcwp,acwp\n9.1,2026-01,0,0,0\n9.1,2026-02,0,0,0\n',
+    blanks: 'wbs,period,bcws,bcwp,acwp,bcws_hours,bcwp_hours,acwp_hours,eac\n9.1,2026-01,,,,,,,\n9.2,2026-01,100,,,10,,,\n',
+    costOnly: 'wbs,period,bcws,bcwp,acwp,bcwp_hours,acwp_hours\n9.1,2026-01,0,0,500,0,40\n',
+    earnedOnly: 'wbs,period,bcws,bcwp,acwp\n9.1,2026-01,0,300,0\n',
+    snapshotZero: 'wbs,cum_bcws,cum_bcwp,cum_acwp,bac,eac\n9.1,0,0,0,0,0\n',
+    fixture: FIX,
+  };
+  const walk = (v, where, seen = new WeakSet()) => {
+    if (typeof v === 'number') assert.ok(Number.isFinite(v), `${where} is ${v}`);
+    else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); for (const k of Object.keys(v)) walk(v[k], `${where}.${k}`, seen); }
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    const M = model(text);
+    walk(M, name);
+    const nodes = [M.total, ...['ca', 'wbs', 'cam', 'obs', 'element'].flatMap(k => B.groups(M, k)), ...B.reportNodes(M, 1)];
+    for (const n of nodes) {
+      walk(n.m, `${name} ${n.kind} ${n.id}`);
+      const d = B.draft(M, n, 'Test program');
+      assert.doesNotMatch(d, /NaN|Infinity|undefined|null|\[object/, `${name} draft for ${n.kind} ${n.id}`);
+      assert.match(d, /Cause: \[/); assert.match(d, /Impact: \[/); assert.match(d, /Corrective action: \[/);
+    }
+    walk(B.fixedPrice(1000, M.total.m.cum.acwp, M.total.m.eac, 900), name + ' fixed price');
+  }
+  const z = model(texts.zeros).total.m;
+  for (const k of ['svp', 'cvp', 'spi', 'cpi']) assert.equal(z.cum[k], null, k);
+  for (const k of ['vacp', 'tcpiBac', 'tcpiEac', 'complete', 'spent', 'scheduled', 'gap', 'reading', 'labor']) assert.equal(z[k], null, k);
+  assert.equal(z.ieac.cpi, null); assert.equal(z.ieac.cpispi, null); assert.equal(z.ieac.weighted, null); assert.equal(z.ieac.budget, 0);
+  // Cost with nothing earned and no budget: CPI is 0 / 500 = 0, SPI has no base, no estimate can be built from an index of zero.
+  const c = model(texts.costOnly).total.m;
+  assert.equal(c.cum.cpi, 0); assert.equal(c.cum.spi, null); assert.equal(c.cum.cvp, null); assert.equal(c.ieac.cpi, null); assert.equal(c.ieac.cpispi, null);
+  assert.equal(c.eac, 500); assert.equal(c.eacCalc, true); assert.equal(c.labor, null, 'no earned hours, so no earned rate');
+  // Earned with no cost: CPI has no base.
+  const e = model(texts.earnedOnly).total.m;
+  assert.equal(e.cum.cpi, null); assert.equal(e.cum.cv, 300); assert.equal(e.cum.cvp, 1);
+});
+
+test('bad rows are reported with their row number, column and a fix; nothing loads', () => {
+  const r = B.load('wbs,name,period,bcws,bcwp,acwp\n1.1,Design,2026-01,100,abc,90\n1.1,Design,Smarch,100,80,90\n,Orphan,2026-02,1,1,1\n1.2,Build,2026-02,5,5,(x)\n');
+  assert.equal(r.raw, null);
+  assert.deepEqual(r.errors.map(e => [e.row, e.col]), [[2, 'bcwp'], [3, 'period'], [4, 'wbs'], [5, 'acwp']]);
+  assert.match(r.errors[0].msg, /"abc" is not a number/); assert.match(r.errors[0].fix, /digits/);
+  assert.match(r.errors[1].msg, /"Smarch" is not a period/); assert.match(r.errors[1].fix, /2026-03/);
+  assert.match(r.errors[2].msg, /WBS cell is blank/);
+  for (const e of r.errors) assert.ok(e.fix && e.fix.length > 10);
+  const none = B.load('name,amount\nfoo,1\n');
+  assert.deepEqual(none.errors.map(e => e.msg), ['No WBS column found.', 'No BCWS column found.', 'No BCWP column found.', 'No ACWP column found.', 'No BAC column found.']);
+  assert.match(B.load('').errors[0].msg, /No data rows/);
+  assert.match(B.load('wbs,period,bcws,bcwp,acwp\n').errors[0].msg, /No data rows/);
+  const twice = B.load('wbs,period,bcws,pv,bcwp,acwp\n1,2026-01,1,1,1,1\n');
+  assert.equal(twice.errors[0].msg, 'Two columns both read as BCWS: "bcws" and "pv".');
+  // The message names the column in words, never by the page's own field name.
+  const names = B.load('wbs,Control Account Name,control_account_name,Cum BCWS,BCWS to date,period,bcws,bcwp,acwp\n1,a,b,1,1,2026-01,1,1,1\n');
+  assert.deepEqual(names.errors.map(e => e.msg), ['Two columns both read as control account name: "Control Account Name" and "control_account_name".',
+                                                  'Two columns both read as cumulative BCWS: "Cum BCWS" and "BCWS to date".']);
+});
+
+test('repeated rows are added together and unused columns are named, as warnings', () => {
+  const r = ok('wbs,element,period,bcws,bcwp,acwp,Cost center\n1,Labor,2026-01,100,80,90,A1\n1,Labor,2026-01,50,40,30,A2\n1,Material,2026-01,10,10,10,A3\n');
+  assert.equal(r.raw.leaves.length, 2);
+  assert.ok(r.warnings.some(w => /1 repeated row .* was added together/.test(w)));
+  assert.ok(r.warnings.some(w => /Columns not used: Cost center/.test(w)));
+  const t = B.analyze(r.raw).total.m;
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp], [160, 130, 130]);
+});
+
+test('negative values are kept and flagged', () => {
+  const M = model('wbs,period,bcws,bcwp,acwp\n1,2026-01,100,100,120\n1,2026-02,100,50,(30)\n1,2026-03,100,,\n');
+  assert.equal(M.total.m.cum.acwp, 90);            // 120 - 30
+  assert.equal(M.total.m.cur.acwp, -30);
+  const c = check(M, 'negatives');
+  assert.equal(c.level, 'fail'); assert.equal(c.items.length, 1); assert.match(c.items[0].detail, /ACWP .*30 in Feb 2026/);
+});
+
+test('data checks: each one fires on the row built to trip it, and a clean file passes', () => {
+  const H = ['wbs', 'name', 'control_account', 'evt', 'period', 'bcws', 'bcwp', 'acwp', 'bac', 'eac'];
+  const rows = [H,
+    ['1.1', 'Over-earned', '1', 'Percent complete', '2026-01', 100, 150, 100, 100, 100],                 // BCWP 150 over BAC 100
+    ['1.2', 'Wrong BAC', '1', 'Percent complete', '2026-01', 100, 50, 50, 250, 110],                      // BAC column 250, BCWS adds to 100
+    ['1.3', 'Cost only', '1', 'Percent complete', '2026-01', 100, 0, 40, 100, 100],                       // ACWP with no BCWP
+    ['1.4', 'Earned only', '1', 'Percent complete', '2026-01', 100, 60, 0, 100, 100],                     // BCWP with no ACWP
+    ['1.5', 'No budget', '1', 'Percent complete', '2026-01', 0, 0, 30, 0, 30],                            // ACWP, BAC zero
+    ['1.6', 'Still booking', '1', 'Percent complete', '2026-01', 100, 100, 100, 100, 100],
+    ['1.6', 'Still booking', '1', 'Percent complete', '2026-03', 0, 0, 25, 100, 125],                     // finished, books 25 in the status period
+    ['1.7', 'Open estimate', '1', 'Percent complete', '2026-01', 100, 100, 90, 100, 130],                 // finished, EAC 40 above ACWP
+    ['1.8', 'Low estimate', '1', 'Percent complete', '2026-01', 100, 50, 80, 200, 70],                    // EAC 70 below ACWP 80
+    ['1.8', 'Low estimate', '1', 'Percent complete', '2026-03', 100, '', '', 200, ''],
+    ['1.9', 'Stale estimate', '1', 'Percent complete', '2026-01', 100, 60, 90, 200, 200],                 // EAC = BAC, CPI 0.67, 30% complete
+    ['1.9', 'Stale estimate', '1', 'Percent complete', '2026-03', 100, '', '', 200, ''],
+    ['1.10', 'Reversal', '1', 'Percent complete', '2026-01', 100, 100, 100, 100, 100],
+    ['1.10', 'Reversal', '1', 'Percent complete', '2026-03', 0, -20, 0, 100, 110],                        // negative BCWP in March
+    ['2.1', 'Support', '', 'LOE', '2026-01', 1000, 1000, 1000, 1000, 1000],                               // level of effort is most of the budget; blank control account
+    ['2.2', 'Zero one hundred', '2', '0/100', '2026-01', 50, 0, 10, 100, 100],
+    ['2.2', 'Zero one hundred', '2', '0/100', '2026-03', 50, '', '', 100, ''],                             // 0/100 across two periods
+    ['2.3', 'Fifty fifty', '2', '50/50', '2026-01', 100, 150, 140, 300, 300],
+    ['2.3', 'Fifty fifty', '2', '50/50', '2026-03', 100, '', '', 300, ''],
+    ['2.3', 'Fifty fifty', '2', '50/50', '2026-04', 100, '', '', 300, ''],                                 // 50/50 across three periods
+    ['2.4', 'Wild index', '2', 'Percent complete', '2026-01', 100, 100, 400, 100, 400],                   // CPI 0.25
+  ];
+  const M = model(csv(rows), {status: '2026-03'});
+  const ids = id => check(M, id).items.map(i => i.id);
+  assert.deepEqual(M.gaps, ['2026-02']);
+  assert.deepEqual(ids('earned-over-budget'), ['1.1']);
+  assert.deepEqual(ids('bac-column'), ['1.2']);
+  assert.deepEqual(ids('cost-no-earned'), ['1.3', '2.2']);
+  assert.deepEqual(ids('earned-no-cost'), ['1.4']);
+  assert.deepEqual(ids('cost-no-budget'), ['1.5']);
+  assert.deepEqual(ids('finished-open'), ['1.6', '1.7']);
+  assert.match(check(M, 'finished-open').items[0].detail, /booked \$25 of actual cost this period/);
+  assert.match(check(M, 'finished-open').items[1].detail, /EAC is still \$40 above actual cost/);
+  assert.deepEqual(ids('eac-below-actuals'), ['1.8']);
+  assert.deepEqual(ids('eac-stale'), ['1.9']);
+  assert.deepEqual(ids('negatives'), ['1.10']);
+  assert.equal(check(M, 'loe-share').level, 'note'); assert.match(check(M, 'loe-share').items[0].detail, /above 15%/);
+  assert.deepEqual(ids('evt-0-100'), ['2.2']); assert.equal(check(M, 'evt-0-100').level, 'note');
+  assert.deepEqual(ids('evt-50-50'), ['2.3']); assert.equal(check(M, 'evt-50-50').level, 'note');
+  assert.deepEqual(check(M, 'period-gaps').items.map(i => i.name), ['Feb 2026']);
+  assert.deepEqual(ids('blank-account'), ['2.1']);
+  assert.ok(ids('index-range').includes('2.4'));
+  assert.equal(M.checks.length, 15);
+  for (const c of M.checks) assert.ok(['pass', 'fail', 'note', 'na'].includes(c.level) && c.title && c.why, c.id);
+  // The hand fixture is clean: nothing fails, and the BAC check is not applicable because the file has no BAC column.
+  const clean = model(FIX);
+  assert.deepEqual(clean.checks.filter(c => c.level === 'fail' || c.level === 'note').map(c => c.id), []);
+  assert.equal(check(clean, 'bac-column').level, 'na');
+  // A BAC column that agrees with the time-phased budget passes.
+  const agree = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,90,300\n1,2026-02,200,,,300\n');
+  assert.equal(check(agree, 'bac-column').level, 'pass');
+  // Level of effort at 10% of the budget is fine.
+  const loe = model('wbs,evt,period,bcws,bcwp,acwp\n1,LOE,2026-01,100,100,100\n2,Milestone,2026-01,900,900,900\n');
+  assert.equal(check(loe, 'loe-share').level, 'pass');
+});
+
+test('fixed-price view: profit, loss provision and cumulative catch-up', () => {
+  // Price 1000, ACWP 300, EAC 800: 37.5% complete, revenue 375, profit to date 75, profit at completion 200, booking rate 20%.
+  let f = B.fixedPrice(1000, 300, 800, 750);
+  near(f.now.complete, 0.375, 1e-12); near(f.now.revenue, 375, 1e-9); near(f.now.profit, 75, 1e-9);
+  assert.equal(f.now.atCompletion, 200); near(f.now.rate, 0.2, 1e-12); assert.equal(f.now.provision, 0);
+  // Prior EAC 750: 40% complete, revenue 400, profit 100. The catch-up is 75 - 100 = -25.
+  near(f.before.profit, 100, 1e-9); near(f.catchUp, -25, 1e-9);
+  // Loss: price 1000, ACWP 600, EAC 1200: 50% complete, revenue 500, the whole 200 loss is recognized, provision (1200 - 1000) * (1 - 0.5) = 100.
+  f = B.fixedPrice(1000, 600, 1200);
+  near(f.now.revenue, 500, 1e-9); assert.equal(f.now.profit, -200); near(f.now.provision, 100, 1e-9); assert.equal(f.now.atCompletion, -200);
+  near(f.now.revenue - 600 - f.now.provision, f.now.profit, 1e-9);   // revenue less cost less the provision is the full loss
+  assert.equal(f.before, null); assert.equal(f.catchUp, null);
+  // Moving from a profit (EAC 900: 600/900 complete, revenue 666.67, profit 66.67) into the loss: catch-up -266.67.
+  near(B.fixedPrice(1000, 600, 1200, 900).catchUp, -200 - (1000 * 600 / 900 - 600), 1e-9);
+  // Nothing to show without a price or an estimate.
+  assert.equal(B.fixedPrice(0, 300, 800), null); assert.equal(B.fixedPrice(null, 300, 800), null); assert.equal(B.fixedPrice(1000, 300, 0), null);
+  near(B.fixedPrice(1000, 900, 800).now.complete, 1, 1e-12, 'percent complete is capped at 100%');
+});
+
+test('variance report draft: built from the numbers, blanks left for the person', () => {
+  const M = model(FIX, {T: SMALL}), ca = B.reportNodes(M, 'ca')[0], d = B.draft(M, ca, 'Fixture program');
+  const lines = d.split('\n');
+  assert.equal(lines[0], 'VARIANCE ANALYSIS REPORT (draft)');
+  assert.equal(lines[1], 'Fixture program, status Apr 2026');
+  assert.equal(lines[2], 'Control account 1.1 Airframe, CAM A. Reyes');
+  assert.equal(lines[3], 'Thresholds tripped: current schedule');
+  // cumulative CV -90 is -7.1% of 1260; SV -140 is -10.0% of 1400; current CV -10 is -4.0% of 250; SV -50 is -16.7% of 300
+  assert.ok(d.includes('Cumulative cost variance is −$90 (−7.1% of earned value), CPI 0.93, unfavorable.'));
+  assert.ok(d.includes('Cumulative schedule variance is −$140 (−10.0% of planned value), SPI 0.90, unfavorable.'));
+  assert.ok(d.includes('Current period cost variance is −$10 (−4.0% of earned value), CPI 0.96, unfavorable.'));
+  assert.ok(d.includes('Current period schedule variance is −$50 (−16.7% of planned value), SPI 0.83, unfavorable.'));
+  assert.ok(d.includes('Cost variance by element of cost: Labor −$80, Material −$10.'));
+  assert.ok(d.includes('Largest work packages by cost variance: 1.1.1 Design −$80; 1.1.2 Build −$10.'));
+  assert.ok(d.includes('Largest work packages by schedule variance: 1.1.2 Build −$100; 1.1.1 Design −$40.'));
+  assert.ok(d.includes('Labor: of the −$80 labor cost variance, −$40 is rate ($10.67 an hour actual against $10.00 earned) and −$40 is efficiency (60 actual hours against 56 earned).'));
+  assert.ok(d.includes('CPI was 0.80 three periods ago and is 0.93 now. SPI was 0.80 and is 0.90.'));
+  // TCPI to EAC: (1600 - 1260) / (1725 - 1350) = 340 / 375 = 0.91 against CPI 0.93
+  assert.ok(d.includes('BAC $1,600, EAC $1,725 (reported), VAC −$125 (−7.8%). Finishing at that EAC needs a TCPI of 0.91 on the remaining work against a CPI of 0.93 to date, so the EAC looks consistent with performance to date.'));
+  // Lowest: remaining work at budget, 1350 + 340 = 1690. Highest: remaining work at CPI x SPI, 1350 + 340 / (0.9333 x 0.9) = 1350 + 404.76 = 1754.76.
+  assert.ok(d.includes('Independent estimates run from $1,690 to $1,755.'));
+  assert.deepEqual(lines.slice(-3), ['Cause: [to be written by the CAM: what happened and why]', 'Impact: [cost, schedule and technical impact, including the effect on the EAC and on later milestones]', 'Corrective action: [action, owner, date]']);
+  // An element with nothing tripped still gets a draft, and says so. A snapshot has no trend paragraph.
+  const D = model(FIX);
+  assert.ok(B.draft(D, B.reportNodes(D, 'ca')[0], '').includes('No variance threshold tripped. Draft shown for reference.'));
+  const snap = model('wbs,cum_bcws,cum_bcwp,cum_acwp,bac\n1,100,90,95,200\n');
+  assert.ok(!B.draft(snap, snap.total, 'P').includes('Trend'));
+  assert.ok(B.draft(snap, snap.total, 'P').includes('calculated from CPI, none reported'));
+});
+
+test('formatting: money, percent, index and the CSV formula guard', () => {
+  assert.equal(B.money(48400000), '$48.40M'); assert.equal(B.money(-1367268), '−$1.37M'); assert.equal(B.money(1234567, 1), '$1.2M');
+  assert.equal(B.money(999499), '$999K'); assert.equal(B.money(999500), '$1.00M'); assert.equal(B.money(20136), '$20K'); assert.equal(B.money(999), '$999');
+  assert.equal(B.money(0), '$0'); assert.equal(B.money(2.5e9), '$2.50B'); assert.equal(B.money(null), 'n/a');
+  // Below $10K every dollar shows: rounded to thousands, $1,500 would read as $2K and $1,400 as $1K.
+  assert.equal(B.money(1500), '$1,500'); assert.equal(B.money(-1400), '−$1,400'); assert.equal(B.money(9999), '$9,999'); assert.equal(B.money(9999.5), '$10K');
+  assert.equal(B.signed(16200), '+$16K'); assert.equal(B.signed(-297000), '−$297K'); assert.equal(B.signed(0), '$0'); assert.equal(B.signed(null), 'n/a');
+  assert.equal(B.pct(-0.0637), '−6.4%'); assert.equal(B.pct(0.57, 0), '57%'); assert.equal(B.pct(null), 'n/a');
+  assert.equal(B.idx(0.94005), '0.94'); assert.equal(B.idx(null), 'n/a');
+  for (const risky of ['=SUM(A1)', '+1', '-1', '@cmd']) assert.equal(B.csvCell(risky), "'" + risky);
+  assert.equal(B.csvCell('=1,2'), `"'=1,2"`);
+  assert.equal(B.csvCell(-5), '-5', 'numbers are written as numbers');
+  assert.equal(B.csvCell(1234.5), '1234.5'); assert.equal(B.csvCell(NaN), ''); assert.equal(B.csvCell(null), ''); assert.equal(B.csvCell('plain'), 'plain');
+  assert.equal(B.csvCell('a,b'), '"a,b"'); assert.equal(B.csvCell('a,b', '\t'), 'a,b'); assert.equal(B.csvCell('say "hi"'), '"say ""hi"""'); assert.equal(B.csvCell('a\tb', '\t'), '"a\tb"');
+});
+
+test('templates: the files match the page, load cleanly and tell the same story in both shapes', () => {
+  assert.equal(fs.readFileSync(path.join(root, 'samples', 'evm-template.csv'), 'utf8'), B.TEMPLATE_A);
+  assert.equal(fs.readFileSync(path.join(root, 'samples', 'evm-snapshot-template.csv'), 'utf8'), B.TEMPLATE_B);
+  const a = ok(B.TEMPLATE_A), b = ok(B.TEMPLATE_B);
+  assert.equal(a.raw.shape, 'A'); assert.equal(b.raw.shape, 'B');
+  assert.deepEqual(a.warnings, []); assert.deepEqual(b.warnings, []);
+  const A = B.analyze(a.raw), S = B.analyze(b.raw);
+  assert.equal(A.status, '2026-02');
+  for (const M of [A, S]) {
+    const t = M.total.m;
+    assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.cur.bcws, t.cur.bcwp, t.cur.acwp, t.bac, t.eac], [45000, 45000, 45900, 35000, 36000, 36100, 85000, 86100]);
+    near(t.cum.cpi, 0.980392157, 1e-9);            // 45000 / 45900
+    near(t.tcpiEac, 0.995024876, 1e-9);            // 40000 / (86100 - 45900)
+    near(t.labor.rate, -925, 1e-6);                // (30000/240 - 30300/235) * 235 = 29375 - 30300
+    near(t.labor.efficiency, 625, 1e-9);           // (240 - 235) * 125
+    assert.deepEqual(M.checks.filter(c => c.level === 'fail' || c.level === 'note'), []);
+  }
+});
+
+test('the embedded sample is the Dunlin-2 file and reproduces its independent cross-check', () => {
+  const embedded = scripts.find(s => /id="sample"/.test(s.attrs)).body.trim();
+  const file = fs.readFileSync(path.join(root, 'samples', 'dunlin-evm.csv'), 'utf8').trim();
+  assert.equal(embedded, file, 'run node samples/make-dunlin.js to refresh the copy inside index.html');
+  const r = ok(file), M = B.analyze(r.raw), t = M.total.m;
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.raw.count, 223); assert.equal(r.raw.guessCum, false);
+  assert.equal(M.periods.length, 24); assert.equal(M.periods[0], '2026-01'); assert.equal(M.status, '2026-11');
+  assert.equal(M.leaves.length, 17); assert.equal(B.reportNodes(M, 3).length, 14);
+  // Totals printed by samples/make-dunlin.js, which computes them without using the page's code.
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.bac, t.eac], [29120200, 27611700, 29370547, 48400000, 48696881]);
+  near(t.cum.cpi, 0.9401, 5e-5); near(t.cum.spi, 0.9482, 5e-5); near(t.cum.cvp, -0.0637, 5e-5); near(t.cum.svp, -0.0518, 5e-5);
+  near(t.tcpiEac, 1.0756, 5e-5); near(t.gap, -0.1355, 5e-5);
+  assert.equal(t.reading, 'optimistic'); assert.equal(t.eacCalc, false);
+  assert.ok(t.eac < t.lo, 'the reported EAC sits below every independent estimate');
+  const ca = B.reportNodes(M, 'ca');
+  assert.deepEqual(ca.map(n => [n.id, Math.round(n.m.cum.cv), Math.round(n.m.cum.sv), n.m.bac, n.m.eac]), [
+    ['1.1', 49730, -42100, 4200000, 4150225], ['1.2', -205499, -172500, 7800000, 8006007], ['1.3', -107149, -867100, 8200000, 8307649], ['1.4', -1367268, -301100, 10800000, 10995000],
+    ['1.5', 175210, 32400, 7600000, 7425000], ['1.6', -290915, -158100, 6000000, 6000000], ['1.7', -12956, 0, 3800000, 3813000]]);
+  assert.deepEqual(ca.map(n => [Math.round(n.m.cur.cv), Math.round(n.m.cur.sv)]), [[-4296, -3700], [-32989, -38300], [5665, 110000], [-154693, 16200], [744, -62200], [-53682, 22100], [-263, 0]]);
+  // The planted stories.
+  const trip = Object.fromEntries(ca.map(n => [n.id, n.trips.map(x => `${x.basis} ${x.kind}`)]));
+  assert.deepEqual(trip, {'1.1': [], '1.2': [], '1.3': ['current schedule', 'cumulative schedule'], '1.4': ['current cost', 'cumulative cost'], '1.5': ['current schedule'], '1.6': ['current cost', 'cumulative cost'], '1.7': []});
+  const avionics = ca[3].m.labor;
+  assert.ok(avionics.rate < -100000 && avionics.efficiency < -100000, 'avionics labor overruns through both rate and efficiency');
+  near(avionics.rate + avionics.efficiency, avionics.cv, 1e-6);
+  assert.ok(ca[4].m.cum.cpi > 1 && ca[4].m.cum.spi > 1, 'flight software is ahead and under cost');
+  assert.equal(B.groups(M, 'wbs').find(n => n.id === '1.7.1').m.cum.sv, 0, 'level of effort earns its plan');
+  assert.deepEqual(M.checks.filter(c => c.level === 'fail').map(c => [c.id, c.items.map(i => i.id)]), [['finished-open', ['1.2.1']], ['eac-below-actuals', ['1.4.1']], ['eac-stale', ['1.6.1']]]);
+  assert.deepEqual(M.checks.filter(c => c.level === 'note'), []);
+  near(M.es.es, 10.5273, 5e-5); assert.equal(M.es.at, 11); assert.equal(M.es.pd, 24); near(M.es.forecast, 25.0777, 5e-5);
+  // Stepping back a month still works, and every draft is free of placeholders.
+  const oct = B.analyze(r.raw, {status: '2026-10'});
+  assert.equal(oct.total.m.cum.bcwp, 27611700 - M.total.m.cur.bcwp);
+  for (const n of ca) assert.doesNotMatch(B.draft(M, n, 'Dunlin-2 satellite bus'), /NaN|Infinity|undefined|null|n\/a/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reading files: the cases an independent review found. Every expected value is worked out by hand beside it.
+
+test('a period column with both current and cumulative columns: one period is a snapshot, several are read per period', () => {
+  const head = 'wbs,period,Current BCWS,Current BCWP,Current ACWP,Cum BCWS,Cum BCWP,Cum ACWP,BAC\n';
+  // One month-end date on every row: a snapshot that happens to carry its date.
+  const snap = ok(head + '1.1,2026-03-31,100,90,95,600,540,570,1000\n1.2,2026-03-31,50,50,40,300,280,250,500\n');
+  assert.equal(snap.raw.shape, 'B');
+  assert.deepEqual(snap.warnings, ['The file has one period and both current and cumulative columns, so it was read as a snapshot.']);
+  let t = B.analyze(snap.raw).total.m;
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.bac], [900, 820, 820, 1500]);   // 600 + 300, 540 + 280, 570 + 250, 1000 + 500
+  assert.deepEqual([t.cur.bcws, t.cur.bcwp, t.cur.acwp], [150, 140, 135]);                // 100 + 50, 90 + 50, 95 + 40
+  // The same snapshot without a bac column cannot be read: there is no future BCWS to add up.
+  const noBac = B.load('wbs,period,Current BCWS,Current BCWP,Current ACWP,Cum BCWS,Cum BCWP,Cum ACWP\n1.1,2026-03-31,100,90,95,600,540,570\n');
+  assert.deepEqual(noBac.errors.map(e => e.msg), ['No BAC column found.']);
+  // Three periods: each row's current columns are that period's value. Nothing falls from month to month here, and the
+  // file is still not read as cumulative, because the columns say "current".
+  const three = ok(head + '1.1,2026-01-31,100,90,95,100,90,95,1000\n1.1,2026-02-28,200,150,160,300,240,255,1000\n1.1,2026-03-31,300,250,260,600,490,515,1000\n');
+  assert.equal(three.raw.shape, 'A'); assert.equal(three.raw.guessCum, false);
+  assert.deepEqual(three.warnings, ["The cumulative columns were not used: the file also has current-period columns, read as each period's value."]);
+  const M = B.analyze(three.raw); t = M.total.m;
+  assert.equal(M.mode, 'period'); assert.equal(M.status, '2026-03');
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp], [600, 490, 515]);   // 100 + 200 + 300, 90 + 150 + 250, 95 + 160 + 260
+  assert.deepEqual([t.cur.bcws, t.cur.bcwp, t.cur.acwp], [300, 250, 260]);   // March alone
+  // Two different periods, one per work package, is not a snapshot.
+  assert.equal(ok(head + '1.1,2026-02-28,100,90,95,500,450,475,1000\n1.2,2026-03-31,50,50,40,300,280,250,500\n').raw.shape, 'A');
+});
+
+test('BCWS, BCWP and ACWP must all be per period or all cumulative', () => {
+  const r = B.load('wbs,period,BCWS,BCWP,Cum ACWP\n1,2026-01,100,90,95\n');
+  assert.equal(r.raw, null);
+  assert.deepEqual(r.errors, [{msg: 'BCWS, BCWP and ACWP are read from "BCWS", "BCWP" and "Cum ACWP", which mix cumulative and per-period values.',
+                               fix: 'All three must be current-period or all three cumulative. Rename or remove columns so they match.'}]);
+  assert.match(B.load('wbs,period,Cum BCWS,Current BCWP,Cum ACWP\n1,2026-01,100,90,95\n').errors[0].msg, /"Cum BCWS", "Current BCWP" and "Cum ACWP"/);
+  // All three cumulative, or all three current, load.
+  assert.equal(ok('wbs,period,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-01,100,90,95\n').raw.forcedCum, true);
+  assert.equal(ok('wbs,period,Current BCWS,Current BCWP,Current ACWP\n1,2026-01,100,90,95\n').raw.forcedCum, false);
+});
+
+test('total rows are left out and counted', () => {
+  const r = ok('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,200\n2,50,50,40,50\nTotal,150,140,135,250\n');
+  assert.ok(r.warnings.includes('1 total row left out: totals are computed from the work packages.'));
+  assert.equal(r.raw.count, 2); assert.equal(r.raw.leaves.length, 2);
+  const t = B.analyze(r.raw).total.m;
+  assert.deepEqual([t.bac, t.cum.bcws, t.cum.bcwp, t.cum.acwp], [250, 150, 140, 135]);   // 200 + 50, 100 + 50, 90 + 50, 95 + 40: the Total row is not added again
+  // "Subtotal" in the WBS column, and "Grand Total" as the name of a row with no WBS. A name that only starts with the word stays.
+  const two = ok('wbs,name,bcws,bcwp,acwp,bac\n1,Design,100,90,95,200\nSubtotal,,100,90,95,200\n2,Total station survey,50,50,40,50\n,Grand Total,150,140,135,250\n');
+  assert.ok(two.warnings.includes('2 total rows left out: totals are computed from the work packages.'));
+  assert.deepEqual(two.raw.leaves.map(l => l.wbs), ['1', '2']);
+  assert.equal(B.analyze(two.raw).total.m.bac, 250);
+  const rows = w => ok(`wbs,bcws,bcwp,acwp,bac\n1,1,1,1,1\n${w},1,1,1,1\n`).raw.count;
+  for (const w of ['Total', 'TOTALS', 'Grand Total', 'grand  totals', 'Subtotal', 'Subtotals']) assert.equal(rows(w), 1, w);
+  for (const w of ['Totalizer', 'Total cost', 'T1']) assert.equal(rows(w), 2, w);
+  // A file of nothing but total rows has no data.
+  assert.match(B.load('wbs,bcws,bcwp,acwp,bac\nTotal,1,1,1,1\n').errors[0].msg, /No data rows/);
+});
+
+test('parseNum takes commas only as thousands separators, one sign marker, and finite values', () => {
+  for (const [text, want] of [['1,234.5', 1234.5], ['1,234,567', 1234567], ['1,234.', 1234], ['(1,250)', -1250], ['1,250-', -1250], ['$ 1,250.00 ', 1250]]) near(B.parseNum(text), want, 1e-12, text);
+  // A decimal comma, a misplaced comma, two sign markers and a value too large to hold are refused, not guessed at.
+  for (const junk of ['1.234,56', '12,5', '1234,56', '1,2,3', ',5', '1,,234', '(-5)', '(5-)', '-5-', '1e400']) assert.ok(Number.isNaN(B.parseNum(junk)), junk);
+  assert.equal(B.parseNum('$ -'), null);   // how an accounting format writes an empty amount
+  const r = B.load('wbs,period,bcws,bcwp,acwp\n1,2026-01,"12,5",1,1\n');
+  assert.deepEqual(r.errors.map(e => [e.row, e.col, e.msg]), [[2, 'bcws', '"12,5" is not a number.']]);
+  assert.match(r.errors[0].fix, /point for decimals/);
+});
+
+test('headers with a parenthetical or a "current month" qualifier resolve; a parenthetical alone never does', () => {
+  const want = {'Planned Value (PV)': 'bcws', 'Earned Value (EV)': 'bcwp', 'Actual Cost (AC)': 'acwp', 'Budgeted Cost of Work Scheduled (BCWS)': 'bcws', 'Latest Revised Estimate (LRE)': 'eac',
+                'Cum BCWS (hours)': 'cum_bcws_hours', 'Current Month BCWS': 'cur_bcws', 'Cur Mo BCWS': 'cur_bcws', 'Current Month Actual Cost (AC)': 'cur_acwp'};
+  for (const [header, field] of Object.entries(want)) assert.equal(B.resolveHeader(header), field, header);
+  for (const other of ['Notes (budget)', 'Comments (EAC)', 'Current Month']) assert.equal(B.resolveHeader(other), null, other);
+});
+
+test('parsePeriod drops a time of day and reads a written-out date', () => {
+  for (const text of ['3/31/2026 0:00', '3/31/2026 12:00:00 AM', '31-Mar-2026 00:00', '2026-03-31 00:00:00', 'March 31, 2026', 'Mar 31 2026', 'Mar. 31, 2026']) assert.equal(B.parsePeriod(text), '2026-03', text);
+  assert.equal(B.parsePeriod('December 1, 2027'), '2027-12');
+  for (const junk of ['0:00', 'Smarch 31, 2026', 'March 31, 1899']) assert.equal(B.parsePeriod(junk), null, junk);
+});
+
+test('earned schedule is never infinite or negative', () => {
+  // Negative BCWP before any budget is planned: nothing is earned, so earned schedule is 0 of 1 month and SV(t) is -1.
+  assert.deepEqual(B.earnedSchedule([0, 100, 200], -50, 0), {es: 0, at: 1, svt: -1, spit: 0, pd: 3, forecast: null});
+  // Negative BCWP inside the first month: (-50 - 0) / 100 would be -0.5 months. It is held at 0.
+  assert.equal(B.earnedSchedule([100, 200], -50, 0).es, 0);
+});
+
+test('parseTable reads old Mac line endings and semicolon files; an Excel workbook is named as one', () => {
+  assert.deepEqual(B.parseTable('wbs,bcws\r1,100\r2,200\r'), [{line: 1, cells: ['wbs', 'bcws']}, {line: 2, cells: ['1', '100']}, {line: 3, cells: ['2', '200']}]);
+  assert.deepEqual(B.parseTable('wbs;bcws;name\n1;100;"a;b"\n').map(r => r.cells), [['wbs', 'bcws', 'name'], ['1', '100', 'a;b']]);
+  // The first line decides: a tab beats a comma, and a comma beats a semicolon.
+  assert.deepEqual(B.parseTable('a\tb,c;d\n')[0].cells, ['a', 'b,c;d']);
+  assert.deepEqual(B.parseTable('a,b;c\n')[0].cells, ['a', 'b;c']);
+  const t = model('wbs;period;bcws;bcwp;acwp\r1;2026-01;100;90;95\r1;2026-02;10;10;10\r').total.m;
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp], [110, 100, 105]);   // 100 + 10, 90 + 10, 95 + 10
+  // A semicolon file written with decimal commas is refused cell by cell with the reason, never read as 125.
+  assert.match(B.load('wbs;period;bcws;bcwp;acwp\n1;2026-01;12,5;1;1\n').errors[0].msg, /"12,5" is not a number/);
+  assert.deepEqual(B.load('PK\u0003\u0004\u0014\u0000\u0006\u0000').errors, [{msg: 'This is an Excel workbook, not text.', fix: 'Save the sheet as CSV, or copy the cells and paste them.'}]);
+});
+
+test('a row with more cells than the header is an error; short rows and empty extra cells are fine', () => {
+  const r = B.load('wbs,name,period,bcws,bcwp,acwp\n1.1,Assembly, integration,2026-01,100,80,90\n1.2,Build,2026-01,5,5,5\n');
+  assert.equal(r.raw, null);
+  assert.deepEqual(r.errors, [{row: 2, msg: 'Row has more cells than the header row.', fix: 'An unquoted comma inside a name shifts every column after it. Put the name in quotes or remove the comma.'}]);
+  const t = model('wbs,period,bcws,bcwp,acwp\n1,2026-01,10,10\n1,2026-02,10,10,10,,,\n').total.m;
+  assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp], [20, 20, 10]);   // the short first row has no ACWP
+});
+
+test('the CSV formula guard also covers a leading tab or carriage return', () => {
+  assert.equal(B.csvCell('\t=SUM(A1)'), "'\t=SUM(A1)");
+  assert.equal(B.csvCell('\r=SUM(A1)'), '"\'\r=SUM(A1)"');   // quoted as well, because the cell holds a line break
+});
+
+test('level of effort spellings and the technique on every element line are checked', () => {
+  // Budget by work package: 1 is 300, 2 is 200, 3 is 300 labor + 150 material, 4 is 30 labor + 20 material. Total 1,000, of which level of effort is 500.
+  const M = model(csv([
+    ['wbs', 'element', 'evt', 'period', 'bcws', 'bcwp', 'acwp'],
+    ['1', 'Labor', 'Level-of-Effort', '2026-01', 300, 300, 300],
+    ['2', 'Labor', 'Level_of_Effort', '2026-01', 200, 200, 200],
+    ['3', 'Labor', 'Percent complete', '2026-01', 100, 100, 100], ['3', 'Labor', 'Percent complete', '2026-02', 100, 100, 100], ['3', 'Labor', 'Percent complete', '2026-03', 100, 100, 100],
+    ['3', 'Material', '0/100', '2026-01', 50, 0, 0], ['3', 'Material', '0/100', '2026-02', 50, 0, 0], ['3', 'Material', '0/100', '2026-03', 50, 0, 0],
+    ['4', 'Labor', 'Milestone', '2026-01', 10, 10, 10], ['4', 'Labor', 'Milestone', '2026-02', 10, 10, 10], ['4', 'Labor', 'Milestone', '2026-03', 10, 10, 10],
+    ['4', 'Material', '50/50', '2026-01', 10, 5, 5], ['4', 'Material', '50/50', '2026-02', 5, 0, 0], ['4', 'Material', '50/50', '2026-03', 5, 5, 5],
+  ]), {mode: 'period'});
+  assert.equal(M.total.m.bac, 1000);
+  assert.match(check(M, 'loe-share').items[0].detail, /^50% of the budget/);   // 500 / 1000
+  // The 0/100 and 50/50 lines are the second element line of their work package, and each is planned in three periods.
+  assert.deepEqual(check(M, 'evt-0-100').items.map(i => [i.id, i.detail]), [['3', '0/100 planned across 3 periods']]);
+  assert.deepEqual(check(M, 'evt-50-50').items.map(i => [i.id, i.detail]), [['4', '50/50 planned across 3 periods']]);
+});
+
+test('a bac column well above the BCWS in a time-phased file is called out', () => {
+  // bac column 1,000 + 500 = 1,500. BCWS in the file 100 + 200 + 50 = 350.
+  const M = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n1,2026-02,200,150,160,1000\n2,2026-01,50,50,40,500\n');
+  assert.deepEqual(M.warnings, ['The bac column totals $1,500 but the BCWS in the file totals $350. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.']);
+  assert.equal(M.total.m.bac, 350);   // BAC is still the BCWS in the file
+  // Cumulative columns: the BCWS in the file is the last cumulative value, 300.
+  assert.match(model('wbs,period,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,2026-01,100,90,95,1000\n1,2026-02,300,240,255,1000\n').warnings[0], /^The bac column totals \$1,000 but the BCWS in the file totals \$300\./);
+  // 1,006 against 1,000 is 0.6% above: warned. 1,004 is 0.4%: not. Nor a lower bac, a snapshot, or a file with no bac column.
+  assert.equal(model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,1000,90,95,1006\n').warnings.length, 1);
+  assert.deepEqual(model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,1000,90,95,1004\n').warnings, []);
+  assert.deepEqual(model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,1000,90,95,900\n').warnings, []);
+  assert.deepEqual(model('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,2000\n').warnings, []);
+  assert.deepEqual(model('wbs,period,bcws,bcwp,acwp\n1,2026-01,1000,90,95\n').warnings, []);
+});
+
+test('typing a program name updates the headline only; the full redraw waits for the change event', () => {
+  const input = html.match(/\$\('#program'\)\.addEventListener\('input', [^\n]*/)[0];
+  for (const call of ['hero()', 'detail()', 'reports()', 'render()', 'refresh()']) assert.ok(!input.includes(call), call);
+  assert.ok(html.includes("$('#program').addEventListener('change', render);"));
+});

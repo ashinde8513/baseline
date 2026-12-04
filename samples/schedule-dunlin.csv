@@ -1,0 +1,88 @@
+id,name,type,duration,baseline_duration,baseline_start,baseline_finish,start,finish,actual_start,actual_finish,percent_complete,remaining_duration,predecessors,constraint_type,constraint_date,total_float,resources
+1,Program management,Summary,531,511,2026-01-02,2027-12-17,2026-01-02,2028-01-14,2026-01-02,,,,,,,,
+2,Authority to proceed,Milestone,0,0,2026-01-02,2026-01-02,2026-01-02,2026-01-02,2026-01-02,2026-01-02,100,0,,,,0,
+3,System requirements review,Milestone,0,0,2026-02-13,2026-02-13,2026-02-13,2026-02-13,2026-02-13,2026-02-13,100,0,"12, 13",,,0,
+4,Preliminary design review,Milestone,0,0,2026-05-29,2026-05-29,2026-05-29,2026-05-29,2026-05-29,2026-05-29,100,0,"26, 27, 38, 49, 51, 64, 14",,,0,
+5,Critical design review,Milestone,0,0,2026-10-02,2026-10-02,2026-10-22,2026-10-22,2026-10-22,2026-10-22,100,0,"17, 66",,,0,
+6,Test readiness review,Milestone,0,0,2027-07-09,2027-07-09,2027-08-06,2027-08-06,,,0,0,"79, 21",,,0,
+7,Pre-ship review,Milestone,0,0,2027-11-12,2027-11-12,2027-12-10,2027-12-10,,,0,0,"83, 23, 84",,,0,
+8,Ship to launch site,Milestone,0,0,2027-12-17,2027-12-17,2028-01-14,2028-01-14,,,0,0,87,,,0,
+9,Program management and control,Level of effort,530,510,2026-01-05,2027-12-17,2026-01-05,2028-01-14,2026-01-05,,45,294,2,,,0,Program office
+10,Quality and mission assurance,Level of effort,530,510,2026-01-05,2027-12-17,2026-01-05,2028-01-14,2026-01-05,,45,294,2,,,0,Program office
+11,Systems engineering,Summary,505,485,2026-01-05,2027-11-12,2026-01-05,2027-12-10,2026-01-05,,,,,,,,
+12,Derive system requirements,Task,30,30,2026-01-05,2026-02-13,2026-01-05,2026-02-13,2026-01-05,2026-02-13,100,0,2,,,0,Systems
+13,Define the operations concept,Task,25,25,2026-01-05,2026-02-06,2026-01-05,2026-02-06,2026-01-05,2026-02-06,100,0,2,,,0,Systems
+14,Write interface control documents,Task,35,30,2026-02-16,2026-03-27,2026-02-16,2026-04-03,2026-02-16,2026-04-03,100,0,12,,,0,Systems
+15,Build the verification plan,Task,35,35,2026-02-16,2026-04-03,2026-02-16,2026-04-03,2026-02-16,2026-04-03,100,0,3,,,0,Systems
+16,Run coupled loads and thermal analysis,Task,55,50,2026-06-01,2026-08-07,2026-06-01,2026-08-14,2026-06-01,2026-08-14,100,0,4,,,0,Systems
+17,Prepare the critical design review package,Task,34,30,2026-08-24,2026-10-02,2026-09-07,2026-10-22,2026-09-07,2026-10-22,100,0,"28, 29, 44, 52, 16",,,0,Systems
+18,Complete the thermal analysis report,Task,35,35,2026-10-05,2026-11-20,2026-10-23,2026-12-10,2026-10-23,,77,8,"16, 5",,,-7,Systems
+19,Peer review the thermal analysis report,Task,10,10,2026-11-23,2026-12-04,2026-12-11,2026-12-24,,,0,10,18,,,-7,Systems
+20,Deliver the interim design data package,Task,3,3,2026-12-07,2026-12-09,2026-12-16,2026-12-18,,,0,3,19,Finish No Later Than,2026-12-18,0,Systems
+21,Update the risk register for the test phase,Task,10,10,2027-06-07,2027-06-18,2027-07-05,2027-07-16,,,0,10,,,,15,
+22,Write the operations handbook,Task,40,40,2026-11-16,2027-01-08,2026-12-21,2027-02-12,,,0,40,"74, 13",,,240,Systems
+23,Close out the verification matrix,Task,15,15,2027-10-25,2027-11-12,2027-11-22,2027-12-10,,,0,15,"83FF, 15",,,0,
+24,Structures,Summary,272,240,2026-02-16,2027-01-15,2026-02-16,2027-03-02,2026-02-16,,,,,,,,
+25,Design the primary structure,Task,40,40,2026-02-16,2026-04-10,2026-02-16,2026-04-10,2026-02-16,2026-04-10,100,0,3,,,0,Structures
+26,Analyse structural loads,Task,33,30,2026-04-13,2026-05-22,2026-04-13,2026-05-27,2026-04-13,2026-05-27,100,0,25,,,0,Structures
+27,Design the solar array deployment mechanism,Task,45,45,2026-02-16,2026-04-17,2026-02-16,2026-04-17,2026-02-16,2026-04-17,100,0,3,,,0,Structures
+28,Complete the detailed structure design,Task,50,50,2026-06-01,2026-08-07,2026-06-01,2026-08-07,2026-06-01,2026-08-07,100,0,4,,,0,Structures
+29,Detail the deployment mechanism,Task,66,60,2026-06-01,2026-08-21,2026-06-01,2026-08-31,2026-06-01,2026-08-31,100,0,4,,,0,Structures
+30,Procure structure panels and fittings,Task,70,44,2026-08-10,2026-10-08,2026-09-14,2026-12-18,2026-09-14,,80,14,28,,,18,Supply chain
+31,Machine and assemble the primary structure,Task,40,40,2026-10-09,2026-12-03,2026-12-21,2027-02-12,,,0,40,"30, 5",,,18,Structures
+32,Static load test of the structure,Task,15,15,2026-12-01,2026-12-21,2027-02-10,2027-03-02,,,0,15,31FS-3d,,,18,Structures
+33,Build the deployment mechanism,Task,53,40,2026-10-05,2026-11-27,2026-10-23,2027-01-05,2026-10-23,,51,26,"29, 5",,,34,Structures
+34,Life test the deployment mechanism,Task,30,30,2026-12-07,2027-01-15,2027-01-13,2027-02-23,,,0,30,33FS+5d,,,34,Structures
+35,Propulsion,Summary,290,270,2026-02-16,2027-02-26,2026-02-16,2027-03-26,2026-02-16,,,,,,,,
+36,Size the propulsion system,Task,30,30,2026-02-16,2026-03-27,2026-02-16,2026-03-27,2026-02-16,2026-03-27,100,0,3,,,0,Propulsion
+37,Write the valve procurement specification,Task,20,20,2026-03-30,2026-04-24,2026-03-30,2026-04-24,2026-03-30,2026-04-24,100,0,36,,,0,Propulsion
+38,Design the propellant tank mounts,Task,30,30,2026-03-30,2026-05-08,2026-03-30,2026-05-08,2026-03-30,2026-05-08,100,0,36,,,0,Propulsion
+39,Select a supplier and award the valve subcontract,Task,50,35,2026-04-27,2026-06-12,2026-04-27,2026-07-03,2026-04-27,2026-07-03,100,0,37,,,0,Supply chain
+40,Valve subcontract: build and qualify the valves,Task,135,130,2026-06-15,2026-12-11,2026-07-06,2027-01-08,2026-07-06,,79,29,39,,,0,Valve subcontractor
+41,Valves delivered,Milestone,0,0,2026-12-11,2026-12-11,2027-01-08,2027-01-08,,,0,0,40,,,0,
+42,Procure the propellant tank,Task,108,100,2026-06-01,2026-10-16,2026-06-01,2026-10-28,2026-06-01,2026-10-28,100,0,4,,,0,Supply chain
+43,Procure thrusters,Task,90,90,2026-06-01,2026-10-02,2026-06-01,2026-10-02,2026-06-01,2026-10-02,100,0,4,,,0,Supply chain
+44,Complete the propulsion detailed design,Task,50,50,2026-06-01,2026-08-07,2026-06-01,2026-08-07,2026-06-01,2026-08-07,100,0,4,,,0,Propulsion
+45,Assemble the propulsion module,Task,35,35,2026-12-14,2027-01-29,2027-01-11,2027-02-26,,,0,35,"41, 42, 43",,,0,Propulsion
+46,Proof and leak test the propulsion module,Task,15,15,2027-02-01,2027-02-19,2027-03-01,2027-03-19,,,0,15,45,,,0,Propulsion
+47,Deliver the propulsion module to integration,Task,5,5,2027-02-22,2027-02-26,2027-03-22,2027-03-26,,,0,5,46,,,0,Propulsion
+48,Avionics,Summary,311,284,2026-02-16,2027-03-18,2026-02-16,2027-04-26,2026-02-16,,,,,,,,
+49,Design the power distribution unit,Task,40,40,2026-02-16,2026-04-10,2026-02-16,2026-04-10,2026-02-16,2026-04-10,100,0,3,,,0,Avionics
+50,Design the flight computer board,Task,45,45,2026-02-16,2026-04-17,2026-02-16,2026-04-17,2026-02-16,2026-04-17,100,0,3,,,0,Avionics
+51,Breadboard test the flight computer,Task,30,30,2026-04-20,2026-05-29,2026-04-20,2026-05-29,2026-04-20,2026-05-29,100,0,50,,,0,Avionics
+52,Complete the avionics detailed design,Task,70,60,2026-06-01,2026-08-21,2026-06-01,2026-09-04,2026-06-01,2026-09-04,100,0,4,,,0,Avionics
+53,Procure electronic parts,Task,71,44,2026-08-24,2026-10-22,2026-09-21,2026-12-28,2026-09-21,,72,20,52,,,20,Supply chain
+54,Procure battery cells,Task,61,80,2026-08-24,2026-12-11,2026-09-07,2026-11-30,2026-09-07,2026-11-30,100,0,52,,,0,Supply chain
+55,Build the flight computer,Task,40,40,2026-10-23,2026-12-17,2026-12-29,2027-02-22,,,0,40,"53, 5",,,20,Avionics
+56,Build and test the power distribution unit,Task,44,44,2026-10-23,2026-12-23,2026-12-29,2027-02-26,,,0,44,"55SS, 53",,,40,Avionics
+57,Order harness connectors,Task,10,10,2026-10-05,2026-10-16,2026-11-23,2026-12-04,,,0,10,"52, 5",Start No Later Than,2026-12-15,10,Supply chain
+58,Fabricate the flight harness,Task,40,40,2026-11-09,2027-01-01,2027-01-05,2027-03-01,,,0,40,57FS+15d,,,39,Avionics
+59,Test the flight computer,Task,20,20,2026-12-11,2027-01-07,2027-02-16,2027-03-15,,,0,20,55FS-5d,,,20,Avionics
+60,Lay up the solar arrays,Task,44,44,2027-01-18,2027-03-18,2027-02-24,2027-04-26,,,0,44,"34, 5",,,34,Avionics
+61,Deliver avionics to integration,Task,5,5,2027-01-08,2027-01-14,2027-03-16,2027-03-22,,,0,5,"56, 58, 59, 54",,,29,Avionics
+62,Flight software,Summary,345,307,2026-02-16,2027-04-20,2026-02-16,2027-06-11,2026-02-16,,,,,,,,
+63,Define software requirements,Task,30,30,2026-02-16,2026-03-27,2026-02-16,2026-03-27,2026-02-16,2026-03-27,100,0,3,,,0,Software
+64,Design the software architecture,Task,30,30,2026-03-30,2026-05-08,2026-03-30,2026-05-08,2026-03-30,2026-05-08,100,0,63,,,0,Software
+65,Build 1: boot and command handling,Task,43,44,2026-06-01,2026-07-30,2026-06-01,2026-07-29,2026-06-01,2026-07-29,100,0,"64, 4",,,0,Software
+66,Build 2: attitude control,Task,42,44,2026-07-31,2026-09-30,2026-07-30,2026-09-25,2026-07-30,2026-09-25,100,0,65,,,0,Software
+67,Set up the software test bench,Task,25,25,2026-06-01,2026-07-03,2026-06-01,2026-07-03,2026-06-01,2026-07-03,100,0,51,,,0,Software
+68,Build 3: fault protection and payload modes,Task,85,60,2026-10-01,2026-12-23,2026-09-28,2027-01-22,2026-09-28,,54,39,66,,,36,Software
+69,Write software test scripts,Task,42,44,2026-10-01,2026-12-01,2026-09-28,2026-11-24,2026-09-28,2026-11-24,100,0,"66, 67",,,0,Software
+70,Hardware-in-the-loop testing,Task,44,44,2026-12-24,2027-02-23,2027-02-16,2027-04-16,,,0,44,"68, 69, 59SS",,,20,Software
+71,Software qualification test,Task,40,40,2027-02-24,2027-04-20,2027-04-19,2027-06-11,,,0,40,70,,,20,Software
+72,Write the software user manual,Task,15,15,2026-12-03,2026-12-23,2027-01-04,2027-01-22,,,0,15,68FF,,,255,Software
+73,"Assembly, integration and test",Summary,321,315,2026-10-05,2027-12-17,2026-10-23,2028-01-14,2026-10-23,,,,,,,,
+74,Write integration procedures,Task,41,30,2026-10-05,2026-11-13,2026-10-23,2026-12-18,2026-10-23,,66,14,"5, 15",,,26,Integration and test
+75,Build and proof ground support equipment,Task,44,44,2026-11-16,2027-01-14,2026-12-21,2027-02-18,,,0,44,"74, 5",,,26,Integration and test
+76,Integrate structure and propulsion,Task,25,25,2027-03-01,2027-04-02,2027-03-29,2027-04-30,,,0,25,"32, 47, 74, 75",,,0,Integration and test
+77,Integrate avionics and harness,Task,30,30,2027-04-05,2027-05-14,2027-05-03,2027-06-11,,,0,30,"76, 61",,,0,Integration and test
+78,Install solar arrays and mechanisms,Task,20,20,2027-05-17,2027-06-11,2027-06-14,2027-07-09,,,0,20,"77, 60",,,0,Integration and test
+79,Load flight software and run the functional test,Task,20,20,2027-06-14,2027-07-09,2027-07-12,2027-08-06,,,0,20,"78, 71",,,0,Integration and test
+80,Vibration and shock test,Task,20,20,2027-07-12,2027-08-06,2027-08-09,2027-09-03,,,0,20,6,,,0,Integration and test
+81,Thermal vacuum test,Task,35,35,2027-08-09,2027-09-24,2027-09-06,2027-10-22,,,0,35,80,,,0,Integration and test
+82,Electromagnetic compatibility test,Task,15,15,2027-09-27,2027-10-15,2027-10-25,2027-11-12,,,0,15,81,,,0,Integration and test
+83,Post-test functional check and mass properties,Task,20,20,2027-10-18,2027-11-12,2027-11-15,2027-12-10,,,0,20,82,,,0,Integration and test
+84,Ground segment compatibility test,Task,10,10,2027-10-18,2027-10-29,2027-10-18,2027-10-29,,,0,10,79,Must Finish On,2027-10-29,0,Integration and test
+85,Prepare the shipping container and logistics,Task,20,20,2027-09-13,2027-10-08,2027-10-11,2027-11-05,,,0,20,81SS+25d,,,25,
+86,Pack the spacecraft for shipment,Task,15,15,2027-11-15,2027-12-03,2027-12-13,2027-12-31,,,0,15,"7, 85",,,0,Integration and test
+87,Transport to the launch site,Task,10,10,2027-12-06,2027-12-17,2028-01-03,2028-01-14,,,0,10,86,,,0,Integration and test

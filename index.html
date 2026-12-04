@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Baseline · Earned value</title>
+<style>
+/* VOICE work: a program control analyst's month-end desk, held to a financial paper's graphics desk
+   IDEA the performance measurement baseline: one blue plan line that everything else is judged against
+   PICTURE the S-curve: plan, earned value and actual cost to the status date, projected on to the estimate at completion
+   COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind the verdict; plan blue, earned aqua, actual orange; red, amber and green only for status
+   TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
+   LAYOUT top bar; settings row; verdict slab left + S-curve right; trend and bullseye; Format 1 table and detail; variance drafts; forecast; data checks; budget; method. Stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--amber:light-dark(#9a6200,#e2a83a);--green:light-dark(#1d7a46,#5cc28a);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--earn:light-dark(#00876c,#00a888);--cost:light-dark(#d9561a,#e76624);--grid:light-dark(#eceef1,#242a32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.band.tight{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,h4{line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:800;margin-bottom:12px}
+p{margin:0}
+a{color:inherit}
+abbr[title]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.sr{position:absolute;left:-9999px}
+.top{border-bottom:1px solid var(--rule);padding-block:14px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.mark{font-weight:800;font-size:20px;letter-spacing:-.02em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mark small{font-weight:500;font-size:14px;color:var(--slate);letter-spacing:0}
+.pages{display:flex;gap:4px;padding:4px;border:1px solid var(--rule);border-radius:12px;margin-left:auto}
+.pages a{padding:7px 12px;border-radius:8px;font-size:14px;font-weight:700;text-decoration:none;min-height:36px;display:flex;align-items:center;white-space:nowrap}
+.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.pages a,.jump a,.rowbtn{position:relative}
+.pages a::after,.jump a::after{content:"";position:absolute;inset:-4px 0}   /* 36px pill, 44px hit area */
+.rowbtn::after{content:"";position:absolute;inset:-8px 0}   /* the whole height of the table row */
+.btn{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+.btn.ghost:hover{background:var(--panel)}
+.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible,svg:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.jump{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}
+.jump a{flex:none;font-size:14px;font-weight:700;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--rule);text-decoration:none;display:flex;align-items:center}
+.jump a:hover{background:var(--panel)}
+.bar{display:flex;flex-wrap:wrap;gap:16px 20px;align-items:end}
+.field{display:grid;gap:6px;border:0;padding:0;margin:0}
+.field>label,.field>legend{font-size:13px;font-weight:700;color:var(--slate);padding:0}
+.field input[type=text],.field input[type=number],.field select,textarea{font:inherit;font-size:16px;min-height:44px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);width:100%}
+.field.grow{flex:1 1 220px;max-width:340px}
+.stepper{display:flex;gap:6px}
+.stepper button{font:inherit;font-size:20px;line-height:1;min-width:44px;min-height:44px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+.stepper button:disabled{opacity:.4;cursor:default}
+.radios{display:flex;gap:6px 16px;flex-wrap:wrap;min-height:44px;align-items:center}
+.radios label{display:flex;gap:6px;align-items:center;font-size:15px;font-weight:500;color:var(--ink);min-height:44px}
+.note{font-size:13px;color:var(--slate);margin:8px 0 0}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:stretch}
+.slab{background:var(--slab);color:var(--slabink);border-radius:16px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:16px}
+.slab .who{font-size:14px;font-weight:700;opacity:.75}
+.slab h1{font-size:clamp(28px,3.4vw,40px);font-weight:800;overflow-wrap:anywhere}
+.verdict{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.verdict .n{font-size:clamp(56px,8vw,88px);font-weight:800;line-height:.9;letter-spacing:-.04em}
+.verdict p{font-size:17px;font-weight:700;max-width:22ch}
+.read{font-size:16px;font-weight:500;max-width:46ch}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:auto}
+.kpi{background:rgba(255,255,255,.55);border-radius:10px;padding:10px 12px;container-type:inline-size}
+.kpi span{display:block;font-size:13px;font-weight:500}
+.kpi b{display:block;font-size:24px;font-size:clamp(15px,20cqw,24px);font-weight:800;white-space:nowrap;line-height:1.25}
+.kpi i{display:block;font-style:normal;font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.tiles .kpi{background:var(--panel)}
+.pane{border:1px solid var(--rule);border-radius:14px;padding:14px 16px 10px;display:flex;flex-direction:column}
+.pane h3{font-size:16px;font-weight:800}
+.pane>p{font-size:13px;color:var(--slate);margin-top:4px}
+.fig{position:relative;min-height:260px;flex:1;margin-top:8px}
+.fig.tall{min-height:320px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--slate);paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-variant-numeric:tabular-nums}
+svg .pt{cursor:pointer}
+.legend{font-size:13px;color:var(--slate);display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:8px}
+.legend b{color:var(--ink)}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.key.dot{width:10px;height:10px;border-radius:50%}
+.key.box{width:14px;height:10px;background:var(--redwash);outline:1px solid var(--slate)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.head h2{margin:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:700;color:var(--slate);font-size:13px}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
+.scroll table th:first-child{position:sticky;left:0;background:var(--bg);z-index:1;min-width:220px;max-width:320px;white-space:normal;font-weight:500}
+.scroll tr:last-child>*{border-bottom:0}
+#acc-table th,#acc-table td{padding-inline:7px}
+.scroll thead tr:first-child th{text-align:center;border-bottom:0;padding-bottom:0;color:var(--ink)}
+.scroll .gs{border-left:1px solid var(--rule)}
+.scroll tbody tr.on>*{background:var(--panel)}
+.scroll tfoot th,.scroll tfoot td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0}
+.scroll tr.d0>th .rowbtn{font-weight:800}
+.rowbtn{font:inherit;color:inherit;background:none;border:0;padding:4px 0;margin:0;text-align:left;cursor:pointer;min-height:32px;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;overflow-wrap:anywhere}
+.rowbtn:hover{text-decoration-color:var(--ink)}
+.id{font-weight:800}
+.pill{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:middle;margin-left:2px}
+.pill.red,.ix.red{color:var(--red)}.pill.amber,.ix.amber{color:var(--amber)}.pill.green{color:var(--green)}
+.ix.red,.ix.amber{font-weight:800}
+.detail{margin-top:20px;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px;align-items:start}
+.detail h3{font-size:20px;font-weight:800}
+.detail .pane{margin-top:16px}
+.draft{font:14px/1.6 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:10px;padding:14px 16px;margin:10px 0;max-width:80ch}
+.var{border:1px solid var(--rule);border-radius:14px;padding:4px 16px;margin-bottom:12px}
+.var summary{cursor:pointer;padding:10px 0;font-weight:800;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.var summary .sum{font-weight:500;color:var(--slate);font-size:14px}
+.var .btn{margin-bottom:12px}
+.tedit{margin:10px 0 16px}
+.tedit summary{cursor:pointer;font-weight:700;min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 14px;padding:14px 16px;border:1px solid var(--rule);border-radius:14px;align-items:end}
+.meter{position:relative;height:10px;background:var(--panel);border-radius:5px;min-width:150px}
+.meter i{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px;margin-left:-1px}
+.meter .ref{background:var(--slate)}.meter .rep{background:var(--ink)}
+.meter .you{background:var(--plan);width:12px;height:12px;top:-1px;border-radius:50%;margin-left:-6px;box-shadow:0 0 0 2px var(--bg)}
+.flags{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.flags>li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start}
+.flags h3{font-size:17px;font-weight:800;line-height:1.25}
+.flags p,.flags li li{color:var(--slate);max-width:74ch}
+.flags ul{margin:6px 0 0;padding-left:18px}
+.flags details{margin-top:4px}
+.flags summary{cursor:pointer;font-size:14px;font-weight:700;padding-block:12px}
+.tm{width:32px;height:32px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:10px;margin-top:16px}
+.check{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;font-weight:500;font-size:15px}
+.check .tm{width:22px;height:22px;flex:none}
+.check small{display:block;color:var(--slate);font-size:13px}
+.eq{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:12px}
+.eq .kpi{background:var(--panel);flex:1 1 130px}
+.eq .op{align-self:center;font-size:22px;font-weight:800;color:var(--slate)}
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px 14px;margin-top:10px}
+.err{border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px}
+.err ul{margin:6px 0 0;padding-left:18px}
+.err b{color:var(--red)}
+.empty{color:var(--slate);max-width:62ch}
+.method{color:var(--slate);font-size:14px;border-top:1px solid var(--rule)}
+.method .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px 32px}
+.method h3{font-size:15px;color:var(--ink);margin-bottom:6px}
+.method p{margin:0 0 6px}
+dialog{border:1px solid var(--rule);border-radius:16px;padding:clamp(16px,3vw,28px);background:var(--bg);color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgba(16,20,24,.5)}
+dialog h2{margin-bottom:8px}
+dialog textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:170px;resize:vertical;white-space:pre}
+dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+dialog .row .gap{flex:1}
+dialog .link{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
+body.drag::after{content:"Drop the file to analyze it";position:fixed;inset:12px;border:3px dashed var(--ink);border-radius:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);display:grid;place-items:center;font-size:22px;font-weight:800;z-index:20;pointer-events:none}
+.tip{position:fixed;z-index:30;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-width:260px}
+.tip h4{font-size:13px;font-weight:800;margin-bottom:4px}
+.tip div{display:flex;gap:6px;align-items:center}
+.tip div b{min-width:64px}
+.tip div span,.tip p{color:var(--slate)}
+.framed .top-only{display:none}
+@media(max-width:900px){.hero,.two,.detail{grid-template-columns:minmax(0,1fr)}.pages{margin-left:0}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 7px}.scroll table th:first-child{min-width:150px}.rowbtn::after{inset:-6px 0}.cta{position:fixed;left:16px;right:16px;bottom:12px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25)}body{padding-bottom:72px}.fig.tall{min-height:280px}.field.grow{max-width:none}dialog textarea{font-size:16px}}
+@media(max-width:400px){.scroll table th:first-child{min-width:112px}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+@page{size:landscape;margin:12mm}
+@media print{:root,:root[data-theme]{color-scheme:light}.top .cta,.jump,.controls,.acts,.btn,.tedit,dialog,.tip,.pages,.inputs{display:none!important}.band{padding-block:10px;padding-inline:0}.scroll{overflow:visible;border:0}.scroll table th:first-child{position:static;min-width:150px}table{font-size:10px}th,td{padding:3px 4px}.var,.pane,.slab{break-inside:avoid}body{padding:0}.key,.meter,.meter i,.slab,.kpi,.draft{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true" style="width:26px;height:26px"><path d="M4 27h24" stroke="var(--slate)" stroke-width="2.5" stroke-linecap="round"/><path d="M4 22C15 22 15 7 28 7" fill="none" stroke="var(--plan)" stroke-width="4" stroke-linecap="round"/></svg>Baseline <small>Earned value analysis in your browser</small></div>
+  <nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a></nav>
+  <button type="button" class="btn cta" id="open-load">Load your data</button>
+</div><div class="wrap"><nav class="jump" aria-label="Sections on this page"><a href="#overview">Overview</a><a href="#accounts">Accounts</a><a href="#reports">Variance reports</a><a href="#forecast">Forecast</a><a href="#checks">Data checks</a><a href="#budget">Budget and revenue</a><a href="#method">Method</a></nav></div></header>
+
+<main id="main">
+<section class="band controls" aria-label="Analysis settings"><div class="wrap">
+  <div class="bar">
+    <div class="field grow"><label for="program">Program name</label><input id="program" type="text" autocomplete="off" placeholder="Program name, for the headline and the drafts"></div>
+    <div class="field" id="status-box"><label for="status">Status period</label><div class="stepper"><button type="button" id="prev" aria-label="Previous period">‹</button><select id="status"></select><button type="button" id="next" aria-label="Next period">›</button></div></div>
+    <div class="field"><label for="level">Report variances at</label><select id="level"></select></div>
+    <fieldset class="field" id="mode-box"><legend>Values in the file are</legend><div class="radios"><label><input type="radio" name="mode" id="mode-period" value="period"> Per period</label><label><input type="radio" name="mode" id="mode-cum" value="cumulative"> Cumulative</label></div></fieldset>
+  </div>
+  <p class="note" id="source" aria-live="polite"></p>
+</div></section>
+
+<section class="band tight" id="overview"><div class="wrap hero" id="hero"></div></section>
+<section class="band tight"><div class="wrap two" id="second"></div></section>
+
+<section class="band tight" id="accounts"><div class="wrap">
+  <div class="head"><h2>Performance by account</h2>
+    <div class="acts"><div class="field"><label for="by">Group by</label><select id="by"><option value="ca">Control account</option><option value="wbs">WBS</option><option value="cam">CAM</option><option value="obs">Organization</option><option value="element">Element of cost</option></select></div>
+    <button type="button" class="btn ghost" id="copy-table">Copy table for Excel</button><button type="button" class="btn ghost top-only" id="dl-table">Download CSV</button></div></div>
+  <div class="scroll" id="acc-table" tabindex="0" role="region" aria-label="Performance table, scrolls sideways"></div>
+  <p class="note" id="acc-note"></p>
+  <div class="detail" id="detail"></div>
+</div></section>
+
+<section class="band tight" id="reports"><div class="wrap">
+  <div class="head"><h2>Variance analysis reports</h2><div class="acts"><button type="button" class="btn ghost" id="copy-all">Copy all drafts</button><button type="button" class="btn ghost top-only" id="print">Print this page</button></div></div>
+  <p class="empty" id="rep-rule"></p>
+  <details class="tedit"><summary>Change thresholds</summary><div class="tgrid">
+    <div class="field"><label for="t-curPct">Current period, percent</label><input id="t-curPct" type="number" min="0" step="1" inputmode="decimal"></div>
+    <div class="field"><label for="t-curAmt">Current period, dollars</label><input id="t-curAmt" type="number" min="0" step="1000" inputmode="decimal"></div>
+    <div class="field"><label for="t-cumPct">Cumulative, percent</label><input id="t-cumPct" type="number" min="0" step="1" inputmode="decimal"></div>
+    <div class="field"><label for="t-cumAmt">Cumulative, dollars</label><input id="t-cumAmt" type="number" min="0" step="1000" inputmode="decimal"></div>
+    <div class="field"><label for="t-vacPct">At completion, percent</label><input id="t-vacPct" type="number" min="0" step="1" inputmode="decimal"></div>
+    <div class="field"><label for="t-vacAmt">At completion, dollars</label><input id="t-vacAmt" type="number" min="0" step="1000" inputmode="decimal"></div>
+    <div class="field"><label for="t-amber">Index watch line</label><input id="t-amber" type="number" min="0" max="1" step="0.01" inputmode="decimal"></div>
+    <div class="field"><label for="t-red">Index red line</label><input id="t-red" type="number" min="0" max="1" step="0.01" inputmode="decimal"></div>
+    <div class="field"><label for="t-realism">EAC realism gap</label><input id="t-realism" type="number" min="0" max="1" step="0.01" inputmode="decimal"></div>
+    <button type="button" class="btn ghost" id="t-reset">Reset to defaults</button>
+  </div></details>
+  <div id="rep-out"></div>
+</div></section>
+
+<section class="band tight" id="forecast"><div class="wrap"><h2>Forecast</h2><div class="two" id="fc-out"></div></div></section>
+
+<section class="band tight" id="checks"><div class="wrap"><h2>Data checks</h2><div id="chk-out"></div></div></section>
+
+<section class="band tight" id="budget"><div class="wrap two">
+  <div class="pane"><h3>Budget reconciliation</h3><p>Optional. Enter the budget held outside the control accounts to rebuild the contract budget base.</p>
+    <div class="inputs"><div class="field"><label for="ub">Undistributed budget, dollars</label><input id="ub" type="text" inputmode="decimal" autocomplete="off" placeholder="800,000"></div><div class="field"><label for="mr">Management reserve, dollars</label><input id="mr" type="text" inputmode="decimal" autocomplete="off" placeholder="2,600,000"></div></div>
+    <div id="rec-out"></div></div>
+  <div class="pane"><h3>Fixed-price view</h3><p>Optional. Enter a contract price to see revenue and profit under cost-to-cost percent complete.</p>
+    <div class="inputs"><div class="field"><label for="price">Contract price, dollars</label><input id="price" type="text" inputmode="decimal" autocomplete="off" placeholder="54,000,000"></div><div class="field"><label for="prior">Prior EAC, dollars</label><input id="prior" type="text" inputmode="decimal" autocomplete="off" placeholder="48,500,000"></div></div>
+    <div id="fp-out"></div></div>
+</div></section>
+</main>
+
+<footer class="band method" id="method"><div class="wrap">
+  <div><h3>Variances and indices</h3><p>BCWS is the budgeted cost of work scheduled (planned value), BCWP the budgeted cost of work performed (earned value), ACWP the actual cost of work performed. Schedule variance SV = BCWP − BCWS. Cost variance CV = BCWP − ACWP. SV% = SV ÷ BCWS. CV% = CV ÷ BCWP. SPI = BCWP ÷ BCWS. CPI = BCWP ÷ ACWP. Dollars are summed first and every ratio is computed from the sums, so a total is never an average of ratios. A ratio with a zero base shows a dash.</p><p>Source: EIA-748 as read by the <a href="https://www.acq.osd.mil/asda/dpc/api/ipm/policy-guidance.html" rel="noopener noreferrer">DoD EVMS Interpretation Guide</a> and the <a href="https://www.acq.osd.mil/asda/dpc/api/ipm/evm-definitions.html" rel="noopener noreferrer">DoD EVM definitions</a>.</p></div>
+  <div><h3>At completion</h3><p>BAC is the sum of all BCWS. The EAC is the sum of reported work package EACs when every work package with work remaining has one (for a time-phased file, the value at or before the status period, else the earliest later one). Otherwise it is calculated as ACWP + (BAC − BCWP) ÷ CPI and marked calculated. VAC = BAC − EAC. TCPI to BAC = (BAC − BCWP) ÷ (BAC − ACWP). TCPI to EAC = (BAC − BCWP) ÷ (EAC − ACWP).</p><p>A gap between CPI and TCPI to EAC of more than 0.10 reads as an optimistic EAC when TCPI is higher and a padded one when it is lower. Source: <a href="https://www.dcma.mil/Portals/31/Documents/Policy/DCMA-PAM-200-1.pdf" rel="noopener noreferrer">DCMA-EA PAM 200.1</a>, the EVMS Program Analysis Pamphlet, item 5.12.</p></div>
+  <div><h3>Independent estimates</h3><p>Each is ACWP + (BAC − BCWP) ÷ a performance factor: CPI; CPI × SPI; 0.8 CPI + 0.2 SPI; the CPI of the last 3 periods; the CPI of the last 6 periods; and 1, which assumes the remaining work runs exactly to budget. The 80/20 weights are a common choice and a judgment call.</p><p>Source: <a href="https://www.gao.gov/products/gao-20-195g" rel="noopener noreferrer">GAO Cost Estimating and Assessment Guide</a> (GAO-20-195G), which also compares TCPI with CPI to test an EAC and gives a tighter rule of thumb: an EAC is too optimistic when TCPI is more than 5 points above CPI.</p></div>
+  <div><h3>Earned schedule</h3><p>C is the number of whole periods whose cumulative BCWS is at or below cumulative BCWP. ES = C + (BCWP − BCWS at C) ÷ (BCWS at C+1 − BCWS at C). AT is the number of periods elapsed. SV(t) = ES − AT. SPI(t) = ES ÷ AT. Forecast duration = planned duration ÷ SPI(t).</p><p>Source: Walt Lipke, "Schedule Is Different", The Measurable News, 2003.</p></div>
+  <div><h3>Thresholds and drafts</h3><p>An account needs a variance analysis report when both the percent and the dollar threshold are exceeded, favorable or unfavorable. When the base of a percent is zero, the percent test counts as exceeded. Defaults: current period 10% and $25K, cumulative 10% and $50K, at completion 10% and $100K. Indices below 0.95 are marked watch and below 0.90 red. These are defaults only: real thresholds come from the data requirements on your contract. Drafts are built from the numbers alone. The cause, impact and corrective action are left blank for a person to write.</p></div>
+  <div><h3>Data checks</h3><p>The cost checks follow common data-integrity tests, including ACWP above EAC from DCMA-EA PAM 200.1. Three are rules of thumb, not contract rules: 0/100 for work inside one period and 50/50 for work spanning at most two (<a href="https://www.cms.gov/Research-Statistics-Data-and-Systems/CMS-Information-Technology/EarnedValueManagement/Downloads/EV_Measures.pdf" rel="noopener noreferrer">CMS earned value measures</a>), and a note when level of effort passes 15% of the budget. That share is a common rule of thumb; no published contract threshold was found for it.</p></div>
+  <div><h3>Fixed-price view</h3><p>Percent complete = ACWP ÷ EAC. Revenue to date = price × percent complete. Booking rate = (price − EAC) ÷ price. Profit to date = revenue − ACWP while the EAC is at or below the price. Above it, the whole expected loss price − EAC is recognized, with a provision of (EAC − price) × (1 − percent complete). The catch-up is profit to date at the new EAC less profit to date at the prior EAC. A simplified illustration of over-time revenue recognition (ASC 606) with the loss provision of ASC 605-35. Not accounting advice.</p></div>
+  <div><h3>Privacy and work data</h3><p>Runs entirely in this browser tab. Nothing is uploaded. The page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests. To check, view the page source and find the Content-Security-Policy line near the top, or disconnect from the network and reload: it still works. Data is held in memory and is gone when the tab closes.</p><p>Program cost data is often proprietary, controlled unclassified or export-controlled. Your employer's rules decide where it may be loaded, so get approval before using real program data. The Dunlin-2 sample is invented.</p></div>
+</div></footer>
+
+<dialog id="load" aria-labelledby="load-h">
+  <h2 id="load-h">Load your data</h2>
+  <p>Paste rows from Excel or a CSV export, or choose a file. Use one row per work package per period, or one row per work package for a snapshot. Runs entirely in this browser tab. Nothing is uploaded.</p>
+  <div class="field" style="margin-top:14px"><label for="paste">Rows, with the header row first</label><textarea id="paste" rows="9" spellcheck="false" autocomplete="off" placeholder="wbs,name,control_account,element,period,bcws,bcwp,acwp,eac&#10;1.1.1,Design,1.1,Labor,2026-01,10000,9000,9800,121000&#10;1.1.1,Design,1.1,Labor,2026-02,20000,21000,20500,119500"></textarea></div>
+  <div class="err" id="load-err" role="alert" hidden></div>
+  <p class="note">Not sure of the layout? Put a template in the box: <button type="button" class="link" data-tpl="A">time-phased</button> or <button type="button" class="link" data-tpl="B">snapshot</button>. <span class="top-only">Or download one: <button type="button" class="link" data-dl="A">time-phased CSV</button>, <button type="button" class="link" data-dl="B">snapshot CSV</button>.</span> You can also drop a file anywhere on the page.</p>
+  <div class="row"><button type="button" class="btn ghost" id="pick">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden><button type="button" class="btn ghost" id="use-sample">Load the sample</button><span class="gap"></span><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="button" class="btn" id="analyze">Analyze data</button></div>
+</dialog>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script id="sample" type="text/plain">
+wbs,name,control_account,control_account_name,cam,obs,element,evt,period,bcws,bcwp,acwp,bcws_hours,bcwp_hours,acwp_hours,eac
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-01,91300,91300,88051,736,736,716,2397000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-02,260100,260100,257386,2098,2098,2067,2394000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-03,389300,389300,384839,3140,3140,3114,2390000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-04,459200,459200,446948,3703,3703,3606,2377000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-05,459200,459200,451937,3703,3703,3622,2370000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-06,389300,389300,380939,3140,3140,3048,2362000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-07,260100,260100,253405,2098,2098,2045,2355000
+1.1.1,Requirements and architecture,1.1,Systems engineering,D. Okafor,Systems,Labor,Milestone,2026-08,91500,91500,88720,738,738,719,2352225
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-06,26200,21000,20961,222,178,177,1800000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-07,76900,66700,67181,652,565,571,1800000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-08,123300,114000,116657,1045,966,986,1803000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-09,162400,154600,150850,1376,1310,1288,1799000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-10,192100,186200,180600,1628,1578,1532,1794000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-11,210700,207000,211296,1786,1754,1782,1798000
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2026-12,217000,,,1839,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-01,210700,,,1786,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-02,192100,,,1628,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-03,162400,,,1376,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-04,123300,,,1045,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-05,76900,,,652,,,
+1.1.2,Verification planning,1.1,Systems engineering,D. Okafor,Systems,Labor,Percent complete,2027-06,26000,,,220,,,
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-01,90500,90500,95963,780,780,816,3005000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-02,260500,260500,275641,2246,2246,2374,3021000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-03,399100,399100,417039,3441,3441,3586,3039000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-04,489500,489500,537265,4220,4220,4602,3086000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-05,520900,52100,56082,4491,449,475,3090000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-06,489500,517800,532526,4220,4464,4536,3105000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-07,399100,480400,502922,3441,4141,4300,3128000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-08,260500,385300,405218,2246,3322,3487,3147000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-09,90400,243400,250305,779,2098,2152,3154000
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-10,0,81400,87910,,702,744,3160871
+1.2.1,Primary structure design,1.2,Structures,M. Lindqvist,Structures,Labor,Milestone,2026-11,0,0,20136,,0,172,3181007
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-08,36500,25600,25699,397,278,282,1800000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-09,106400,85400,87634,1157,928,947,1802000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-10,167800,149400,152106,1824,1624,1664,1805000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-11,215500,201100,207853,2342,2186,2256,1812000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2026-12,245800,,,2672,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-01,256200,,,2785,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-02,245800,,,2672,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-03,215500,,,2342,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-04,167800,,,1824,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-05,106400,,,1157,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Labor,Units complete,2027-06,36300,,,395,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-08,60800,42600,42900,,,,3000000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-09,177400,142400,141000,,,,2999000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-10,279600,248900,256600,,,,3007000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-11,359200,335300,341400,,,,3013000
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2026-12,409700,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-01,426900,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-02,409700,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-03,359200,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-04,279600,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-05,177400,,,,,,
+1.2.2,Structure fabrication,1.2,Structures,M. Lindqvist,Structures,Material,Units complete,2027-06,60500,,,,,,
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-01,63600,38200,39472,526,316,321,2601000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-02,184700,136200,142091,1526,1126,1158,2607000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-03,287600,246500,251016,2377,2037,2033,2612000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-04,362400,332400,344140,2995,2747,2786,2623000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-05,401700,386000,412373,3320,3190,3342,2650000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-06,401700,401700,429931,3320,3320,3479,2678000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-07,362400,378100,386082,2995,3125,3133,2686000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-08,287600,317600,324015,2377,2625,2648,2692000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-09,184700,225800,236545,1526,1866,1934,2703000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-10,63600,112100,119049,526,926,960,2710000
+1.3.1,Propulsion design,1.3,Propulsion,S. Tanaka,Propulsion,Labor,Milestone,2026-11,0,25400,26935,,210,218,2711649
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-05,137000,137000,138300,,,,5601000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-06,397700,397700,403400,,,,5607000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-07,619400,433600,442300,,,,5616000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-08,780600,498000,487000,,,,5605000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-09,865200,554900,560500,,,,5610000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-10,865200,692200,684600,,,,5603000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-11,780600,865200,858000,,,,5596000
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2026-12,619400,,,,,,
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2027-01,397700,,,,,,
+1.3.2,Valve and thruster procurement,1.3,Propulsion,S. Tanaka,Propulsion,Subcontract,Milestone,2027-02,137200,,,,,,
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-01,81800,57300,70052,693,486,552,4802000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-02,239800,192400,238713,2032,1631,1883,4809000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-03,381400,338900,396694,3232,2872,3163,4818000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-04,497100,462400,580798,4213,3919,4627,4835000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-05,578800,554300,665394,4905,4697,5266,4852000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-06,621200,608400,734206,5264,5156,5792,4871000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-07,621200,621200,789709,5264,5264,6315,4896000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-08,578800,591600,746902,4905,5014,5926,4919000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-09,497100,521600,667388,4213,4420,5255,4941000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-10,381400,416100,555388,3232,3526,4377,4962000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-11,239800,282300,371587,2032,2392,2956,4976000
+1.4.1,Avionics design,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-12,81600,,,692,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-06,21900,13100,16748,211,126,151,2000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-07,64600,47600,57532,621,458,522,2001000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-08,104500,88500,104639,1005,851,952,2003000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-09,139900,125700,147698,1345,1209,1350,2005000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-10,169100,157500,193814,1626,1514,1765,2009000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-11,191000,182200,228606,1837,1752,2089,2013000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2026-12,204500,,,1966,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-01,209100,,,2011,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-02,204500,,,1966,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-03,191000,,,1837,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-04,169100,,,1626,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-05,139900,,,1345,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-06,104500,,,1005,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-07,64600,,,621,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Labor,Percent complete,2027-08,21800,,,210,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-06,43700,26200,27300,,,,4000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-07,129200,95000,98800,,,,4000000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-08,209100,177200,191400,,,,4002000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-09,279800,251500,261000,,,,4003000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-10,338300,314900,329800,,,,4004000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-11,382000,364500,383500,,,,4006000
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2026-12,409000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-01,418100,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-02,409000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-03,382000,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-04,338300,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-05,279800,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-06,209100,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-07,129200,,,,,,
+1.4.2,Avionics hardware,1.4,Avionics,R. Ortiz,Avionics,Material,Percent complete,2027-08,43400,,,,,,
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-01,0,32400,31491,,255,249,3999000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-02,81000,143200,139727,638,1128,1117,3996000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-03,236500,291000,270109,1862,2291,2145,3975000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-04,372800,415300,396115,2935,3270,3173,3956000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-05,478900,505800,484687,3771,3983,3843,3934000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-06,546200,555400,543927,4301,4373,4346,3923000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-07,569300,560100,519545,4483,4410,4137,3882000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-08,546200,519300,491264,4301,4089,3903,3854000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-09,478900,436400,412759,3771,3436,3278,3831000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-10,372800,318300,312943,2935,2506,2475,3825000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-11,236500,174300,172600,1862,1372,1368,3824000
+1.5.1,Flight software build 1,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-12,80900,,,637,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-10,52300,52300,52467,412,412,420,3600000
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-11,153900,153900,154856,1212,1212,1228,3601000
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2026-12,246500,,,1941,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-01,324800,,,2557,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-02,384200,,,3025,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-03,421300,,,3317,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-04,433900,,,3417,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-05,421300,,,3317,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-06,384200,,,3025,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-07,324800,,,2557,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-08,246500,,,1941,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-09,153900,,,1212,,,
+1.5.2,Flight software build 2,1.5,Flight software,A. Banerjee,Software,Labor,Percent complete,2027-10,52400,,,413,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-04,28400,11400,14104,261,105,128,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-05,82800,50100,60506,760,460,548,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-06,130500,101900,121912,1197,935,1093,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-07,167600,145300,176772,1538,1333,1591,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-08,191200,177100,214747,1754,1625,1947,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-09,199200,194400,229216,1828,1783,2069,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-10,191200,196000,242976,1754,1798,2205,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-11,167600,181700,227882,1538,1667,2034,1400000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2026-12,130500,,,1197,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-01,82800,,,760,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-02,28200,,,259,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-04,16200,6500,6900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-05,47300,28600,32200,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-06,74600,58200,65200,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-07,95800,83100,92500,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-08,109200,101200,110900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-09,113900,111100,121900,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-10,109200,112000,124300,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-11,95800,103800,111300,,,,800000
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2026-12,74600,,,,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2027-01,47300,,,,,,
+1.6.1,Integration planning and ground support equipment,1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Material,Percent complete,2027-02,16100,,,,,,
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-02,77000,,,706,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-03,224700,,,2061,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-04,354100,,,3249,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-05,454900,,,4173,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-06,518900,,,4761,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-07,540800,,,4961,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-08,518900,,,4761,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-09,454900,,,4173,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-10,354100,,,3249,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-11,224700,,,2061,,,3800000
+1.6.2,"Assembly, integration and test",1.6,"Assembly, integration and test",J. Whitcombe,Integration and test,Labor,Percent complete,2027-12,77000,,,706,,,3800000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-01,141700,141700,146355,1027,1027,1044,3405000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-02,141700,141700,138880,1027,1027,991,3402000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-03,141700,141700,141594,1027,1027,1010,3402000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-04,141700,141700,144102,1027,1027,1034,3404000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-05,141700,141700,147633,1027,1027,1064,3410000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-06,141700,141700,141465,1027,1027,1025,3410000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-07,141700,141700,147599,1027,1027,1052,3416000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-08,141700,141700,143478,1027,1027,1033,3418000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-09,141700,141700,140420,1027,1027,999,3416000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-10,141700,141700,143467,1027,1027,1030,3418000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-11,141700,141700,142763,1027,1027,1019,3419000
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2026-12,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-01,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-02,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-03,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-04,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-05,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-06,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-07,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-08,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-09,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-10,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-11,141700,,,1027,,,
+1.7.1,Program management,1.7,Program management,L. Moreau,Program office,Labor,LOE,2027-12,140900,,,1021,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-01,16700,16700,16000,,,,399000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-02,16700,16700,16100,,,,399000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-03,16700,16700,16100,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-04,16700,16700,16500,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-05,16700,16700,16500,,,,398000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-06,16700,16700,15900,,,,397000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-07,16700,16700,16100,,,,396000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-08,16700,16700,16000,,,,396000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-09,16700,16700,15900,,,,395000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-10,16700,16700,16600,,,,395000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-11,16700,16700,15900,,,,394000
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2026-12,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-01,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-02,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-03,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-04,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-05,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-06,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-07,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-08,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-09,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-10,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-11,16700,,,,,,
+1.7.2,Travel and other direct costs,1.7,Program management,L. Moreau,Program office,ODC,LOE,2027-12,15900,,,,,,
+</script>
+<script id="core">
+// Baseline core: pure functions, no DOM. tests/evm.test.js loads this block and checks every formula.
+const Baseline = (() => {
+'use strict';
+const SEP = '␟', MINUS = '−';
+const DEFAULTS = {amber: 0.95, red: 0.90, curPct: 0.10, curAmt: 25000, cumPct: 0.10, cumAmt: 50000, vacPct: 0.10, vacAmt: 100000, realism: 0.10};
+const div = (a, b) => a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b) || b === 0 ? null : a / b;
+const sub = (a, b) => a == null || b == null ? null : a - b;
+const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const natural = (a, b) => String(a).localeCompare(String(b), 'en', {numeric: true});
+const first = (g, k) => (g.find(l => l[k]) || {})[k] || '';
+
+// ---------- formatting, shared by the page and the report drafts ----------
+function money(v, d = 2) {
+  if (v == null) return 'n/a';
+  const a = Math.abs(v), s = v < 0 ? MINUS : '';
+  if (a >= 999.5e6) return `${s}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 999.5e3) return `${s}$${(a / 1e6).toFixed(d)}M`;
+  return a >= 9999.5 ? `${s}$${Math.round(a / 1e3)}K` : `${s}$${Math.round(a).toLocaleString('en-US')}`;   // whole dollars below $10K: $1,500 must not read as $2K
+}
+const signed = (v, d) => v == null ? 'n/a' : (v > 0 ? '+' : '') + money(v, d);
+const pct = (v, d = 1) => v == null ? 'n/a' : `${v < 0 ? MINUS : ''}${Math.abs(v * 100).toFixed(d)}%`;
+const idx = v => v == null ? 'n/a' : v.toFixed(2);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const periodLabel = (p, short) => p ? `${MON[+p.slice(5, 7) - 1]} ${short ? p.slice(2, 4) : p.slice(0, 4)}` : '';
+const addMonths = (p, n) => { const t = +p.slice(0, 4) * 12 + +p.slice(5, 7) - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
+// Text cells that start like a formula get an apostrophe so a spreadsheet will not run them.
+const csvCell = (v, sep = ',') => { if (typeof v === 'number') return Number.isFinite(v) ? String(v) : ''; let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return s.includes(sep) || /["\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+// ---------- parsing ----------
+function parseTable(text) {   // CSV or tab-separated (straight from Excel), quoted cells allowed
+  text = String(text ?? '').replace(/^﻿/, '');
+  text = text.replace(/\r\n?/g, '\n');   // Windows and old Mac line endings
+  const first = text.split('\n').find(l => l.trim()) || '';
+  const d = first.includes('\t') ? '\t' : first.includes(',') ? ',' : first.includes(';') ? ';' : ',';
+  const rows = []; let cells = [], cell = '', q = false, line = 1, start = 1;
+  const endRow = () => { cells.push(cell.trim()); cell = ''; if (cells.some(c => c !== '')) rows.push({line: start, cells}); cells = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else { if (c === '\n') line++; cell += c; } }
+    else if (c === '"' && cell.trim() === '') { q = true; cell = ''; }
+    else if (c === d) { cells.push(cell.trim()); cell = ''; }
+    else if (c === '\n') { endRow(); line++; start = line; }
+    else cell += c;
+  }
+  if (cell !== '' || cells.length) endRow();
+  return rows;
+}
+function parseNum(s) {   // number, null for blank, NaN for anything else
+  let t = String(s ?? '').trim();
+  if (t === '') return null;
+  t = t.replace(/[$\s]/g, '');   // a lone "$" is junk, but "$ -" is how an accounting format writes nothing
+  if (/^(-|–|—|n\/?a|null|none)$/i.test(t)) return null;
+  let signs = 0, per = false;   // parentheses, a leading minus and a trailing minus each mark a negative: two of them is a typo
+  if (/^\(.*\)$/.test(t)) { signs++; t = t.slice(1, -1); }
+  t = t.replace(/^[−–]/, '-');
+  if (t.endsWith('%')) { per = true; t = t.slice(0, -1); }
+  if (t.endsWith('-')) { signs++; t = t.slice(0, -1); }   // trailing minus, as some ERP exports write it
+  if (t.startsWith('-')) { signs++; t = t.slice(1); } else if (t.startsWith('+')) t = t.slice(1);
+  if (signs > 1) return NaN;
+  if (t.includes(',')) { if (!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return NaN; t = t.replace(/,/g, ''); }   // commas only as thousands separators
+  if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return NaN;
+  const v = parseFloat(t) / (per ? 100 : 1);
+  return !Number.isFinite(v) ? NaN : signs ? -v : v;
+}
+function parsePeriod(s) {   // any common month or month-end date -> 'YYYY-MM'
+  const t = String(s ?? '').trim().toLowerCase().replace(/\s+\d{1,2}:\d{2}(:\d{2})?\s*([ap]m)?$/, ''); let m;   // a time of day says nothing about the month
+  const ok = (y, mo) => mo >= 1 && mo <= 12 && y >= 1990 && y <= 2100 ? `${y}-${String(mo).padStart(2, '0')}` : null;
+  const yr = y => +y < 100 ? 2000 + +y : +y, mon = w => MON.findIndex(x => x.toLowerCase() === w.slice(0, 3)) + 1;
+  if ((m = t.match(/^(\d{4})[-\/.](\d{1,2})(?:[-\/.]\d{1,2})?(?:[t ].*)?$/))) return ok(+m[1], +m[2]);
+  if ((m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|\d{4})$/))) return ok(yr(m[3]), +m[1]);   // month/day/year
+  if ((m = t.match(/^(\d{1,2})[-\/](\d{4})$/))) return ok(+m[2], +m[1]);
+  if ((m = t.match(/^([a-z]{3,9})[\s\-\/.,']*(\d{2}|\d{4})$/))) return ok(yr(m[2]), mon(m[1]));
+  if ((m = t.match(/^(\d{1,2})[\s\-]([a-z]{3,9})[\s\-,]*(\d{2}|\d{4})$/))) return ok(yr(m[3]), mon(m[2]));
+  if ((m = t.match(/^(\d{4})[\s\-\/]*([a-z]{3,9})$/))) return ok(+m[1], mon(m[2]));
+  if ((m = t.match(/^([a-z]{3,9})\.?\s+\d{1,2},?\s+(\d{4})$/))) return ok(+m[2], mon(m[1]));   // March 31, 2026
+  return null;
+}
+const ALIASES = {
+  wbs: ['wbs', 'wbs id', 'wbs number', 'wbs element', 'wbs code'],
+  name: ['name', 'description', 'title', 'wbs name', 'wbs description', 'work package', 'work package name'],
+  ca: ['control account', 'ca', 'ca id', 'ca number', 'control account id', 'control account number'],
+  caName: ['control account name', 'ca name', 'ca title', 'control account title'],
+  cam: ['cam', 'control account manager', 'manager', 'owner'],
+  obs: ['obs', 'organization', 'org', 'ipt', 'team', 'department', 'performing org', 'performing organization'],
+  element: ['element', 'element of cost', 'eoc', 'cost element', 'cost type', 'resource type'],
+  evt: ['evt', 'earned value technique', 'ev technique', 'ev method'],
+  period: ['period', 'date', 'month', 'period end', 'fiscal period', 'status date'],
+  bac: ['bac', 'budget at completion'],
+  eac: ['eac', 'lre', 'estimate at completion', 'latest revised estimate'],
+  etc: ['etc', 'estimate to complete'],
+};
+const MEASURES = {
+  bcws: ['bcws', 'pv', 'planned value', 'budget', 'plan', 'planned', 'budgeted cost of work scheduled'],
+  bcwp: ['bcwp', 'ev', 'earned value', 'earned', 'budgeted cost of work performed'],
+  acwp: ['acwp', 'ac', 'actual cost', 'actuals', 'actual', 'actual cost of work performed'],
+};
+function resolveHeader(h) {   // header text -> field name, or null when the column is not used
+  const one = n => {
+    for (const f in ALIASES) if (ALIASES[f].includes(n)) return f;
+    const hours = /\b(hours|hrs|hr)\b/.test(n);
+    const q = /\b(cum|cumulative|ctd|itd|to date)\b/.test(n) ? 'cum_' : /\b(cur|curr|current|incremental|monthly)\b/.test(n) ? 'cur_' : '';
+    let rest = n.replace(/\b(to date|hours|hrs|hr|cum|cumulative|ctd|itd|inception|cur|curr|current|incremental|monthly|period|dollars)\b/g, ' ');
+    if (q === 'cur_') rest = rest.replace(/\b(month|mo)\b/g, ' ');   // Current Month BCWS
+    rest = rest.replace(/\s+/g, ' ').trim();
+    for (const m in MEASURES) if (MEASURES[m].includes(rest)) return q + m + (hours ? '_hours' : '');
+    return null;
+  };
+  const s = String(h ?? '');   // the whole header first, then without any (...) so "Planned Value (PV)" reads; never the parenthetical alone
+  return one(norm(s)) || (s.includes('(') ? one(norm(s.replace(/\([^)]*\)/g, ' '))) : null);
+}
+const TOTAL = /^(grand\s+)?(sub)?totals?$/i;
+const LABEL = {wbs: 'WBS', name: 'name', ca: 'control account', caName: 'control account name', cam: 'CAM', obs: 'organization', element: 'element of cost', evt: 'earned value technique', period: 'period', bac: 'BAC', eac: 'EAC', etc: 'ETC'};
+const fieldName = f => LABEL[f] || f.replace(/^cum_/, 'cumulative ').replace(/^cur_/, 'current ').replace(/_hours$/, ' hours').replace(/bcws|bcwp|acwp/, m => m.toUpperCase());
+function load(text) {   // -> {errors, warnings, raw}; raw is null when there are errors
+  if (String(text ?? '').startsWith('PK\u0003\u0004')) return {errors: [{msg: 'This is an Excel workbook, not text.', fix: 'Save the sheet as CSV, or copy the cells and paste them.'}], warnings: [], raw: null};
+  const rows = parseTable(text), errors = [], warnings = [];
+  const none = {errors: [{msg: 'No data rows found.', fix: 'Paste a header row and at least one row of data, or choose a CSV file.'}], warnings, raw: null};
+  if (rows.length < 2) return none;
+  const head = rows[0].cells, map = {}, ignored = [];
+  head.forEach((h, i) => {
+    const f = resolveHeader(h);
+    if (!f) { if (h) ignored.push(h); }
+    else if (map[f] != null) errors.push({row: rows[0].line, col: h, msg: `Two columns both read as ${fieldName(f)}: "${head[map[f]]}" and "${h}".`, fix: 'Remove or rename one of them.'});
+    else map[f] = i;
+  });
+  const has = f => map[f] != null, cellOf = (r, f) => map[f] == null ? '' : r.cells[map[f]] ?? '';
+  const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
+  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || !cellOf(r, 'wbs') && TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
+  if (!data.length) return none;
+  const three = p => ['bcws', 'bcwp', 'acwp'].every(m => has(p + m)), both = has('period') && three('cur_') && three('cum_');
+  const pers = new Set(both ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
+  const snap = pers.size === 1 && !pers.has(null);   // one period with current and cumulative columns: a snapshot with a date on it
+  const A = has('period') && !snap;
+  const col = (m, order) => order.map(p => p + m).find(has);
+  const order = A ? ['', 'cur_', 'cum_'] : ['cum_', ''];
+  const M = {s: col('bcws', order), p: col('bcwp', order), a: col('acwp', order), hs: col('bcws_hours', order), hp: col('bcwp_hours', order), ha: col('acwp_hours', order)};
+  const U = A ? null : {s: 'cur_bcws', p: 'cur_bcwp', a: 'cur_acwp', hs: 'cur_bcws_hours', hp: 'cur_bcwp_hours', ha: 'cur_acwp_hours'};
+  const need = (ok, what, fix) => { if (!ok) errors.push({msg: `No ${what} column found.`, fix}); };
+  need(has('wbs'), 'WBS', 'Add a column named wbs holding the work package id.');
+  need(M.s, 'BCWS', 'Add a column named bcws (also read: PV, Planned value, Budget).');
+  need(M.p, 'BCWP', 'Add a column named bcwp (also read: EV, Earned value).');
+  need(M.a, 'ACWP', 'Add a column named acwp (also read: AC, Actual cost, Actuals).');
+  if (!A) need(has('bac'), 'BAC', snap ? 'A snapshot needs a bac column holding each work package\'s budget at completion.' : 'A snapshot (no period column) needs a bac column. For time-phased data add a period column instead.');
+  if (A && M.s && M.p && M.a && new Set([M.s, M.p, M.a].map(f => f.startsWith('cum_'))).size > 1)
+    errors.push({msg: `BCWS, BCWP and ACWP are read from "${head[map[M.s]]}", "${head[map[M.p]]}" and "${head[map[M.a]]}", which mix cumulative and per-period values.`, fix: 'All three must be current-period or all three cumulative. Rename or remove columns so they match.'});
+  if (errors.length) return {errors, warnings, raw: null};
+  if (snap) warnings.push('The file has one period and both current and cumulative columns, so it was read as a snapshot.');
+  else if (both) warnings.push("The cumulative columns were not used: the file also has current-period columns, read as each period's value.");
+  if (!A && !has('cum_bcws')) warnings.push('There is no period column, so BCWS, BCWP and ACWP were read as cumulative to date.');
+
+  const leaves = new Map(); let dupes = 0;
+  const num = (r, f) => {
+    if (f == null || map[f] == null) return null;
+    const cellText = r.cells[map[f]] ?? '', v = parseNum(cellText);
+    if (!Number.isNaN(v)) return v;
+    errors.push({row: r.line, col: head[map[f]], msg: `"${cellText}" is not a number.`, fix: 'Use digits, with a point for decimals: for example 12500.50, or (1,250) for a negative. Leave the cell blank when there is no value.'});
+    return null;
+  };
+  for (const r of data) {
+    const get = f => cellOf(r, f);
+    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, msg: 'Row has more cells than the header row.', fix: 'An unquoted comma inside a name shifts every column after it. Put the name in quotes or remove the comma.'}); continue; }
+    if (!get('wbs')) { errors.push({row: r.line, col: head[map.wbs], msg: 'The WBS cell is blank.', fix: 'Fill in the work package id or delete the row.'}); continue; }
+    const key = get('wbs') + SEP + get('element');
+    let l = leaves.get(key);
+    if (!l) leaves.set(key, l = {wbs: get('wbs'), element: get('element'), name: '', ca: '', caName: '', cam: '', obs: '', evt: '', bac: null, raw: {}, cum: {}, cur: {}, eac: null, etc: null, n: 0});
+    for (const f of ['name', 'ca', 'caName', 'cam', 'obs', 'evt']) if (!l[f]) l[f] = get(f);
+    const addTo = (o, fields) => { for (const k in fields) { const v = num(r, fields[k]); if (v != null) o[k] = (o[k] || 0) + v; } };
+    if (A) {
+      const per = parsePeriod(get('period'));
+      if (!per) { errors.push({row: r.line, col: head[map.period], msg: `"${get('period')}" is not a period.`, fix: 'Use a month such as 2026-03, 3/31/2026 or Mar 2026.'}); continue; }
+      const c = l.raw[per] || (l.raw[per] = {n: 0});
+      if (c.n++) dupes++;
+      addTo(c, M);
+      for (const k of ['eac', 'etc']) { const v = num(r, k); if (v != null) c[k] = v; }
+      const b = num(r, 'bac'); if (b != null) l.bac = b;
+    } else {
+      if (l.n++) dupes++;
+      addTo(l.cum, M); addTo(l.cur, U);
+      for (const k of ['bac', 'eac', 'etc']) { const v = num(r, k); if (v != null) l[k] = (l[k] || 0) + v; }
+    }
+  }
+  if (errors.length) return {errors, warnings, raw: null};
+  if (dupes) warnings.push(`${dupes} repeated row${dupes > 1 ? 's' : ''} for the same work package, element and period ${dupes > 1 ? 'were' : 'was'} added together.`);
+  if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out: totals are computed from the work packages.`);
+  if (ignored.length) warnings.push(`Columns not used: ${ignored.join(', ')}.`);
+  const all = [...leaves.values()];
+  const raw = {shape: A ? 'A' : 'B', leaves: all, ignored, count: data.length, periods: [], gaps: [],
+               has: {eac: has('eac') || has('etc'), evt: has('evt'), ca: has('ca'), bac: has('bac'), hours: !!(M.hp && M.ha), cur: A || three('cur_')}};
+  if (A) {
+    const seen = [...new Set(all.flatMap(l => Object.keys(l.raw)))].sort();
+    for (let p = seen[0]; p <= seen[seen.length - 1]; p = addMonths(p, 1)) { raw.periods.push(p); if (!seen.includes(p)) raw.gaps.push(p); }
+    const seq = (l, k) => raw.periods.map(p => l.raw[p] && l.raw[p][k]).filter(v => v != null);
+    const falls = a => a.some((v, i) => i && v < a[i - 1]), rises = a => a.some((v, i) => i && v > a[i - 1]);
+    raw.forcedCum = [M.s, M.p, M.a].some(f => f.startsWith('cum_'));
+    raw.guessCum = ![M.s, M.p, M.a].some(f => f.startsWith('cur_')) && raw.periods.length >= 3 && all.every(l => !falls(seq(l, 's')) && !falls(seq(l, 'a'))) && all.some(l => rises(seq(l, 's')));
+  }
+  return {errors, warnings, raw};
+}
+
+// ---------- the model ----------
+function sumLeaves(ls, hasEac) {   // add the dollars of several work package lines; ratios come later, from these sums
+  const z = () => ({s: 0, p: 0, a: 0}), plus = (t, b) => { t.s += b.s; t.p += b.p; t.a += b.a; return t; };
+  const every = k => ls.length && ls.every(l => l.x[k]) ? ls.reduce((t, l) => plus(t, l.x[k]), z()) : null;
+  const x = {cum: ls.reduce((t, l) => plus(t, l.x.cum), z()), cur: every('cur'), prev: every('prev'), prev3: every('prev3'), l3: every('l3'), l6: every('l6'), bac: 0, eac: null, lab: null};
+  for (const l of ls) {
+    x.bac += l.x.bac;
+    if (l.x.lab) { const t = x.lab || (x.lab = {p: 0, a: 0, hp: 0, ha: 0}); for (const k in t) t[k] += l.x.lab[k]; }
+  }
+  const open = l => l.x.cum.p < l.x.bac - 0.5;
+  if (hasEac && ls.length && ls.every(l => l.x.eac != null || !open(l))) x.eac = ls.reduce((t, l) => t + (l.x.eac ?? l.x.cum.a), 0);
+  return x;
+}
+function metrics(x, T = DEFAULTS) {
+  const block = b => b && {bcws: b.s, bcwp: b.p, acwp: b.a, sv: b.p - b.s, cv: b.p - b.a, svp: div(b.p - b.s, b.s), cvp: div(b.p - b.a, b.p), spi: div(b.p, b.s), cpi: div(b.p, b.a)};
+  const cum = block(x.cum), cur = block(x.cur), bac = x.bac, bcwr = bac - cum.bcwp;
+  const by = f => f != null && f > 0 ? cum.acwp + bcwr / f : null;   // independent EAC with performance factor f
+  const both = cum.cpi != null && cum.spi != null;
+  const ieac = {cpi: by(cum.cpi), cpispi: by(both ? cum.cpi * cum.spi : null), weighted: by(both ? 0.8 * cum.cpi + 0.2 * cum.spi : null),
+                cpi3: x.l3 ? by(div(x.l3.p, x.l3.a)) : null, cpi6: x.l6 ? by(div(x.l6.p, x.l6.a)) : null, budget: cum.acwp + bcwr};
+  const eacCalc = x.eac == null, eac = eacCalc ? ieac.cpi ?? ieac.budget : x.eac;
+  const tcpi = d => bcwr > 0 && d > 0 ? bcwr / d : null;   // undefined once the work is done or the money is gone
+  const tcpiBac = tcpi(bac - cum.acwp), tcpiEac = tcpi(eac - cum.acwp);
+  const gap = eacCalc ? null : sub(cum.cpi, tcpiEac);
+  const vals = Object.values(ieac).filter(v => v != null);
+  const index = b => b && {cpi: div(b.p, b.a), spi: div(b.p, b.s)};
+  let labor = null;
+  if (x.lab) {
+    const er = div(x.lab.p, x.lab.hp), ar = div(x.lab.a, x.lab.ha);
+    if (er != null && ar != null) labor = {earnedRate: er, actualRate: ar, earnedHours: x.lab.hp, actualHours: x.lab.ha, rate: (er - ar) * x.lab.ha, efficiency: (x.lab.hp - x.lab.ha) * er, cv: x.lab.p - x.lab.a};
+  }
+  return {cur, cum, bac, eac, eacCalc, vac: bac - eac, vacp: div(bac - eac, bac), tcpiBac, tcpiEac, gap,
+          reading: gap == null ? null : gap < -T.realism - 1e-9 ? 'optimistic' : gap > T.realism + 1e-9 ? 'padded' : 'consistent',   // a gap of exactly the threshold does not trip
+          complete: div(cum.bcwp, bac), spent: div(cum.acwp, bac), scheduled: div(cum.bcws, bac),
+          ieac, lo: vals.length ? Math.min(...vals) : null, hi: vals.length ? Math.max(...vals) : null, prev: index(x.prev), prev3: index(x.prev3), labor};
+}
+function trips(m, T = DEFAULTS) {   // which variance thresholds this element exceeds: both the dollar and the percent test
+  const out = [];
+  const test = (basis, kind, amt, pc, tAmt, tPct) => { if (amt != null && Math.abs(amt) > tAmt && (pc == null || Math.abs(pc) > tPct)) out.push({basis, kind, amt, pct: pc, favorable: amt > 0}); };
+  if (m.cur) { test('current', 'cost', m.cur.cv, m.cur.cvp, T.curAmt, T.curPct); test('current', 'schedule', m.cur.sv, m.cur.svp, T.curAmt, T.curPct); }
+  test('cumulative', 'cost', m.cum.cv, m.cum.cvp, T.cumAmt, T.cumPct); test('cumulative', 'schedule', m.cum.sv, m.cum.svp, T.cumAmt, T.cumPct);
+  test('at completion', 'cost', m.vac, m.vacp, T.vacAmt, T.vacPct);
+  return out;
+}
+function earnedSchedule(cumS, bcwp, si) {   // cumS: cumulative BCWS by period over the whole baseline; si: 0-based status index
+  const N = cumS.length, bac = cumS[N - 1];
+  if (!N || !(bac > 0)) return null;
+  let pd = N; while (pd > 1 && cumS[pd - 2] >= bac) pd--;   // planned duration: the first period by which the whole budget is scheduled
+  let C = 0; while (C < pd && cumS[C] <= bcwp) C++;
+  const lo = C ? cumS[C - 1] : 0, step = cumS[C] - lo, es = C >= pd ? pd : Math.max(0, C + (step > 0 ? (bcwp - lo) / step : 0)), at = si + 1;   // negative earned value is zero months earned
+  const spit = es / at;
+  return {es, at, svt: es - at, spit, pd, forecast: spit > 0 ? pd / spit : null};
+}
+function analyze(raw, opts = {}) {
+  const T = {...DEFAULTS, ...opts.T}, A = raw.shape === 'A', P = raw.periods, N = P.length;
+  const mode = !A ? null : raw.forcedCum ? 'cumulative' : opts.mode || (raw.guessCum ? 'cumulative' : 'period');
+  const leaves = raw.leaves.map(l => {
+    const o = {wbs: l.wbs, element: l.element, name: l.name, ca: l.ca || l.wbs, caBlank: !l.ca, caName: l.caName, cam: l.cam, obs: l.obs, evt: l.evt, bacGiven: l.bac, src: l};
+    if (A) {
+      o.v = {};
+      for (const [k, f] of [['bcws', 's'], ['bcwp', 'p'], ['acwp', 'a'], ['hs', 'hs'], ['hp', 'hp'], ['ha', 'ha']]) {
+        let last = 0;
+        o.v[k] = P.map(p => { const c = l.raw[p], val = c ? c[f] : null; if (val == null) return 0; if (mode !== 'cumulative') return val; const inc = val - last; last = val; return inc; });
+      }
+      let ac = 0;
+      o.eacAt = P.map((p, i) => { ac += o.v.acwp[i]; const c = l.raw[p]; return !c ? null : c.eac != null ? c.eac : c.etc != null ? ac + c.etc : null; });
+    }
+    return o;
+  });
+  let si = 0, last = 0;
+  if (A) {
+    for (let i = N - 1; i >= 0; i--) if (leaves.some(l => l.v.bcwp[i] || l.v.acwp[i])) { last = i; break; }
+    si = opts.status && P.includes(opts.status) ? P.indexOf(opts.status) : last;
+  }
+  const upto = (a, i) => { let s = 0; for (let k = 0; k <= i; k++) s += a[k]; return s; };
+  const span = (a, lo, hi) => { let s = 0; for (let k = lo; k <= hi; k++) s += a[k]; return s; };
+  for (const l of leaves) {
+    if (A) {
+      const v = l.v, at = i => ({s: upto(v.bcws, i), p: upto(v.bcwp, i), a: upto(v.acwp, i)});
+      let eac = null;
+      for (let i = si; i >= 0 && eac == null; i--) eac = l.eacAt[i];
+      for (let i = si + 1; i < N && eac == null; i++) eac = l.eacAt[i];   // no estimate yet at the status period: use the earliest later one
+      const cum = at(si), hours = v.hp.some(Boolean) || v.ha.some(Boolean);
+      l.x = {cur: {s: v.bcws[si], p: v.bcwp[si], a: v.acwp[si]}, cum, bac: upto(v.bcws, N - 1), eac,
+             l3: si >= 2 ? {s: 0, p: span(v.bcwp, si - 2, si), a: span(v.acwp, si - 2, si)} : null, l6: si >= 5 ? {s: 0, p: span(v.bcwp, si - 5, si), a: span(v.acwp, si - 5, si)} : null,
+             prev: si >= 1 ? at(si - 1) : null, prev3: si >= 3 ? at(si - 3) : null,
+             lab: hours ? {p: cum.p, a: cum.a, hp: upto(v.hp, si), ha: upto(v.ha, si)} : null};
+    } else {
+      const s = l.src, g = (o, k) => o[k] || 0, cum = {s: g(s.cum, 's'), p: g(s.cum, 'p'), a: g(s.cum, 'a')};
+      l.x = {cur: raw.has.cur ? {s: g(s.cur, 's'), p: g(s.cur, 'p'), a: g(s.cur, 'a')} : null, cum, bac: s.bac || 0, eac: s.eac != null ? s.eac : s.etc != null ? cum.a + s.etc : null,
+             l3: null, l6: null, prev: null, prev3: null, lab: s.cum.hp || s.cum.ha ? {p: cum.p, a: cum.a, hp: g(s.cum, 'hp'), ha: g(s.cum, 'ha')} : null};
+    }
+  }
+  const model = {shape: raw.shape, periods: P, si, last, status: A ? P[si] : null, mode, T, has: raw.has, leaves, gaps: raw.gaps, count: raw.count,
+                 depth: Math.max(...leaves.map(l => l.wbs.split('.').length))};
+  model.warnings = [];
+  const bacCol = leaves.reduce((t, l) => t + (l.bacGiven || 0), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
+  const usd = v => '$' + Math.round(v).toLocaleString('en-US');   // whole dollars: rounded to thousands, the two totals can read the same
+  if (A && raw.has.bac && bacCol > bcwsAll * 1.005) model.warnings.push(`The bac column totals ${usd(bacCol)} but the BCWS in the file totals ${usd(bcwsAll)}. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.`);
+  model.total = makeNode(model, 'total', 'total', leaves, {id: '', name: 'Total'});
+  model.es = A ? earnedSchedule(curve(model, leaves).s, model.total.x.cum.p, si) : null;
+  model.checks = integrity(model);
+  return model;
+}
+function curve(model, ls) {   // cumulative BCWS over the whole baseline; BCWP, ACWP and the indices up to the status period
+  const c = {s: [], p: [], a: [], cpi: [], spi: []}; let s = 0, p = 0, a = 0;
+  model.periods.forEach((_, i) => {
+    for (const l of ls) { s += l.v.bcws[i]; if (i <= model.si) { p += l.v.bcwp[i]; a += l.v.acwp[i]; } }
+    c.s.push(s);
+    if (i <= model.si) { c.p.push(p); c.a.push(a); c.cpi.push(div(p, a)); c.spi.push(div(p, s)); }
+  });
+  return c;
+}
+function makeNode(model, kind, key, ls, extra) {
+  const x = sumLeaves(ls, model.has.eac), m = metrics(x, model.T);
+  return {kind, key, id: key, name: '', cam: '', depth: 0, leaves: ls, x, m, trips: trips(m, model.T), ...extra};
+}
+function bucket(ls, f) {
+  const g = new Map();
+  for (const l of ls) { const k = f(l); if (!g.has(k)) g.set(k, []); g.get(k).push(l); }
+  return [...g].sort((a, b) => natural(a[0], b[0]));
+}
+const wpNodes = (model, ls, depth) => bucket(ls, l => l.wbs).map(([k, g]) => makeNode(model, 'wp', k, g, {name: g[0].name, cam: first(g, 'cam'), depth}));
+function reportNodes(model, level) {   // the elements variance thresholds are applied to: control accounts, or one WBS level
+  const L = model.leaves;
+  if (level === 'ca') return bucket(L, l => l.ca).map(([k, g]) => makeNode(model, 'ca', k, g, {name: first(g, 'caName'), cam: first(g, 'cam')}));
+  return bucket(L, l => l.wbs.split('.').slice(0, level).join('.')).map(([k, g]) => {
+    const wp = g.every(l => l.wbs === k), asCa = L.filter(l => l.ca === k);
+    return makeNode(model, wp ? 'wp' : 'wbs', k, g, {name: wp ? g[0].name : first(asCa, 'caName'), cam: wp || asCa.length ? first(g, 'cam') : ''});
+  });
+}
+function groups(model, by) {   // rows of the performance table
+  const L = model.leaves, out = [];
+  if (by === 'ca') for (const n of reportNodes(model, 'ca')) { out.push(n); if (!n.leaves.every(l => l.wbs === n.key)) out.push(...wpNodes(model, n.leaves, 1)); }
+  else if (by === 'wbs') {
+    const ids = new Set();
+    for (const l of L) { const parts = l.wbs.split('.'); for (let d = 1; d <= parts.length; d++) ids.add(parts.slice(0, d).join('.')); }
+    for (const id of [...ids].sort(natural)) {
+      const g = L.filter(l => l.wbs === id || l.wbs.startsWith(id + '.')), wp = g.every(l => l.wbs === id), asCa = L.filter(l => l.ca === id);
+      out.push(makeNode(model, wp ? 'wp' : 'wbs', id, g, {name: wp ? g[0].name : first(asCa, 'caName'), cam: wp || asCa.length ? first(g, 'cam') : '', depth: id.split('.').length - 1}));
+    }
+  } else for (const [k, g] of bucket(L, l => l[by] || '')) out.push(makeNode(model, by, k, g, {id: k || '(blank)'}));
+  return out;
+}
+function integrity(model) {   // cost-side data checks, each listing the offending work packages
+  const A = model.shape === 'A', has = model.has, P = model.periods, si = model.si, out = [], f = v => money(v, 2);
+  const wps = bucket(model.leaves, l => l.wbs).map(([k, g]) => ({id: k, name: g[0].name, g, x: sumLeaves(g, has.eac)}));
+  const total = wps.reduce((t, w) => t + w.x.bac, 0);
+  const add = (id, title, why, items, o = {}) => out.push({id, title, why, items, level: o.na ? 'na' : !items.length ? 'pass' : o.note ? 'note' : 'fail', na: o.na || ''});
+  const it = (w, detail) => ({id: w.id, name: w.name, detail});
+  const cpi = w => div(w.x.cum.p, w.x.cum.a), spi = w => div(w.x.cum.p, w.x.cum.s), done = w => w.x.bac > 0 && w.x.cum.p >= w.x.bac - 0.5;
+  add('earned-over-budget', 'Earned value stays within the budget', 'A work package cannot earn more than its budget at completion.',
+      wps.filter(w => w.x.cum.p > w.x.bac + 0.5).map(w => it(w, `BCWP ${f(w.x.cum.p)} against BAC ${f(w.x.bac)}`)));
+  add('bac-column', 'The BAC column matches the time-phased budget', 'A stated BAC should equal the sum of BCWS over all periods.',
+      model.leaves.filter(l => A && l.bacGiven != null && Math.abs(l.bacGiven - l.x.bac) > 1).map(l => ({id: l.wbs, name: l.name, detail: `BAC column ${f(l.bacGiven)}, time-phased BCWS ${f(l.x.bac)}`})),
+      {na: !A ? 'A snapshot has no time-phased budget to compare.' : !has.bac ? 'The file has no BAC column.' : ''});
+  add('cost-no-earned', 'Every actual cost has earned value behind it', 'Cost with no earned value usually means work was booked to the wrong place or progress was not claimed.',
+      wps.filter(w => w.x.bac > 0 && w.x.cum.a > 0.5 && Math.abs(w.x.cum.p) < 0.5).map(w => it(w, `ACWP ${f(w.x.cum.a)}, BCWP zero`)));
+  add('earned-no-cost', 'Every earned dollar has cost behind it', 'Earned value with no actual cost usually means the cost has not been booked or accrued.',
+      wps.filter(w => w.x.cum.p > 0.5 && Math.abs(w.x.cum.a) < 0.5).map(w => it(w, `BCWP ${f(w.x.cum.p)}, ACWP zero`)));
+  add('cost-no-budget', 'No actual cost on work without a budget', 'Actual cost needs a budgeted work package to be measured against.',
+      wps.filter(w => Math.abs(w.x.bac) < 0.5 && Math.abs(w.x.cum.a) > 0.5).map(w => it(w, `ACWP ${f(w.x.cum.a)}, BAC zero`)));
+  add('finished-open', 'Finished work is closed', 'Once BCWP equals BAC the work is complete: no estimate to complete and no new actual cost should remain.',
+      wps.filter(done).map(w => {
+        const etc = w.x.eac != null && w.x.eac - w.x.cum.a > 0.5, booking = w.x.cur && Math.abs(w.x.cur.p) < 0.5 && Math.abs(w.x.cur.a) > 0.5;
+        return etc || booking ? it(w, [etc && `complete, but the EAC is still ${f(w.x.eac - w.x.cum.a)} above actual cost`, booking && `complete, but booked ${f(w.x.cur.a)} of actual cost this period with nothing earned`].filter(Boolean).join('; ')) : null;
+      }).filter(Boolean));
+  add('eac-below-actuals', 'No estimate at completion is below actual cost', 'An EAC cannot be less than what has already been spent.',
+      wps.filter(w => w.x.eac != null && w.x.eac < w.x.cum.a - 0.5).map(w => it(w, `EAC ${f(w.x.eac)}, ACWP ${f(w.x.cum.a)}`)), {na: has.eac ? '' : 'The file has no EAC or ETC column.'});
+  add('eac-stale', 'Estimates at completion have been updated', 'An EAC still equal to BAC on work that is over 20% complete with a CPI below 0.90 has probably not been revisited.',
+      wps.filter(w => w.x.eac != null && !done(w) && Math.abs(w.x.eac - w.x.bac) < 0.5 && cpi(w) != null && cpi(w) < 0.90 && div(w.x.cum.p, w.x.bac) > 0.20).map(w => it(w, `EAC equals BAC ${f(w.x.bac)} with CPI ${idx(cpi(w))} at ${pct(div(w.x.cum.p, w.x.bac), 0)} complete`)),
+      {na: has.eac ? '' : 'The file has no EAC or ETC column.'});
+  const negs = [];
+  for (const w of wps) {
+    if (A) for (let i = 0; i <= si; i++) for (const k of ['bcws', 'bcwp', 'acwp']) { const v = w.g.reduce((t, l) => t + l.v[k][i], 0); if (v < -0.5) negs.push(it(w, `${k.toUpperCase()} ${f(v)} in ${periodLabel(P[i])}`)); }
+    else if (w.x.cur) for (const [k, n] of [['s', 'BCWS'], ['p', 'BCWP'], ['a', 'ACWP']]) if (w.x.cur[k] < -0.5) negs.push(it(w, `current period ${n} ${f(w.x.cur[k])}`));
+  }
+  add('negatives', 'No negative values in a period', 'A negative BCWS, BCWP or ACWP is a retroactive adjustment and needs an explanation.', negs);
+  const isLoe = l => /\bloe\b|level[\s_-]*of[\s_-]*effort/i.test(l.evt), loe = model.leaves.filter(isLoe).reduce((t, l) => t + l.x.bac, 0), share = div(loe, total);
+  add('loe-share', 'Level of effort is a small share of the budget', 'Level of effort always earns its plan, so a large share hides cost and schedule problems. Rule of thumb only.',
+      share != null && share > 0.15 ? [{id: '', name: 'All level of effort work', detail: `${pct(share, 0)} of the budget (${f(loe)} of ${f(total)}), above 15%`}] : [], {note: true, na: has.evt ? '' : 'The file has no earned value technique column.'});
+  const spanOf = w => A ? P.filter((_, i) => w.g.some(l => l.v.bcws[i])).length : 0;
+  const evtCheck = (id, title, why, re, max) => add(id, title, why, wps.filter(w => w.g.some(l => re.test(l.evt.replace(/\s/g, ''))) && spanOf(w) > max).map(w => it(w, `${w.g.find(l => re.test(l.evt.replace(/\s/g, ''))).evt} planned across ${spanOf(w)} periods`)),
+      {note: true, na: !has.evt ? 'The file has no earned value technique column.' : !A ? 'A snapshot does not show how many periods a work package spans.' : ''});
+  evtCheck('evt-0-100', '0/100 is used only inside one period', 'A 0/100 work package earns nothing until it finishes, so it should start and finish in the same period. Rule of thumb only.', /^0[\/\-]100$/, 1);
+  evtCheck('evt-50-50', '50/50 spans no more than two periods', 'A 50/50 work package earns half at the start and half at the finish, so it suits work lasting at most two periods. Rule of thumb only.', /^50[\/\-]50$/, 2);
+  add('period-gaps', 'No gaps in the period series', 'A month with no rows at all usually means a missing export.',
+      model.gaps.map(p => ({id: '', name: periodLabel(p), detail: 'no rows for this month'})), {na: A ? '' : 'A snapshot has one period.'});
+  add('blank-account', 'Every row has a control account', 'Work packages roll up through a control account, where the CAM owns cost and schedule.',
+      wps.filter(w => w.g.some(l => l.caBlank)).map(w => it(w, 'control account is blank')), {na: has.ca ? '' : 'The file has no control account column, so each work package stands as its own account.'});
+  add('index-range', 'Cost and schedule indices are in a believable range', 'A CPI or SPI outside 0.5 to 1.5 on a work package holding at least 1% of the budget is more often a data error than real performance.',
+      wps.filter(w => w.x.bac >= 0.01 * total && [cpi(w), spi(w)].some(v => v != null && (v < 0.5 || v > 1.5))).map(w => it(w, `CPI ${idx(cpi(w))}, SPI ${idx(spi(w))}`)));
+  return out;
+}
+function draft(model, node, program) {   // variance analysis report text from the numbers; cause, impact and action stay blank
+  const m = node.m, f = v => money(v, 2), sg = v => signed(v, 2), L = [];
+  const kinds = {ca: 'Control account', wp: 'Work package', wbs: 'WBS element', total: 'Program total', cam: 'CAM', obs: 'Organization', element: 'Element of cost'};
+  const word = v => v == null || Math.abs(v) < 0.5 ? 'no variance' : v > 0 ? 'favorable' : 'unfavorable';
+  const whole = v => Math.round(v).toLocaleString('en-US');
+  L.push('VARIANCE ANALYSIS REPORT (draft)');
+  L.push([program, model.status ? `status ${periodLabel(model.status)}` : ''].filter(Boolean).join(', '));
+  L.push(`${kinds[node.kind] || 'Element'} ${[node.id, node.name].filter(Boolean).join(' ')}${node.cam && node.kind !== 'cam' ? `, CAM ${node.cam}` : ''}`.trim());
+  L.push(node.trips.length ? `Thresholds tripped: ${node.trips.map(t => t.basis === 'at completion' ? t.basis : `${t.basis} ${t.kind}`).join(', ')}` : 'No variance threshold tripped. Draft shown for reference.');
+  const line = (b, label) => `${label} cost variance is ${sg(b.cv)} (${pct(b.cvp)} of earned value), CPI ${idx(b.cpi)}, ${word(b.cv)}. ${label} schedule variance is ${sg(b.sv)} (${pct(b.svp)} of planned value), SPI ${idx(b.spi)}, ${word(b.sv)}.`;
+  L.push('', 'Problem', line(m.cum, 'Cumulative') + (m.cur ? ' ' + line(m.cur, 'Current period') : ''));
+  const drivers = [];
+  const byEl = bucket(node.leaves, l => l.element || '').filter(([k]) => k);
+  if (byEl.length > 1) drivers.push(`Cost variance by element of cost: ${byEl.map(([k, g]) => { const x = sumLeaves(g, false); return `${k} ${sg(x.cum.p - x.cum.a)}`; }).join(', ')}.`);
+  const kids = bucket(node.leaves, l => l.wbs).map(([k, g]) => { const x = sumLeaves(g, false); return {label: [k, g[0].name].filter(Boolean).join(' '), cv: x.cum.p - x.cum.a, sv: x.cum.p - x.cum.s}; });
+  if (kids.length > 1) for (const [k, name] of [['cv', 'cost'], ['sv', 'schedule']]) {
+    const top = kids.filter(c => Math.abs(c[k]) >= 0.5).sort((a, b) => Math.abs(b[k]) - Math.abs(a[k])).slice(0, 3);
+    if (top.length) drivers.push(`Largest work packages by ${name} variance: ${top.map(c => `${c.label} ${sg(c[k])}`).join('; ')}.`);
+  }
+  if (m.labor) drivers.push(`Labor: of the ${sg(m.labor.cv)} labor cost variance, ${sg(m.labor.rate)} is rate ($${m.labor.actualRate.toFixed(2)} an hour actual against $${m.labor.earnedRate.toFixed(2)} earned) and ${sg(m.labor.efficiency)} is efficiency (${whole(m.labor.actualHours)} actual hours against ${whole(m.labor.earnedHours)} earned).`);
+  if (drivers.length) L.push('', 'Drivers', ...drivers);
+  if (m.prev3) L.push('', 'Trend', `CPI was ${idx(m.prev3.cpi)} three periods ago and is ${idx(m.cum.cpi)} now. SPI was ${idx(m.prev3.spi)} and is ${idx(m.cum.spi)}.`);
+  let at = `BAC ${f(m.bac)}, EAC ${f(m.eac)} (${m.eacCalc ? 'calculated from CPI, none reported' : 'reported'}), VAC ${sg(m.vac)} (${pct(m.vacp)}).`;
+  if (m.reading) at += ` Finishing at that EAC needs a TCPI of ${idx(m.tcpiEac)} on the remaining work against a CPI of ${idx(m.cum.cpi)} to date, so the EAC looks ${m.reading === 'consistent' ? 'consistent with performance to date' : m.reading}.`;
+  if (m.lo != null && m.hi - m.lo >= 0.5) at += ` Independent estimates run from ${f(m.lo)} to ${f(m.hi)}.`;
+  L.push('', 'At completion', at, '',
+         'Cause: [to be written by the CAM: what happened and why]',
+         'Impact: [cost, schedule and technical impact, including the effect on the EAC and on later milestones]',
+         'Corrective action: [action, owner, date]');
+  return L.join('\n');
+}
+function fixedPrice(price, acwp, eac, prior) {   // cost-to-cost revenue and profit; the full loss is recognized once EAC passes the price
+  const at = e => {
+    if (!(price > 0) || !(e > 0) || acwp == null) return null;
+    const complete = Math.min(1, Math.max(0, acwp / e)), revenue = price * complete, loss = e > price;
+    return {complete, revenue, profit: loss ? price - e : revenue - acwp, provision: loss ? (e - price) * (1 - complete) : 0, atCompletion: price - e, rate: (price - e) / price};
+  };
+  const now = at(eac), before = prior != null ? at(prior) : null;
+  return now && {now, before, catchUp: before ? now.profit - before.profit : null};
+}
+const TEMPLATE_A = `wbs,name,control_account,control_account_name,cam,obs,element,evt,period,bcws,bcwp,acwp,bcws_hours,bcwp_hours,acwp_hours,eac
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-01,10000,9000,9800,80,72,76,40500
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-02,20000,21000,20500,160,168,159,40500
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-03,10000,,,80,,,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,2026-02,15000,15000,15600,,,,45600
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,2026-03,30000,,,,,,
+`;
+const TEMPLATE_B = `wbs,name,control_account,control_account_name,cam,obs,element,evt,cur_bcws,cur_bcwp,cur_acwp,cum_bcws,cum_bcwp,cum_acwp,cum_bcwp_hours,cum_acwp_hours,bac,eac
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,20000,21000,20500,30000,30000,30300,240,235,40000,40500
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,15000,15000,15600,15000,15000,15600,,,45000,45600
+`;
+return {DEFAULTS, money, signed, pct, idx, periodLabel, addMonths, csvCell, parseTable, parseNum, parsePeriod, resolveHeader, load, analyze, sumLeaves, metrics, trips,
+        earnedSchedule, curve, reportNodes, groups, integrity, draft, fixedPrice, TEMPLATE_A, TEMPLATE_B};
+})();
+if (typeof module !== 'undefined') module.exports = Baseline;
+</script>
+<script>
+{
+const B = Baseline, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const dash = f => (v, ...a) => v == null ? '–' : f(v, ...a);
+const money = dash(B.money), signed = dash(B.signed), pct = dash(B.pct), idx = dash(B.idx);
+const int = v => v == null ? '–' : Math.round(v).toLocaleString('en-US').replace('-', '−');
+const count = (n, word) => `${int(n)} ${word}${n === 1 ? '' : 's'}`;
+const framed = window.self !== window.top;
+document.documentElement.classList.toggle('framed', framed);
+const SAMPLE = $('#sample').textContent.trim();
+const S = {T: {...B.DEFAULTS}, level: 'ca', by: 'ca', program: ''};
+const ICON = {
+  fail: '<svg class="tm" viewBox="0 0 32 32" role="img" aria-label="Problem found"><circle cx="16" cy="16" r="13" fill="none" stroke="var(--red)" stroke-width="2.5"/><path d="M11 11l10 10M21 11L11 21" stroke="var(--red)" stroke-width="3" stroke-linecap="round"/></svg>',
+  note: '<svg class="tm" viewBox="0 0 32 32" role="img" aria-label="Worth a look"><path d="M16 4l13 23H3z" fill="none" stroke="var(--amber)" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 12v7" stroke="var(--amber)" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="23" r="1.8" fill="var(--amber)"/></svg>',
+  pass: '<svg class="tm" viewBox="0 0 32 32" role="img" aria-label="Passed"><path d="M7 17l6 6L25 9" fill="none" stroke="var(--green)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  na: '<span class="tm" role="img" aria-label="Not checked" style="text-align:center;color:var(--slate);font-weight:800">–</span>',
+};
+const ABBR = {CPI: 'Cost performance index: earned value divided by actual cost', SPI: 'Schedule performance index: earned value divided by planned value', CV: 'Cost variance: earned value minus actual cost', SV: 'Schedule variance: earned value minus planned value',
+  BAC: 'Budget at completion', EAC: 'Estimate at completion', VAC: 'Variance at completion: budget at completion minus estimate at completion', TCPI: 'To-complete performance index: the cost efficiency the remaining work needs',
+  BCWS: 'Budgeted cost of work scheduled, also called planned value', BCWP: 'Budgeted cost of work performed, also called earned value', ACWP: 'Actual cost of work performed', CAM: 'Control account manager', WBS: 'Work breakdown structure', VAR: 'Variance analysis report'};
+const ab = k => `<abbr title="${ABBR[k]}">${k}</abbr>`;
+const tone = v => v == null ? 'none' : v < S.T.red ? 'red' : v < S.T.amber ? 'amber' : 'ok';
+const bandWord = v => ({red: `Red: below ${S.T.red.toFixed(2)}`, amber: `Watch: below ${S.T.amber.toFixed(2)}`, ok: `At or above ${S.T.amber.toFixed(2)}`})[tone(v)] || '';   // the band in words, never colour alone
+const kpi = (label, value, sub2) => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub2 ? `<i>${sub2}</i>` : ''}</div>`;
+const unitName = (n, lower) => { const u = S.level === 'ca' ? (S.model.has.ca ? 'control account' : 'work package') : `level ${S.level} WBS element`; return `${lower ? u : u[0].toUpperCase() + u.slice(1)}${n === 1 ? '' : 's'}`; };
+
+// ---------- tooltip ----------
+const tip = $('#tip');
+function tipShow(html, cx, cy) {
+  tip.innerHTML = html; tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(cx + 14, innerWidth - r.width - 8)) + 'px';
+  tip.style.top = Math.max(8, Math.min(cy + 14, innerHeight - r.height - 8)) + 'px';
+}
+const tipHide = () => { tip.hidden = true; };
+const tipRow = (v, name, col) => `<div><i class="key" style="background:var(${col})"></i><b>${v}</b><span>${name}</span></div>`;
+
+// ---------- charts: SVG drawn at real pixel size, redrawn on resize ----------
+const observers = [];
+// Draw now, so a chart never waits for the next frame. An embedded frame can get its size after this script has run, and a frame that is
+// not being painted gets no resize callback, so a chart that has no size yet is tried again on a timer.
+const late = (el, draw, n) => { if (n && el.isConnected && !(el.clientWidth && el.clientHeight)) setTimeout(() => { draw(); late(el, draw, n - 1); }, 250); };
+const onSize = (el, draw) => { draw(); const ro = new ResizeObserver(draw); ro.observe(el); observers.push(ro); late(el, draw, 60); };
+const step = (max, n) => { const r = max / n, p = 10 ** Math.floor(Math.log10(r)), f = r / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+const axisMoney = v => !v ? '0' : v >= 1e6 ? `$${+(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${Math.round(v / 1e3)}K` : `$${Math.round(v)}`;
+const poly = (pts, col) => `<polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`;
+function hoverLine(svg, n, show, start) {   // crosshair by pointer, and by arrow keys once the chart has focus
+  let cur = null;
+  const g = () => svg.querySelector('.hov');
+  const at = (i, cx, cy) => { cur = i; const geo = svg.geo, h = g(); if (!geo || !h) return; h.innerHTML = `<line x1="${geo.x(i)}" x2="${geo.x(i)}" y1="${geo.T}" y2="${geo.H - geo.Bm}" stroke="var(--slate)"/>`; const r = svg.getBoundingClientRect(); show(i, cx ?? r.left + geo.x(i), cy ?? r.top + geo.T); };
+  const off = () => { cur = null; const h = g(); if (h) h.innerHTML = ''; tipHide(); };
+  const move = e => { const geo = svg.geo; if (!geo) return; const r = svg.getBoundingClientRect(), i = Math.round((e.clientX - r.left - geo.L) / geo.dx); i < 0 || i > n - 1 ? off() : at(i, e.clientX, e.clientY); };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move); svg.addEventListener('pointerleave', off);
+  svg.addEventListener('focus', () => at(start)); svg.addEventListener('blur', off);
+  svg.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); at(Math.max(0, Math.min(n - 1, (cur ?? start) + (e.key === 'ArrowLeft' ? -1 : 1)))); });
+}
+function sCurve(svg, c, o) {   // c: cumulative series; o: {periods, si, bac, eac, finish}
+  const N = c.s.length, si = o.si;
+  const draw = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+    const fx = o.finish ?? N - 1, xmax = Math.max(N - 1, Math.ceil(fx), 1);
+    const ymax = Math.max(o.bac, o.eac ?? 0, c.s[N - 1], c.a[si] ?? 0, 1) * 1.06, st = step(ymax, H < 230 ? 3 : 5);
+    let ticks = []; for (let v = 0; v <= ymax; v += st) ticks.push(v);
+    const nar = W < 440, mm = v => money(v, nar ? 1 : 2);
+    const L = 12 + 7.5 * Math.max(...ticks.map(v => axisMoney(v).length)), R = 14 + 7.5 * Math.max(`BAC ${mm(o.bac)}`.length, o.eac == null ? 0 : `EAC ${mm(o.eac)}`.length), T = 24, Bm = 24;
+    const dx = (W - L - R) / xmax, x = i => L + dx * i, y = v => T + (H - T - Bm) * (1 - v / ymax);
+    svg.geo = {L, T, H, Bm, dx, x};
+    let s = '';
+    for (const v of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${axisMoney(v)}</text>`;
+    const every = [1, 2, 3, 6, 12, 24].find(g => dx * g >= 58) || 24;
+    for (let i = 0; i <= xmax; i += every) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${B.periodLabel(B.addMonths(o.periods[0], i), true)}</text>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(o.bac)}" y2="${y(o.bac)}" stroke="var(--slate)" stroke-dasharray="3 4"/>`;
+    s += `<line x1="${x(si)}" x2="${x(si)}" y1="${T - 6}" y2="${H - Bm}" stroke="var(--ink)"/><text x="${Math.min(Math.max(x(si), L + 50), W - R - 4)}" y="12" text-anchor="middle">Status ${esc(B.periodLabel(o.periods[si]))}</text>`;
+    s += poly(c.s.map((v, i) => [x(i), y(v)]), 'var(--plan)') + poly(c.p.map((v, i) => [x(i), y(v)]), 'var(--earn)') + poly(c.a.map((v, i) => [x(i), y(v)]), 'var(--cost)');
+    if (o.eac != null && fx > si) s += `<line x1="${x(si)}" y1="${y(c.a[si])}" x2="${x(fx)}" y2="${y(o.eac)}" stroke="var(--cost)" stroke-width="2" stroke-dasharray="5 5"/><circle cx="${x(fx)}" cy="${y(o.eac)}" r="4.5" fill="var(--bg)" stroke="var(--cost)" stroke-width="2"/>`;
+    const dot = (v, col) => `<circle cx="${x(si)}" cy="${y(v)}" r="5" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`;
+    const up = (v, t) => `<text x="${x(si) - 9}" y="${y(v) - 9}" text-anchor="end">${t}</text>`, down = (v, t) => `<text x="${x(si) + 9}" y="${y(v) + 18}">${t}</text>`;
+    s += dot(c.p[si], 'var(--earn)') + dot(c.a[si], 'var(--cost)');
+    s += c.a[si] >= c.p[si] ? up(c.a[si], 'Actual') + down(c.p[si], 'Earned') : up(c.p[si], 'Earned') + down(c.a[si], 'Actual');
+    for (let j = N - 2, done = false; j > si && !done; j--) {   // name the plan line only where the word clears the status line, the BAC line and the projection
+      const px = x(j), py = y(c.s[j]), proj = o.eac == null ? -Infinity : c.a[si] + (o.eac - c.a[si]) * (j - si) / Math.max(fx - si, 1);
+      if (proj <= c.s[j] ? px - 68 > x(si) && py - 28 > y(o.bac) : px + 66 < W - R && py + 26 < H - Bm) {
+        s += proj <= c.s[j] ? `<text x="${px - 8}" y="${py - 10}" text-anchor="end">Planned</text>` : `<text x="${px + 8}" y="${py + 18}">Planned</text>`; done = true;
+      }
+    }
+    let yb = y(o.bac), ye = o.eac == null ? null : y(o.eac);
+    if (ye != null && Math.abs(yb - ye) < 16) { const mid = (yb + ye) / 2, sgn = ye <= yb ? -1 : 1; ye = mid + sgn * 8; yb = mid - sgn * 8; }
+    s += `<text x="${W - R + 8}" y="${yb + 4}">BAC ${mm(o.bac)}</text>` + (ye == null ? '' : `<text x="${W - R + 8}" y="${ye + 4}">EAC ${mm(o.eac)}</text>`);
+    svg.innerHTML = s + '<g class="hov"></g>';
+  };
+  hoverLine(svg, N, (i, cx, cy) => tipShow(`<h4>${esc(B.periodLabel(o.periods[i]))}</h4>${tipRow(money(c.s[i]), 'Planned', '--plan')}${i <= si ? tipRow(money(c.p[i]), 'Earned', '--earn') + tipRow(money(c.a[i]), 'Actual', '--cost') + `<p>SV ${signed(c.p[i] - c.s[i])}, CV ${signed(c.p[i] - c.a[i])}</p>` : ''}`, cx, cy), si);
+  onSize(svg, draw);
+}
+function trendChart(svg, c, o) {   // cumulative CPI and SPI by period
+  const n = c.cpi.length, vals = [...c.cpi, ...c.spi].filter(v => v != null);
+  const draw = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+    if (!vals.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No performance reported yet</text>`; return; }
+    const L = 44, R = 78, T = 12, Bm = 24;
+    const lo = Math.max(0.5, Math.min(S.T.red - 0.03, ...vals) - 0.02), hi = Math.min(1.5, Math.max(1.04, ...vals) + 0.02), cl = v => Math.max(lo, Math.min(hi, v));
+    const dx = (W - L - R) / Math.max(n - 1, 1), x = i => L + dx * i, y = v => T + (H - T - Bm) * (1 - (cl(v) - lo) / (hi - lo));
+    svg.geo = {L, T, H, Bm, dx, x};
+    const zone = (top, o) => top > lo ? `<rect x="${L}" y="${y(top)}" width="${W - L - R}" height="${y(lo) - y(top)}" fill="var(--redwash)" opacity="${o}"/>` : '';
+    let s = zone(S.T.amber, .5) + zone(S.T.red, 1);
+    const st = hi - lo > 0.4 ? 0.1 : 0.05;
+    for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v - 1) < 1e-9 ? 'var(--slate)' : 'var(--grid)'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+    const every = [1, 2, 3, 6, 12, 24].find(g => dx * g >= 58) || 24;
+    for (let i = 0; i < n; i += every) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${B.periodLabel(o.periods[i], true)}</text>`;
+    const ends = [];
+    for (const [k, col, name] of [['spi', 'var(--plan)', 'SPI'], ['cpi', 'var(--cost)', 'CPI']]) {
+      const pts = c[k].map((v, i) => v == null ? null : [x(i), y(v)]).filter(Boolean), v = c[k][n - 1];
+      if (pts.length > 1) s += poly(pts, col);
+      if (v != null) { s += `<circle cx="${x(n - 1)}" cy="${y(v)}" r="5" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`; ends.push({y: y(v), t: `${name} ${v.toFixed(2)}`}); }
+    }
+    if (ends.length === 2 && Math.abs(ends[0].y - ends[1].y) < 16) { const mid = (ends[0].y + ends[1].y) / 2, sgn = ends[0].y <= ends[1].y ? -1 : 1; ends[0].y = mid + sgn * 8; ends[1].y = mid - sgn * 8; }
+    s += ends.map(e => `<text x="${W - R + 10}" y="${e.y + 4}">${e.t}</text>`).join('');
+    svg.innerHTML = s + '<g class="hov"></g>';
+  };
+  hoverLine(svg, n, (i, cx, cy) => tipShow(`<h4>${esc(B.periodLabel(o.periods[i]))}</h4>${tipRow(idx(c.cpi[i]), 'CPI', '--cost')}${tipRow(idx(c.spi[i]), 'SPI', '--plan')}`, cx, cy), n - 1);
+  onSize(svg, draw);
+}
+function bullseye(svg, nodes) {   // one bubble per control account: SPI across, CPI up, area by budget
+  const pts = nodes.filter(n => n.m.cum.spi != null && n.m.cum.cpi != null).sort((a, b) => b.m.bac - a.m.bac), big = Math.max(...pts.map(n => n.m.bac), 1);
+  const label = n => `${[n.id, n.name].filter(Boolean).join(' ')}: SPI ${idx(n.m.cum.spi)}, CPI ${idx(n.m.cum.cpi)}, BAC ${money(n.m.bac)}`;
+  const draw = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+    if (!pts.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No performance reported yet</text>`; return; }
+    const L = 44, R = 14, two = W - L - R < 400, T = two ? 40 : 26, Bm = two ? 52 : 38, all = pts.flatMap(n => [n.m.cum.spi, n.m.cum.cpi]);
+    const lo = Math.max(0.4, Math.min(0.85, ...all) - 0.05), hi = Math.min(1.6, Math.max(1.15, ...all) + 0.05), cl = v => Math.max(lo, Math.min(hi, v));
+    const x = v => L + (W - L - R) * (cl(v) - lo) / (hi - lo), y = v => T + (H - T - Bm) * (1 - (cl(v) - lo) / (hi - lo));
+    let s = '';
+    const st = hi - lo > 0.5 ? 0.2 : 0.1;
+    for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) {
+      const one = Math.abs(v - 1) < 1e-9, col = one ? 'var(--slate)' : 'var(--grid)';
+      s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${col}"/><line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - Bm}" stroke="${col}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text><text x="${x(v)}" y="${H - Bm + 16}" text-anchor="middle">${v.toFixed(1)}</text>`;
+    }
+    // Quadrant names sit outside the plot so they never cover a bubble.
+    const q = (cx, anchor, top, a, b) => two ? `<text x="${cx}" y="${top ? 12 : H - 19}" text-anchor="${anchor}">${a}</text><text x="${cx}" y="${top ? 27 : H - 4}" text-anchor="${anchor}">${b}</text>` : `<text x="${cx}" y="${top ? 14 : H - 4}" text-anchor="${anchor}">${a}, ${b}</text>`;
+    const behind = W - L - R < 235 ? 'Behind' : 'Behind schedule', ahead = W - L - R < 235 ? 'Ahead' : 'Ahead of schedule';
+    s += q(L, 'start', true, behind, 'under cost') + q(W - R, 'end', true, ahead, 'under cost') + q(L, 'start', false, behind, 'over cost') + q(W - R, 'end', false, ahead, 'over cost');
+    s += `<text x="${x(1) + 5}" y="${T + 13}">SPI 1.0</text><text x="${W - R - 4}" y="${y(1) - 6}" text-anchor="end">CPI 1.0</text>`;
+    const box = (cx, cy, w) => ({x0: cx - w / 2, x1: cx + w / 2, y0: cy - 12, y1: cy + 3}), placed = [box(x(1) + 30, T + 13, 52), box(W - R - 30, y(1) - 6, 52)];
+    const free = b => placed.every(p => b.x1 < p.x0 || b.x0 > p.x1 || b.y1 < p.y0 || b.y0 > p.y1);
+    const sel = S.cur;
+    pts.forEach((n, i) => {
+      const r = 6 + 16 * Math.sqrt(n.m.bac / big), cx = x(n.m.cum.spi), cy = y(n.m.cum.cpi), on = sel && sel.kind === n.kind && sel.key === n.key, w = n.id.length * 7.5 + 4;
+      const dx = r + w / 2 + 3, spots = [[cx, cy + 4], [cx, cy - r - 5], [cx, cy + r + 15], [cx + dx, cy + 4], [cx - dx, cy + 4], [cx + dx, cy - r], [cx - dx, cy - r], [cx + dx, cy + r + 8], [cx - dx, cy + r + 8]];
+      const [tx, ty] = spots.find(([px, py]) => free(box(px, py, w))) || spots[0];
+      placed.push(box(tx, ty, w));
+      s += `<g class="pt" data-i="${i}" tabindex="0" role="button" aria-label="${esc(label(n))}. Select to open."><circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--plan)" fill-opacity=".22" stroke="${on ? 'var(--ink)' : 'var(--plan)'}" stroke-width="${on ? 2.5 : 1.5}"/><circle cx="${cx}" cy="${cy}" r="${Math.max(r, 22)}" fill="transparent"/><text x="${tx}" y="${ty}" text-anchor="middle">${esc(n.id)}</text></g>`;
+    });
+    svg.innerHTML = s;
+  };
+  const node = e => { const g = e.target.closest('.pt'); return g ? pts[+g.dataset.i] : null; };
+  const showTip = (n, cx, cy) => tipShow(`<h4>${esc([n.id, n.name].filter(Boolean).join(' '))}</h4>${tipRow(idx(n.m.cum.spi), 'SPI', '--plan')}${tipRow(idx(n.m.cum.cpi), 'CPI', '--cost')}<p>BAC ${money(n.m.bac)}, CV ${signed(n.m.cum.cv)}, SV ${signed(n.m.cum.sv)}</p>`, cx, cy);
+  svg.addEventListener('pointermove', e => { const n = node(e); n ? showTip(n, e.clientX, e.clientY) : tipHide(); });
+  svg.addEventListener('pointerleave', tipHide);
+  svg.addEventListener('focusin', e => { const n = node(e); if (n) { const r = e.target.closest('.pt').getBoundingClientRect(); showTip(n, r.right, r.top); } });
+  svg.addEventListener('focusout', tipHide);
+  svg.addEventListener('click', e => { const n = node(e); if (n) select(n); });
+  svg.addEventListener('keydown', e => { const n = node(e); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(n); } });
+  onSize(svg, draw);
+}
+
+// ---------- state ----------
+function compute() {
+  const M = S.model = B.analyze(S.raw, {mode: S.mode, status: S.status, T: S.T});
+  S.mode = M.mode; S.status = M.status;
+  S.before = M.shape === 'A' && M.si > 0 ? B.analyze(S.raw, {mode: M.mode, status: M.periods[M.si - 1], T: S.T}) : null;
+  if (S.level !== 'ca' && S.level > M.depth) S.level = 'ca';
+  S.cas = B.reportNodes(M, 'ca'); S.rep = S.level === 'ca' ? S.cas : B.reportNodes(M, S.level);
+  S.hot = S.rep.filter(n => n.trips.length); S.rows = B.groups(M, S.by);
+  const same = n => S.sel && n.kind === S.sel.kind && n.key === S.sel.key;
+  S.cur = S.rows.find(same) || S.cas.find(same) || S.rep.find(same) || [...S.hot].sort((a, b) => Math.abs(b.m.cum.cv) + Math.abs(b.m.cum.sv) - Math.abs(a.m.cum.cv) - Math.abs(a.m.cum.sv))[0] || S.rep[0] || M.total;
+}
+function refresh() { compute(); render(); }
+function select(n) {   // the table and the charts are redrawn, so focus moves to the detail it opened
+  S.sel = {kind: n.kind, key: n.key}; refresh();
+  $('#detail h3').focus({preventScroll: true}); $('#detail').scrollIntoView({block: 'nearest'});
+}
+function ingest(text, sample) {
+  const r = B.load(text);
+  if (!r.raw) return r;
+  Object.assign(S, {raw: r.raw, warnings: r.warnings, sample: !!sample, mode: null, status: null, sel: null, level: 'ca', by: 'ca',
+                    program: sample ? 'Dunlin-2 satellite bus' : '', ub: sample ? 800000 : null, mr: sample ? 2600000 : null, price: sample ? 54000000 : null, prior: null});
+  for (const k of ['ub', 'mr', 'price', 'prior']) {   // new data: fresh amounts, and no leftover error from an earlier entry
+    const el = $('#' + k), msg = $('#' + k + '-err');
+    el.value = S[k] == null ? '' : S[k].toLocaleString('en-US'); el.removeAttribute('aria-invalid'); el.style.borderColor = ''; if (msg) msg.hidden = true;
+  }
+  $('#program').value = S.program; $('#by').value = 'ca';
+  refresh();
+  return r;
+}
+
+// ---------- rendering ----------
+function render() {
+  observers.splice(0).forEach(o => o.disconnect()); tipHide();
+  controls(); hero(); second(); accounts(); detail(); reports(); forecast(); checks(); budget();
+}
+function controls() {
+  const M = S.model, A = M.shape === 'A', P = M.periods;
+  $('#status-box').hidden = $('#mode-box').hidden = !A;
+  if (A) {
+    $('#status').innerHTML = P.slice(0, M.last + 1).map(p => `<option value="${p}"${p === M.status ? ' selected' : ''}>${esc(B.periodLabel(p))}</option>`).join('');
+    $('#prev').disabled = M.si === 0; $('#next').disabled = M.si >= M.last;
+    $('#mode-period').checked = M.mode === 'period'; $('#mode-cum').checked = M.mode === 'cumulative';
+    $('#mode-period').disabled = $('#mode-cum').disabled = !!S.raw.forcedCum;
+  }
+  $('#level').innerHTML = `<option value="ca"${S.level === 'ca' ? ' selected' : ''}>Control account</option>` + Array.from({length: M.depth}, (_, i) => `<option value="${i + 1}"${S.level === i + 1 ? ' selected' : ''}>WBS level ${i + 1}</option>`).join('');
+  const span = A ? `${B.periodLabel(P[0])} to ${B.periodLabel(P[P.length - 1])}` : 'one snapshot';
+  const notes = [S.sample ? `Sample data: Dunlin-2 is an invented program, ${span}. Load your own rows to replace it.` : `Your data: ${count(M.count, 'row')}, ${count(M.leaves.length, 'work package line')}, ${span}.`];
+  if (A && S.raw.guessCum && !S.raw.forcedCum && M.mode === 'cumulative') notes.push('No value ever falls from one period to the next, so the file was read as cumulative. Change it above if that is wrong.');
+  $('#source').textContent = [...notes, ...(S.warnings || []), ...M.warnings].join(' ');
+}
+function hero() {
+  const M = S.model, t = M.total.m, A = M.shape === 'A', name = S.program.trim() || 'The program';
+  const say = (v, neg, pos, zero) => v == null ? null : Math.abs(v) < 0.0005 ? zero : `${(Math.abs(v) * 100).toFixed(1)}% ${v < 0 ? neg : pos}`;
+  const cost = say(t.cum.cvp, 'over cost', 'under cost', 'on cost'), sched = say(t.cum.svp, 'behind schedule', 'ahead of schedule', 'on schedule');
+  const read = (cost || sched ? `${name} is ${[cost, sched].filter(Boolean).join(' and ')}.` : `${name} has no performance reported yet.`) + ' ' +
+    (t.eacCalc ? 'No EAC was reported for every open work package, so the EAC shown is calculated from CPI.' : t.reading === 'optimistic' ? 'The reported EAC looks optimistic.' : t.reading === 'padded' ? 'The reported EAC looks padded.' : t.reading ? 'The reported EAC is consistent with performance to date.' : '');
+  const d = (now, was) => now == null || was == null ? '' : `${now > was + 0.0049 ? '▲' : now < was - 0.0049 ? '▼' : '■'} ${Math.abs(now - was).toFixed(2)} vs ${B.periodLabel(M.periods[M.si - 1], true)}`;
+  const who = [A ? `Status ${B.periodLabel(M.status)}` : 'Snapshot', A ? `month ${M.si + 1} of ${M.periods.length}` : '', count(M.leaves.length, 'work package line')].filter(Boolean).join(' · ');
+  const slab = `<div class="slab">
+    <div><div class="who">${esc(who)}</div><h1>${esc(name)}</h1></div>
+    <div class="verdict"><span class="n">${S.hot.length}</span><p>of ${S.rep.length} ${unitName(S.rep.length, true)} ${S.hot.length === 1 || S.rep.length === 1 ? 'needs' : 'need'} a variance report.</p></div>
+    <p class="read">${esc(read)}</p>
+    <div class="kpis">${kpi(ab('CPI'), idx(t.cum.cpi), d(t.cum.cpi, t.prev?.cpi))}${kpi(ab('SPI'), idx(t.cum.spi), d(t.cum.spi, t.prev?.spi))}${kpi('Complete', pct(t.complete, 0), `${pct(t.spent, 0)} of budget spent`)}
+      ${kpi(ab('CV'), money(t.cum.cv), `${pct(t.cum.cvp)} of earned`)}${kpi(ab('SV'), money(t.cum.sv), `${pct(t.cum.svp)} of planned`)}${kpi(ab('BAC'), money(t.bac), 'budget at completion')}
+      ${kpi(ab('EAC'), money(t.eac), t.eacCalc ? 'calculated from CPI' : 'reported')}${kpi(ab('VAC'), money(t.vac), `${pct(t.vacp)} of BAC`)}${kpi(`${ab('TCPI')} to EAC`, idx(t.tcpiEac), `CPI to date ${idx(t.cum.cpi)}`)}</div>
+  </div>`;
+  $('#hero').innerHTML = slab + (A ? curvePane('scurve', M.total, 'Plan, earned value and actual cost', 'Cumulative dollars. The dashed line runs from actual cost to the EAC at the forecast finish.', true) : bullPane());
+  if (A) drawCurve('scurve', M.total, M.es); else bullseye($('#bull'), S.cas);
+}
+function finishOf(M, es) { return es && es.forecast ? Math.min(Math.max(es.forecast - 1, M.si + 1), Math.round(M.periods.length * 1.5)) : M.periods.length - 1; }
+function curvePane(id, node, title, sub2, tall) {
+  const M = S.model, c = B.curve(M, node.leaves), si = M.si;
+  const rows = M.periods.map((p, i) => `<tr><th scope="row">${esc(B.periodLabel(p))}</th><td>${int(c.s[i])}</td><td>${i <= si ? int(c.p[i]) : '–'}</td><td>${i <= si ? int(c.a[i]) : '–'}</td><td>${i <= si ? idx(c.spi[i]) : '–'}</td><td>${i <= si ? idx(c.cpi[i]) : '–'}</td></tr>`).join('');
+  return `<div class="pane"><h3>${title}</h3><p>${sub2}</p>
+    <div class="legend"><span><i class="key" style="background:var(--plan)"></i>Planned (${ab('BCWS')}) <b>${money(c.s[si])}</b></span><span><i class="key" style="background:var(--earn)"></i>Earned (${ab('BCWP')}) <b>${money(c.p[si])}</b></span><span><i class="key" style="background:var(--cost)"></i>Actual (${ab('ACWP')}) <b>${money(c.a[si])}</b></span></div>
+    <div class="fig${tall ? ' tall' : ''}"><svg id="${id}" tabindex="0" role="img" aria-label="Cumulative planned value, earned value and actual cost by month. The numbers are in the table below the chart. Arrow keys move through the months."></svg></div>
+    <details><summary class="note" style="cursor:pointer;padding-block:12px">Show the numbers</summary><div class="scroll" style="margin:8px 0"><table><thead><tr><th>Cumulative, dollars</th><th>BCWS</th><th>BCWP</th><th>ACWP</th><th>SPI</th><th>CPI</th></tr></thead><tbody>${rows}</tbody></table></div></details></div>`;
+}
+function drawCurve(id, node, es) { const M = S.model; sCurve($('#' + id), B.curve(M, node.leaves), {periods: M.periods, si: M.si, bac: node.m.bac, eac: node.m.eac, finish: finishOf(M, es)}); }
+const bullPane = () => `<div class="pane"><h3>Control accounts: schedule against cost</h3><p>Each bubble is a control account, sized by budget. ${ab('SPI')} runs across and ${ab('CPI')} runs up, so bottom left is behind schedule and over cost. Select a bubble to open it.</p><div class="fig tall"><svg id="bull" role="group" aria-label="Bubble chart of control accounts by SPI and CPI. The same figures are in the performance table."></svg></div></div>`;
+function second() {
+  const M = S.model;
+  if (M.shape !== 'A') { $('#second').innerHTML = `<div class="pane"><h3>Trends need history</h3><p class="empty" style="font-size:15px;margin-top:8px">A snapshot holds one status period, so the S-curve, the CPI and SPI trend, the 3-period estimate and earned schedule are not shown. Load time-phased rows, one per work package per period, to see them.</p></div>`; return; }
+  $('#second').innerHTML = `<div class="pane"><h3>${ab('CPI')} and ${ab('SPI')}, cumulative</h3><p>1.00 is on plan. Below it, cost is over or schedule is behind.</p>
+    <div class="legend"><span><i class="key" style="background:var(--cost)"></i>CPI, cost</span><span><i class="key" style="background:var(--plan)"></i>SPI, schedule</span><span><i class="key box" style="opacity:.5"></i>Watch, below ${S.T.amber.toFixed(2)}</span><span><i class="key box"></i>Red, below ${S.T.red.toFixed(2)}</span></div>
+    <div class="fig"><svg id="trend" tabindex="0" role="img" aria-label="Cumulative CPI and SPI by month. The numbers are in the table under the S-curve. Arrow keys move through the months."></svg></div></div>` + bullPane();
+  trendChart($('#trend'), B.curve(M, M.leaves), {periods: M.periods});
+  bullseye($('#bull'), S.cas);
+}
+const COLS = [['cur', 'bcws'], ['cur', 'bcwp'], ['cur', 'acwp'], ['cur', 'sv'], ['cur', 'cv'], ['cum', 'bcws'], ['cum', 'bcwp'], ['cum', 'acwp'], ['cum', 'sv'], ['cum', 'cv'], ['cum', 'spi'], ['cum', 'cpi'], ['', 'bac'], ['', 'eac'], ['', 'vac']];
+const cellOf = (m, [g, k]) => g ? (m[g] ? m[g][k] : null) : m[k];
+function accounts() {
+  const M = S.model, k = M.total.m.bac >= 1e7 ? 1e3 : 1, hk = n => (S.by === 'wbs' ? '' : n.kind) + n.key, hot = new Set(S.hot.map(hk));   // by WBS, a row is the tripped element when the ids match
+  const cell = (m, c, i) => { const v = cellOf(m, c), ix = c[1] === 'spi' || c[1] === 'cpi', t = ix ? tone(v) : ''; return `<td class="${[0, 5, 12].includes(i) ? 'gs' : ''}">${ix ? (v == null ? '–' : `<span class="ix ${t}"${t === 'red' || t === 'amber' ? ` title="Below ${(t === 'red' ? S.T.red : S.T.amber).toFixed(2)}"` : ''}>${t === 'red' ? '<span aria-hidden="true">▼ </span><span class="sr">red </span>' : t === 'amber' ? '<span aria-hidden="true">▽ </span><span class="sr">watch </span>' : ''}${v.toFixed(2)}</span>`) : v == null ? '–' : int(v / k) + (c[1] === 'eac' && m.eacCalc ? '*' : '')}</td>`; };
+  const row = (n, i) => `<tr class="d${n.depth}${S.cur.kind === n.kind && S.cur.key === n.key ? ' on' : ''}"><th scope="row"><button type="button" class="rowbtn" data-i="${i}" style="margin-left:${n.depth * 14}px"><span class="id">${esc(n.id)}</span> ${esc(n.name)}</button>${hot.has(hk(n)) ? ` <span class="pill red" title="${ABBR.VAR} needed">VAR</span>` : ''}</th>${COLS.map((c, j) => cell(n.m, c, j)).join('')}</tr>`;
+  const h = ['BCWS', 'BCWP', 'ACWP', 'SV', 'CV', 'BCWS', 'BCWP', 'ACWP', 'SV', 'CV', 'SPI', 'CPI', 'BAC', 'EAC', 'VAC'];
+  $('#acc-table').innerHTML = `<table><thead><tr><th></th><th colspan="5" class="gs">Current period</th><th colspan="7" class="gs">Cumulative to date</th><th colspan="3" class="gs">At completion</th></tr>
+    <tr><th>${{ca: 'Control account and work package', wbs: 'WBS element', cam: 'CAM', obs: 'Organization', element: 'Element of cost'}[S.by]}</th>${h.map((t, i) => `<th class="${[0, 5, 12].includes(i) ? 'gs' : ''}">${t}</th>`).join('')}</tr></thead>
+    <tbody>${S.rows.map(row).join('')}</tbody><tfoot><tr><th scope="row">Total</th>${COLS.map((c, j) => cell(M.total.m, c, j)).join('')}</tr></tfoot></table>`;
+  $('#acc-note').textContent = `${k === 1e3 ? 'Dollars in thousands.' : 'Dollars.'} ▽ marks an index below ${S.T.amber.toFixed(2)} and ▼ one below ${S.T.red.toFixed(2)}. VAR marks an account over a variance threshold. Select a name to open it below.${[...S.rows, M.total].some(n => n.m.eacCalc) ? ' * EAC calculated from CPI because no EAC was reported for every open work package.' : ''}`;
+}
+function detail() {
+  const M = S.model, n = S.cur, m = n.m, A = M.shape === 'A';
+  const kind = {ca: 'Control account', wp: 'Work package', wbs: 'WBS element', total: 'Program total', cam: 'CAM', obs: 'Organization', element: 'Element of cost'}[n.kind];
+  const meta = [kind, n.cam && n.kind !== 'cam' ? `CAM ${n.cam}` : '', `${new Set(n.leaves.map(l => l.wbs)).size} work package${new Set(n.leaves.map(l => l.wbs)).size === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+  const pills = n.trips.map(t => `<span class="pill red" style="margin:0 6px 0 0">${t.basis === 'at completion' ? 'At completion' : `${t.basis[0].toUpperCase() + t.basis.slice(1)} ${t.kind}`}, ${t.favorable ? 'favorable' : 'unfavorable'}</span>`).join('') || '<span class="pill green" style="margin:0">Within thresholds</span>';
+  const es = A ? B.earnedSchedule(B.curve(M, n.leaves).s, n.x.cum.p, M.si) : null;
+  $('#detail').innerHTML = `<div><h3 tabindex="-1"><span class="id">${esc(n.id)}</span> ${esc(n.name)}</h3><p class="note" style="margin:4px 0 10px">${esc(meta)}</p><p style="margin-bottom:12px">${pills}</p>
+      <div class="tiles">${kpi(ab('CPI'), idx(m.cum.cpi), bandWord(m.cum.cpi))}${kpi(ab('SPI'), idx(m.cum.spi), bandWord(m.cum.spi))}${kpi(ab('CV'), money(m.cum.cv), pct(m.cum.cvp))}${kpi(ab('SV'), money(m.cum.sv), pct(m.cum.svp))}${kpi(ab('BAC'), money(m.bac))}${kpi(ab('EAC'), money(m.eac), m.eacCalc ? 'calculated' : 'reported')}${kpi(ab('VAC'), money(m.vac), pct(m.vacp))}${kpi(`${ab('TCPI')} to EAC`, idx(m.tcpiEac))}</div>
+      ${A ? curvePane('dcurve', n, 'This element, cumulative', 'Plan, earned value and actual cost for the selected element.') : ''}</div>
+    <div><h3>Draft variance report</h3><pre class="draft" id="d-draft">${esc(B.draft(M, n, S.program.trim()))}</pre><button type="button" class="btn ghost" data-copy="#d-draft">Copy draft</button></div>`;
+  if (A) drawCurve('dcurve', n, es);
+}
+function reports() {
+  const T = S.T, k = v => B.money(v, 0), p = v => `${+(v * 100).toFixed(1)}%`;
+  $('#rep-rule').textContent = `A report is needed when both the percent and the dollar threshold are exceeded, favorable or unfavorable. Current period ±${p(T.curPct)} and ±${k(T.curAmt)}. Cumulative ±${p(T.cumPct)} and ±${k(T.cumAmt)}. At completion ±${p(T.vacPct)} and ±${k(T.vacAmt)}. Applied at ${S.level === 'ca' ? 'control account' : `WBS level ${S.level}`} level.`;
+  for (const f of ['curPct', 'cumPct', 'vacPct']) $('#t-' + f).value = +(T[f] * 100).toFixed(2);
+  for (const f of ['curAmt', 'cumAmt', 'vacAmt', 'amber', 'red', 'realism']) $('#t-' + f).value = T[f];
+  $('#copy-all').disabled = !S.hot.length;
+  $('#rep-out').innerHTML = S.hot.length ? S.hot.map((n, i) => `<details class="var"${i ? '' : ' open'}><summary><span><span class="id">${esc(n.id)}</span> ${esc(n.name)}</span><span class="sum">CV ${signed(n.m.cum.cv)} (${pct(n.m.cum.cvp)}), CPI ${idx(n.m.cum.cpi)} · SV ${signed(n.m.cum.sv)} (${pct(n.m.cum.svp)}), SPI ${idx(n.m.cum.spi)}</span></summary><pre class="draft" id="r-draft${i}">${esc(B.draft(S.model, n, S.program.trim()))}</pre><button type="button" class="btn ghost" data-copy="#r-draft${i}">Copy draft</button></details>`).join('')
+    : `<p class="empty">No ${unitName(1, true)} is over a threshold in this period. Select any name in the table above to see its draft anyway.</p>`;
+}
+function forecast() {
+  const M = S.model, m = M.total.m, A = M.shape === 'A', es = M.es;
+  const rows = [['cpi', 'CPI', 'Remaining work at the cost efficiency to date'], ['cpispi', 'CPI × SPI', 'Cost and schedule efficiency together'], ['weighted', '0.8 CPI + 0.2 SPI', 'Weighted toward cost'], ['cpi3', 'CPI, last 3 periods', 'Recent cost efficiency'], ['cpi6', 'CPI, last 6 periods', 'Cost efficiency over half a year'], ['budget', 'Budgeted rate', 'Remaining work exactly to budget']];
+  const all = [m.bac, m.eac, ...Object.values(m.ieac)].filter(v => v != null), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.08 || 1;
+  const at = v => ((v - lo + pad) / (hi - lo + 2 * pad) * 100).toFixed(1);
+  const meter = v => `<div class="meter"><i class="ref" style="left:${at(m.bac)}%"></i>${m.eacCalc ? '' : `<i class="rep" style="left:${at(m.eac)}%"></i>`}${v == null ? '' : `<i class="you" style="left:${at(v)}%"></i>`}</div>`;
+  const where = m.eacCalc ? `No EAC was reported for every open work package, so there is nothing to test. The independent estimates run from ${money(m.lo)} to ${money(m.hi)}.`
+    : m.eac < m.lo - 0.5 ? `The reported EAC of ${money(m.eac)} is below every independent estimate (${money(m.lo)} to ${money(m.hi)}), including the one that assumes all remaining work runs exactly to budget.`
+    : m.eac > m.hi + 0.5 ? `The reported EAC of ${money(m.eac)} is above every independent estimate (${money(m.lo)} to ${money(m.hi)}).` : `The reported EAC of ${money(m.eac)} sits inside the range of independent estimates (${money(m.lo)} to ${money(m.hi)}).`;
+  const real = m.reading == null ? (m.eacCalc ? 'The EAC is calculated from CPI, so TCPI to EAC equals CPI by construction.' : 'TCPI is not defined once the work is complete or the estimate is spent.')
+    : `Finishing at the EAC needs a cost efficiency of ${idx(m.tcpiEac)} on the remaining work against ${idx(m.cum.cpi)} achieved to date. A gap above ${S.T.realism.toFixed(2)} is a warning sign, and this gap is ${Math.abs(m.gap).toFixed(2)}: the EAC looks ${m.reading === 'consistent' ? 'consistent with performance to date' : m.reading}.`;
+  const fin = es && es.forecast ? B.periodLabel(B.addMonths(M.periods[0], Math.ceil(es.forecast - 1e-9) - 1)) : null;
+  $('#fc-out').innerHTML = `<div class="pane"><h3>Independent estimates at completion</h3><p>${esc(where)}</p>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Method</th><th>Estimate</th><th>Against BAC</th><th>Position</th></tr></thead><tbody>
+      <tr><th scope="row"><b>${m.eacCalc ? 'EAC, calculated' : 'Reported EAC'}</b></th><td><b>${money(m.eac)}</b></td><td>${signed(sub(m.eac, m.bac))}</td><td>${meter(null)}</td></tr>
+      ${rows.map(([key, name, hint]) => `<tr><th scope="row">${name}<br><span class="note">${m.ieac[key] == null && (key === 'cpi3' || key === 'cpi6') ? (A ? `Needs ${key === 'cpi3' ? 3 : 6} periods of history` : 'Needs time-phased data') : hint}</span></th><td>${money(m.ieac[key])}</td><td>${signed(sub(m.ieac[key], m.bac))}</td><td>${meter(m.ieac[key])}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="legend"><span><i class="key dot" style="background:var(--plan)"></i>This estimate</span><span><i class="key" style="background:var(--ink);width:3px;height:14px"></i>Reported EAC</span><span><i class="key" style="background:var(--slate);width:3px;height:14px"></i>BAC ${money(m.bac)}</span></div></div>
+    <div class="pane"><h3>To-complete performance</h3><p>${esc(real)}</p>
+      <div class="tiles" style="margin-top:12px">${kpi('CPI to date', idx(m.cum.cpi))}${kpi(`${ab('TCPI')} to EAC`, idx(m.tcpiEac), 'needed to finish at the EAC')}${kpi(`${ab('TCPI')} to BAC`, idx(m.tcpiBac), 'needed to finish on budget')}</div>
+      <h3 style="margin-top:20px">Earned schedule</h3>${es ? `<p>SPI drifts back to 1.00 as work completes, so a late program looks healthy at the end. SPI(t) measures schedule in time and does not.</p>
+      <div class="tiles" style="margin-top:12px">${kpi('Earned schedule', `${es.es.toFixed(1)} mo`, `of ${es.at} elapsed`)}${kpi('SV(t)', `${es.svt < 0 ? '−' : es.svt > 0 ? '+' : ''}${Math.abs(es.svt).toFixed(1)} mo`, es.svt < -0.05 ? 'behind' : es.svt > 0.05 ? 'ahead' : 'on plan')}${kpi('SPI(t)', idx(es.spit))}${kpi('Forecast finish', fin ? esc(fin) : '–', `planned ${esc(B.periodLabel(M.periods[es.pd - 1]))}`)}</div>` : `<p class="empty">Earned schedule needs time-phased data: the plan by period is what earned value is measured against in time.</p>`}</div>`;
+}
+const sub = (a, b) => a == null || b == null ? null : a - b;
+function checks() {
+  const C = S.model.checks, bad = C.filter(c => c.level === 'fail' || c.level === 'note'), rest = C.filter(c => c.level === 'pass' || c.level === 'na');
+  const li = it => `<li><b>${esc(it.id)}</b> ${esc(it.name)}: ${esc(it.detail)}</li>`;
+  const list = items => `<ul>${items.slice(0, 5).map(li).join('')}</ul>` + (items.length > 5 ? `<details><summary>Show all ${items.length}</summary><ul>${items.slice(5).map(li).join('')}</ul></details>` : '');
+  const nFail = C.filter(c => c.level === 'fail').length, nNote = C.filter(c => c.level === 'note').length, nPass = C.filter(c => c.level === 'pass').length;
+  $('#chk-out').innerHTML = `<p class="empty">${nFail} of ${C.length} checks found a problem${nNote ? `, ${nNote} raised a note` : ''} and ${nPass} passed. Fix the data before trusting the indices built on it.</p>` +
+    (bad.length ? `<ul class="flags" style="margin-top:16px">${bad.map(c => `<li>${ICON[c.level]}<div><h3>${esc(c.title)}: ${c.items.length} ${c.level === 'note' ? 'note' : 'finding'}${c.items.length > 1 ? 's' : ''}</h3><p>${esc(c.why)}</p>${list(c.items)}</div></li>`).join('')}</ul>` : '') +
+    `<div class="checks">${rest.map(c => `<div class="check">${ICON[c.level]}<span>${esc(c.title)}<small>${c.level === 'na' ? esc('Not checked. ' + c.na) : 'Passed'}</small></span></div>`).join('')}</div>`;
+}
+function budget() {
+  const M = S.model, t = M.total.m;
+  const pmb = t.bac + (S.ub || 0), cbb = pmb + (S.mr || 0);
+  $('#rec-out').innerHTML = `<div class="eq">${kpi('Distributed budget', money(t.bac), 'sum of BAC')}<span class="op">+</span>${kpi('Undistributed', money(S.ub || 0))}<span class="op">=</span>${kpi('Performance measurement baseline', money(pmb))}<span class="op">+</span>${kpi('Management reserve', money(S.mr || 0))}<span class="op">=</span>${kpi('Contract budget base', money(cbb))}</div>
+    <p class="note">Management reserve sits outside the baseline. It is not part of BAC and is never earned.</p>`;
+  const before = S.prior ?? (S.before ? S.before.total.m.eac : null), f = S.price ? B.fixedPrice(S.price, t.cum.acwp, t.eac, before) : null;
+  if (S.before && S.prior == null) $('#prior').placeholder = `${Math.round(S.before.total.m.eac).toLocaleString('en-US')} (last period)`;
+  $('#fp-out').innerHTML = !f ? `<p class="empty" style="margin-top:12px">Enter a contract price above to see percent complete, revenue, profit and the effect of an EAC change.</p>`
+    : `<div class="tiles" style="margin-top:12px">${kpi('Percent complete', pct(f.now.complete), 'ACWP ÷ EAC')}${kpi('Revenue to date', money(f.now.revenue))}${kpi('Profit to date', money(f.now.profit), f.now.provision ? `includes a ${money(f.now.provision)} loss provision` : '')}${kpi('Profit at completion', money(f.now.atCompletion))}${kpi('Booking rate', pct(f.now.rate))}${kpi('Catch-up', f.catchUp == null ? '–' : signed(f.catchUp), f.before ? `EAC moved from ${money(before)}` : 'needs a prior EAC')}</div>
+    <p class="note">${f.now.atCompletion < 0 ? 'The EAC is above the price, so the whole expected loss is recognized now.' : f.catchUp == null ? 'Enter a prior EAC to see the cumulative catch-up from the change in estimate.' : `Moving the EAC from ${money(before)} to ${money(t.eac)} changes profit to date by ${signed(f.catchUp)} in this period.`}${S.sample ? ' The sample uses an illustrative price of $54.00M.' : ''} Simplified illustration, not accounting advice.</p>`;
+}
+
+// ---------- actions ----------
+async function copy(text, btn) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; (btn.closest('dialog') || document.body).append(t); t.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } t.remove(); btn.focus({preventScroll: true}); }   // selecting the textarea took focus: give it back
+  const was = btn.textContent; btn.textContent = ok ? 'Copied' : 'Copy failed: select the text and copy it'; setTimeout(() => { btn.textContent = was; }, 1600);
+}
+function save(name, text, type = 'text/csv') {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function tableText(sep) {
+  const head = ['id', 'name', 'level', ...COLS.map(([g, k]) => (g ? g + '_' : '') + k)];
+  const line = n => [n.id, n.name, n.kind, ...COLS.map(c => { const v = cellOf(n.m, c); return v == null ? '' : +v.toFixed(c[1] === 'spi' || c[1] === 'cpi' ? 4 : 2); })].map(v => B.csvCell(v, sep)).join(sep);
+  return [head.join(sep), ...S.rows.map(line), line(S.model.total)].join('\n') + '\n';
+}
+const dlg = $('#load'), errBox = $('#load-err');
+function showErrors(r) {
+  const e = r.errors;
+  errBox.innerHTML = `<b>${e.length} problem${e.length > 1 ? 's' : ''} stopped the analysis.</b> Nothing was loaded. Rows are counted with the header as row 1.<ul>${e.slice(0, 8).map(x => `<li>${x.row ? `Row ${x.row}${x.col ? `, column ${esc(x.col)}` : ''}: ` : ''}${esc(x.msg)} ${esc(x.fix || '')}</li>`).join('')}</ul>${e.length > 8 ? `<p>and ${e.length - 8} more of the same kind.</p>` : ''}`;
+  errBox.hidden = false;
+}
+function tryLoad(text, sample) {
+  const r = ingest(text, sample);
+  if (r.raw) { errBox.hidden = true; if (dlg.open) dlg.close(); scrollTo(0, 0); return true; }
+  showErrors(r); if (!dlg.open) dlg.showModal();
+  return false;
+}
+async function readFile(file) { if (!file) return; const text = await file.text(); $('#paste').value = text.length > 2e6 ? '' : text; tryLoad(text); }
+
+$('#open-load').addEventListener('click', () => { errBox.hidden = true; dlg.showModal(); });
+$('#cancel').addEventListener('click', () => dlg.close());
+dlg.addEventListener('close', () => $('#open-load').focus());
+$('#analyze').addEventListener('click', () => tryLoad($('#paste').value));
+$('#use-sample').addEventListener('click', () => { $('#paste').value = ''; tryLoad(SAMPLE, true); });
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
+dlg.addEventListener('click', e => {
+  const t = e.target.closest('[data-tpl],[data-dl]'); if (!t) return;
+  const k = t.dataset.tpl || t.dataset.dl, text = k === 'A' ? B.TEMPLATE_A : B.TEMPLATE_B;
+  if (t.dataset.dl) save(k === 'A' ? 'evm-template.csv' : 'evm-snapshot-template.csv', text); else { $('#paste').value = text; errBox.hidden = true; }
+});
+let drags = 0;
+const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragenter', e => { if (hasFile(e)) { drags++; document.body.classList.add('drag'); } });
+addEventListener('dragleave', e => { if (hasFile(e) && --drags <= 0) { drags = 0; document.body.classList.remove('drag'); } });
+addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (!hasFile(e)) return; e.preventDefault(); drags = 0; document.body.classList.remove('drag'); readFile(e.dataTransfer.files[0]); });
+
+$('#program').addEventListener('input', e => { S.program = e.target.value; const h = $('.slab h1'); if (h) h.textContent = S.program.trim() || 'The program'; });   // the headline follows each keystroke
+$('#program').addEventListener('change', render);   // the verdict and the drafts carry the name too: redraw once the name is settled
+$('#status').addEventListener('change', e => { S.status = e.target.value; refresh(); });
+$('#prev').addEventListener('click', () => { S.status = S.model.periods[S.model.si - 1]; refresh(); });
+$('#next').addEventListener('click', () => { S.status = S.model.periods[S.model.si + 1]; refresh(); });
+$('#level').addEventListener('change', e => { S.level = e.target.value === 'ca' ? 'ca' : +e.target.value; S.sel = null; refresh(); });
+$$('input[name=mode]').forEach(r => r.addEventListener('change', e => { S.mode = e.target.value; S.status = null; refresh(); }));
+$('#by').addEventListener('change', e => { S.by = e.target.value; refresh(); });
+$('#acc-table').addEventListener('click', e => { const b = e.target.closest('.rowbtn'); if (b) select(S.rows[+b.dataset.i]); });
+$('#copy-table').addEventListener('click', e => copy(tableText('\t'), e.currentTarget));
+$('#dl-table').addEventListener('click', () => save('baseline-performance.csv', tableText(',')));
+$('#copy-all').addEventListener('click', e => copy(S.hot.map(n => B.draft(S.model, n, S.program.trim())).join('\n\n' + '-'.repeat(60) + '\n\n'), e.currentTarget));
+$('#print').addEventListener('click', () => print());
+document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) copy($(b.dataset.copy).textContent, b); });
+for (const f of Object.keys(B.DEFAULTS)) $('#t-' + f).addEventListener('change', e => {
+  const v = parseFloat(e.target.value), isPct = f.endsWith('Pct');
+  if (Number.isFinite(v) && v >= 0) S.T[f] = isPct ? v / 100 : v;
+  refresh();
+});
+$('#t-reset').addEventListener('click', () => { S.T = {...B.DEFAULTS}; refresh(); });
+for (const f of ['ub', 'mr', 'price', 'prior']) $('#' + f).addEventListener('change', e => {
+  const el = e.target, v = B.parseNum(el.value), bad = Number.isNaN(v) || v < 0;
+  let msg = $('#' + f + '-err');
+  if (!msg) { el.after(msg = Object.assign(document.createElement('small'), {id: f + '-err', className: 'note'})); msg.style.margin = '0'; msg.setAttribute('role', 'alert'); el.setAttribute('aria-describedby', msg.id); }
+  msg.textContent = bad ? 'Not a dollar amount. Use digits, for example 800,000.' : ''; msg.hidden = !bad;
+  el.setAttribute('aria-invalid', bad); el.style.borderColor = bad ? 'var(--red)' : '';
+  S[f] = bad ? null : v;
+  if (!bad && v != null) el.value = v.toLocaleString('en-US');
+  budget();
+});
+// Printing shows every draft and finding and lets the charts scale, then puts the page back.
+let closed = [];
+addEventListener('beforeprint', () => {
+  $$('.fig>svg').forEach(s => s.setAttribute('viewBox', `0 0 ${s.clientWidth} ${s.clientHeight}`));   // charts are drawn in screen pixels: let them scale to the paper
+  closed = $$('details.var:not([open]), .flags details:not([open])'); closed.forEach(d => { d.open = true; });
+});
+addEventListener('afterprint', () => { closed.forEach(d => { d.open = false; }); $$('.fig>svg').forEach(s => s.removeAttribute('viewBox')); });
+if (!framed) $$('.method a[href^="http"]').forEach(a => { a.target = '_blank'; });   // keep loaded data when a source link is opened
+
+ingest(SAMPLE, true);
+}
+</script>
+</body>
+</html>

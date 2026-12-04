@@ -1,0 +1,471 @@
+// Tests for schedule.html: the core script block is pulled out of the page and run here, so the page stays one file.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'schedule.html'), 'utf8');
+const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].map(m => ({attrs: m[1], src: m[2]}));
+const block = id => blocks.find(b => b.attrs.includes(`id="${id}"`));
+const mod = {exports: {}};
+new Function('module', block('core').src)(mod);   // this repo's own page; same realm, so deepStrictEqual can compare what it returns
+const SH = mod.exports;
+
+const D = s => SH.date(s);
+const run = (csv, opt) => SH.analyze(SH.parse(csv), opt);
+const check = (res, key) => res.checks.find(c => c.key === key);
+const ids = c => c.tasks.map(t => t.id);
+
+test('every script block compiles', () => {
+  const code = blocks.filter(b => !/type="text\/plain"/.test(b.attrs));
+  assert.ok(code.length >= 2, 'core and UI scripts are both present');
+  for (const b of code) assert.doesNotThrow(() => new vm.Script(b.src));
+});
+
+test('working days skip weekends', () => {
+  const fri = D('2026-11-27'), sat = fri + 1, mon = D('2026-11-30');
+  assert.equal(SH.span(fri, mon), 1);                       // one working day after Friday, up to Monday
+  assert.equal(SH.wi(sat), SH.wi(mon));                     // a weekend start means Monday
+  assert.equal(SH.dayOf(SH.wi(mon)), mon);
+  assert.equal(SH.span(mon, D('2026-12-04')), 4);           // Tue to Fri
+  assert.equal(SH.wi(D('2026-12-04') + 1) - SH.wi(mon), 5); // a Monday-to-Friday task is 5 days long
+  assert.equal(SH.span(D('2026-06-30'), D('2026-08-14')), 33);   // 23 working days in July 2026 + 10 in August
+  assert.equal(SH.span(D('2026-08-14'), D('2026-07-31')), -10);
+  assert.equal(SH.fmt(mon), '30 Nov 2026');
+  assert.equal(SH.iso(mon), '2026-11-30');
+});
+
+test('durations', () => {
+  const cases = {'12': 12, '12d': 12, '12 days': 12, '3w': 15, '1.5 wks': 7.5, '40h': 5, '-5d': -5, '10d?': 10, '2 mons': 40, '0': 0, '1,200h': 150};
+  for (const [text, want] of Object.entries(cases)) assert.equal(SH.days(text), want, text);
+  assert.equal(SH.days(''), null);
+  assert.equal(SH.days('NA'), null);
+  assert.ok(Number.isNaN(SH.days('soon')));
+});
+
+test('dates in the formats exports use', () => {
+  const want = D('2026-11-30');
+  assert.equal(want, Date.UTC(2026, 10, 30) / 864e5);
+  for (const text of ['11/30/2026', '11/30/26', 'Mon 11/30/26', '30-Nov-26', '30 Nov 2026', 'Nov 30, 2026', 'November 30 2026', '30 Nov 2026 A', '30-Nov-26*',
+    '2026-11-30T08:00:00', '11/30/26 8:00 AM', '30/11/2026'])
+    assert.equal(SH.date(text), want, text);
+  assert.equal(SH.date(''), null);
+  assert.equal(SH.date('NA'), null);
+  assert.ok(Number.isNaN(SH.date('2026-02-30')), 'no 30 February');
+  assert.ok(Number.isNaN(SH.date('Febuary 3')));
+});
+
+test('numbers', () => {
+  assert.equal(SH.num('$1,234.50'), 1234.5);
+  assert.equal(SH.num('(12)'), -12);
+  assert.equal(SH.num('45%'), 45);
+  assert.equal(SH.num(''), null);
+  assert.ok(Number.isNaN(SH.num('abc')));
+});
+
+test('predecessor lists', () => {
+  assert.deepEqual(SH.links('12FS+5d, 14SS, 20FF-2d, 31').map(({id, type, lag}) => [id, type, lag]),
+    [['12', 'FS', 5], ['14', 'SS', 0], ['20', 'FF', -2], ['31', 'FS', 0]]);
+  assert.deepEqual(SH.links(' 12 fs + 5 days ;14ss; 7SF-1w').map(({id, type, lag}) => [id, type, lag]), [['12', 'FS', 5], ['14', 'SS', 0], ['7', 'SF', -5]]);
+  assert.deepEqual(SH.links('A1000: FS 5d').map(({id, type, lag}) => [id, type, lag]), [['A1000', 'FS', 5]]);   // P6 detail style
+  assert.deepEqual(SH.links(''), []);
+  assert.ok(Number.isNaN(SH.links('12FS+50%')[0].lag), 'percent lags are reported, not guessed');
+});
+
+test('CSV and tab-separated text', () => {
+  const rows = SH.table('id,name\r\n1,"Fit, check ""A"""\r\n\r\n2,Plain\n');
+  assert.deepEqual(rows.map(r => r.n), [1, 2, 4]);          // the blank record is dropped, numbering is kept
+  assert.equal(rows[1].cells[1], 'Fit, check "A"');
+  assert.deepEqual(SH.table('id\tname\n1\tA, B\n')[1].cells, ['1', 'A, B']);
+});
+
+test('header aliases, task types and row-level errors', () => {
+  const ok = SH.parse(['Task ID,Task Name,Summary,Type,Duration,Total Slack,% Complete,Resource Names,Predecessors',
+    '1,Phase,Yes,,60d,,,,', '2,Kickoff,No,,0d,0d,100%,,', '3,Design,No,,10 days,5d,0.5,Engineer,2', '4,Oversight,No,Level of Effort,60d,0d,,PM,2', 'PROPSS,Valve kit,No,,3d,2d,,,3',
+    '6,After,No,,2d,0d,,0,"PROPSS, 3FS+1d"'].join('\n'));
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.tasks.map(t => t.type), ['summary', 'milestone', 'task', 'loe', 'task', 'task']);
+  const design = ok.tasks[2];
+  assert.deepEqual([design.dur, design.tf, design.pct, design.res], [10, 5, 50, true]);
+  assert.equal(ok.tasks[5].res, false, 'a resource cell of 0 means none');
+  assert.deepEqual(ok.tasks[5].preds, [{id: 'PROPSS', type: 'FS', lag: 0}, {id: '3', type: 'FS', lag: 1}], 'an id ending in SS is not read as a link type');
+  for (const k of ['id', 'name', 'summary', 'type', 'duration', 'total_float', 'percent_complete', 'resources', 'predecessors']) assert.ok(ok.cols.has(k), k);
+
+  const bad = SH.parse('id,name,start,duration,predecessors\n1,A,Febuary 3,5,\n1,B,2026-02-03,5,\n,C,2026-02-03,5,\n4,D,2026-02-03,soon,4\n5,E,2026-02-03,5,99\n');
+  assert.deepEqual(bad.errors.map(e => [e.row, e.col]), [[2, 'start'], [3, 'id'], [4, 'id'], [5, 'duration'], [5, 'predecessors']]);
+  assert.match(bad.errors[0].msg, /"Febuary 3" is not a date/);
+  assert.match(bad.errors[1].msg, /already used on row 2/);
+  assert.match(bad.errors[4].msg, /lists itself/);
+  assert.match(bad.warnings[0], /1 predecessor is not in the file: 99 \(row 6\)/);
+
+  assert.match(SH.parse('name,duration\nA,5\n').errors[0].msg, /No id column/);
+  assert.match(SH.parse('').errors[0].msg, /Nothing to read/);
+  assert.match(SH.parse('id,name\n').errors[0].msg, /Only a header row/);
+});
+
+test('Microsoft Project and Primavera P6 link columns', () => {
+  const preds = csv => { const d = SH.parse(csv); return {ids: d.tasks.map(t => t.id), links: d.tasks.at(-1).preds, warnings: d.warnings.filter(w => !/no type or summary column/.test(w))}; };
+  // Project: Predecessors holds ID numbers, Unique ID Predecessors holds Unique ID numbers. The matching pair is read.
+  assert.deepEqual(preds('Unique ID,Name,Duration,Predecessors,Unique ID Predecessors\n101,A,5 days,,\n102,B,5 days,1,101SS+2 days'),
+    {ids: ['101', '102'], links: [{id: '101', type: 'SS', lag: 2}], warnings: []});
+  assert.deepEqual(preds('ID,Unique ID,Name,Duration,Unique ID Predecessors\n1,101,A,5,\n2,102,B,5,101'),
+    {ids: ['101', '102'], links: [{id: '101', type: 'FS', lag: 0}], warnings: []});
+  assert.deepEqual(preds('ID,Unique ID,Name,Duration,Predecessors\n1,101,A,5,\n2,102,B,5,1').ids, ['1', '2']);
+  // A pair that cannot match is called out, not read silently.
+  assert.match(preds('Unique ID,Name,Duration,Predecessors\n101,A,5,\n102,B,5,1').warnings[0], /pairs the Unique ID column with the Predecessors column/);
+  assert.match(preds('ID,Name,Duration,Unique ID Predecessors\n1,A,5,\n2,B,5,101').warnings[0], /pairs the ID column with the Unique ID Predecessors column/);
+  // P6: Predecessor Details carries the type and lag, so it wins over the plain list of ids.
+  assert.deepEqual(preds('Activity ID,Activity Name,Original Duration,Predecessors,Predecessor Details\nA1000,A,5d,,\nA1010,B,5d,A1000,\nA1020,C,5d,"A1000, A1010","A1000: FF -3d, A1010: SS 5.0d"'),
+    {ids: ['A1000', 'A1010', 'A1020'], links: [{id: 'A1000', type: 'FF', lag: -3}, {id: 'A1010', type: 'SS', lag: 5}], warnings: []});
+});
+
+// Status date Tuesday 30 June 2026 for the fixtures below.
+const LOGIC = ['id,name,duration,start,finish,actual_start,actual_finish,predecessors',
+  '1,Start,0,2026-06-01,2026-06-01,2026-06-01,2026-06-01,',
+  '2,Done,5,2026-06-01,2026-06-05,2026-06-01,2026-06-05,1',
+  '3,A,10,2026-07-01,2026-07-14,,,2',
+  '4,B,10,2026-07-15,2026-07-28,,,3FS+2d',
+  '5,C,5,2026-07-08,2026-07-14,,,3SS+5d',
+  '6,D,5,2026-07-22,2026-07-28,,,"4FF, 5FS-1d"',
+  '7,E,5,2026-07-29,2026-08-04,,,6',
+  '8,F,5,2026-07-01,2026-07-07,,,',
+  '9,G,3,2026-07-01,2026-07-03,,,',
+  '10,End,0,2026-07-28,2026-07-28,,,"6, 8"'].join('\n');
+
+test('checks 1 to 4: logic, leads, lags, relationship types', () => {
+  const res = run(LOGIC, {status: D('2026-06-30')});
+  assert.deepEqual(res.pop, {rows: 10, tasks: 8, complete: 1, incomplete: 7, milestones: 2, summaries: 0, loe: 0, links: 6});
+  const logic = check(res, 'logic');   // 7 has no successor, 8 no predecessor, 9 neither: 3 of 7 incomplete
+  assert.deepEqual([logic.status, logic.show, ids(logic)], ['fail', '42.9%', ['7', '8', '9']]);
+  assert.deepEqual(logic.tasks.map(t => t.why), ['No successor', 'No predecessor', 'No predecessor and no successor']);
+  const leads = check(res, 'leads');   // 5FS-1d on task 6
+  assert.deepEqual([leads.status, leads.show, ids(leads)], ['fail', '1', ['6']]);
+  const lags = check(res, 'lags');     // 3FS+2d and 3SS+5d: 2 of 6 links
+  assert.deepEqual([lags.status, lags.show, ids(lags)], ['fail', '33.3%', ['4', '5']]);
+  const types = check(res, 'types');   // 4 of 6 links are finish-to-start
+  assert.deepEqual([types.status, types.show, ids(types)], ['fail', '66.7%', ['5', '6']]);
+});
+
+// Twenty incomplete tasks so one offender is exactly the 5% limit.
+const twenty = (edit = {}) => ['id,name,duration,baseline_duration,predecessors,constraint_type,constraint_date,total_float,resources',
+  ...Array.from({length: 20}, (_, i) => {
+    const r = {id: i + 1, name: `T${i + 1}`, duration: 10, baseline_duration: 10, predecessors: i ? i : '', constraint_type: 'As Soon As Possible', constraint_date: '', total_float: 0, resources: 'Tech', ...(edit[i + 1] || {})};
+    return Object.values(r).join(',');
+  })].join('\n');
+
+test('checks 5 to 8 and 10: one offender in twenty sits on the 5% limit and passes, two fail', () => {
+  const one = run(twenty({3: {constraint_type: 'Must Finish On', constraint_date: '2026-09-01', total_float: 45, baseline_duration: 45, resources: ''}, 4: {total_float: 44, baseline_duration: 44}}), {status: D('2026-06-30')});
+  for (const key of ['hard', 'highfloat', 'duration']) assert.deepEqual([key, check(one, key).status, check(one, key).show, ids(check(one, key))], [key, 'pass', '5.0%', ['3']]);
+  assert.equal(check(one, 'hard').tasks[0].why, 'Must Finish On, 1 Sep 2026');
+  assert.deepEqual([check(one, 'resources').status, check(one, 'resources').show, ids(check(one, 'resources'))], ['fail', '1', ['3']]);
+  assert.deepEqual([check(one, 'negfloat').status, check(one, 'negfloat').show], ['pass', '0']);
+
+  const two = run(twenty({3: {constraint_type: 'Start No Later Than', total_float: 45, baseline_duration: 60}, 9: {constraint_type: 'Mandatory Start', total_float: 50, baseline_duration: '3w'}, 12: {total_float: -1}}), {status: D('2026-06-30')});
+  for (const key of ['hard', 'highfloat']) assert.deepEqual([key, check(two, key).status, check(two, key).show, ids(check(two, key))], [key, 'fail', '10.0%', ['3', '9']]);
+  assert.deepEqual([check(two, 'duration').show, ids(check(two, 'duration'))], ['5.0%', ['3']]);   // 15 days (3w) is not long
+  assert.deepEqual([check(two, 'negfloat').status, check(two, 'negfloat').show, ids(check(two, 'negfloat'))], ['fail', '1', ['12']]);
+  assert.equal(check(two, 'resources').status, 'pass');
+
+  const tight = run(twenty({3: {total_float: 31, baseline_duration: 31}}), {status: D('2026-06-30'), limit: 30});   // the limit is editable
+  assert.deepEqual([ids(check(tight, 'highfloat')), ids(check(tight, 'duration'))], [['3'], ['3']]);
+});
+
+const DATES = ['id,name,duration,baseline_finish,start,finish,actual_start,actual_finish',
+  '1,On time,5,2026-06-10,2026-06-04,2026-06-10,2026-06-04,2026-06-10',
+  '2,Late,5,2026-06-15,2026-06-11,2026-06-17,2026-06-11,2026-06-17',
+  '3,Still going,10,2026-06-19,2026-06-10,2026-07-10,2026-06-10,',
+  '4,Due today,5,2026-06-30,2026-06-24,2026-06-30,2026-06-24,2026-06-30',
+  '5,Early,5,2026-07-15,2026-06-19,2026-06-25,2026-06-19,2026-06-25',
+  '6,Future,22,2026-07-31,2026-07-01,2026-07-31,,',
+  '7,No baseline,5,,2026-07-06,2026-07-10,,',
+  '8,Stale forecast,6,2026-07-10,2026-06-25,2026-07-02,,',
+  '9,Future actual,5,2026-07-10,2026-06-26,2026-07-02,2026-06-26,2026-07-02',
+  '10,Delivery,0,2026-07-31,2026-08-14,2026-08-14,,'].join('\n');
+
+test('checks 9, 11, 13 and 14: invalid dates, missed tasks, CPLI and BEI', () => {
+  const res = run(DATES, {status: D('2026-06-30')});
+  const dates = check(res, 'dates');   // 8 forecasts a start in the past with no actual; 9 reports a finish after the status date
+  assert.deepEqual([dates.status, dates.show, ids(dates)], ['fail', '2', ['8', '9']]);
+  assert.match(dates.tasks[0].why, /Forecast start 25 Jun 2026 is before the status date/);
+  assert.match(dates.tasks[1].why, /Actual finish 2 Jul 2026 is after the status date/);
+  const missed = check(res, 'missed');   // due by 30 June: 1, 2, 3, 4. Task 2 finished 2 working days late, 3 is not finished.
+  assert.deepEqual([missed.status, missed.show, missed.note, ids(missed)], ['fail', '50.0%', '2 of 4 tasks due', ['2', '3']]);
+  assert.equal(missed.tasks[0].why, 'Finished 17 Jun 2026, 2 working days after its baseline 15 Jun 2026');
+  const bei = check(res, 'bei');   // finished by the status date: 1, 2, 4, 5 = 4. Due 4 plus 1 with no baseline finish = 5.
+  assert.deepEqual([bei.status, bei.show, ids(bei)], ['fail', '0.80', ['3', '7']]);   // 3 is due and unfinished; 7 has no baseline finish, so it counts as due
+  assert.equal(bei.value, 4 / 5);
+  const cpli = check(res, 'cpli');   // 33 working days to the forecast finish, 10 after baseline: (33 - 10) / 33
+  assert.deepEqual([cpli.status, cpli.show, ids(cpli)], ['fail', '0.70', ['10']]);
+  assert.equal(cpli.value, 23 / 33);
+
+  const onTime = run(DATES.replace('10,Delivery,0,2026-07-31', '10,Delivery,0,2026-08-14'), {status: D('2026-06-30')});
+  assert.deepEqual([check(onTime, 'cpli').status, check(onTime, 'cpli').show], ['pass', '1.00']);
+  const noBase = run(DATES.replace('10,Delivery,0,2026-07-31', '10,Delivery,0,'), {status: D('2026-06-30')});
+  assert.deepEqual([check(noBase, 'cpli').status, check(noBase, 'cpli').note], ['na', 'Needs a baseline finish on the last task (10).']);
+  assert.equal(SH.latest(SH.parse(DATES).tasks), D('2026-07-02'), 'default status date is the latest actual in the file');
+});
+
+// Status date Friday 26 June 2026, so work can start on Monday 29 June (index N).
+const NET = ['id,name,duration,start,finish,predecessors',
+  '1,Start,0,2026-06-29,2026-06-29,', '2,A,10,,,1', '3,B,5,,,2', '4,C,3,,,2SS+2d', '5,D,4,,,"3FF, 4"', '6,End,0,,,5'].join('\n');
+
+test('forward pass, own float and the critical path test', () => {
+  const status = D('2026-06-26'), N = SH.wi(D('2026-06-29')), data = SH.parse(NET);
+  const at = r => Object.fromEntries([...r].map(([id, v]) => [id, [v.s - N, v.f - N]]));
+  // A 0-10. B after A: 10-15. C starts 2 days after A starts: 2-5. D must finish with B (15) so starts at 11. End 15.
+  assert.deepEqual(at(SH.forward(data.tasks, status)), {1: [0, 0], 2: [0, 10], 3: [10, 15], 4: [2, 5], 5: [11, 15], 6: [15, 15]});
+  assert.deepEqual(Object.fromEntries(SH.floats(data.tasks, status)), {1: 0, 2: 0, 3: 0, 4: 6, 5: 0, 6: 0});   // only C has slack: 11 - 5
+
+  const res = SH.analyze(data, {status});
+  const cp = check(res, 'cptest');   // A is the first critical task; 600 more days on it push the end 600 days
+  assert.deepEqual([cp.status, cp.show, cp.value], ['pass', '600 of 600 days', 600]);
+  assert.match(cp.note, /Added 600 working days to task 2 \(A\)/);
+  assert.match(check(res, 'highfloat').note, /computed with a 5-day calendar/);
+
+  // Pin D with a hard constraint on the date logic already gives it: nothing shows until the stress test.
+  const pinned = SH.analyze(SH.parse(NET.replace('predecessors', 'predecessors,constraint_type,constraint_date').replace('5,D,4,,,"3FF, 4"', '5,D,4,,,"3FF, 4",Must Finish On,2026-07-17')), {status});
+  assert.deepEqual([check(pinned, 'cptest').status, check(pinned, 'cptest').show, ids(check(pinned, 'cptest'))], ['fail', '0 of 600 days', ['2']]);
+  assert.deepEqual(ids(check(pinned, 'negfloat')), []);
+
+  // File float wins over ours. A critical task with nothing after it defines the finish itself, so the test still passes.
+  const loose = SH.analyze(SH.parse(NET.replace('predecessors', 'predecessors,total_float').replace('2,A,10,,,1', '2,A,10,,,1,3').replace('4,C,3,,,2SS+2d', '4,C,3,,,2SS+2d,0')), {status});
+  assert.match(check(loose, 'cptest').note, /task 4 \(C\)/);   // extending C by 600: D waits for it, the end moves 594
+  assert.deepEqual([check(loose, 'cptest').status, check(loose, 'cptest').value], ['pass', 594]);
+});
+
+test('start-to-finish links, progress and circular logic', () => {
+  const status = D('2026-06-26'), N = SH.wi(D('2026-06-29'));
+  const sf = SH.parse('id,name,duration,predecessors\n1,X,5,\n2,Y,3,1SF+4d\n');   // Y must finish 4 days after X starts: 4 - 3 = start at 1
+  assert.deepEqual([...SH.forward(sf.tasks, status).values()].map(v => [v.s - N, v.f - N]), [[0, 5], [1, 4]]);
+
+  const going = SH.parse(['id,name,duration,actual_start,actual_finish,percent_complete,predecessors',
+    '1,Done,5,2026-06-15,2026-06-19,100,', '2,Going,10,2026-06-22,,50,1', '3,Next,5,,,,2'].join('\n'));
+  // Done is fixed at its actual dates. Going has half of 10 days left after the status date. Next follows it.
+  assert.deepEqual([...SH.forward(going.tasks, status).values()].map(v => [v.s - N, v.f - N]), [[-10, -5], [-5, 5], [5, 10]]);
+  assert.deepEqual([...SH.forward(going.tasks, status, {2: 600}).values()].map(v => v.f - N), [-5, 605, 610]);
+
+  const loop = SH.parse('id,name,duration,predecessors\n1,A,5,3\n2,B,5,1\n3,C,5,2\n4,D,5,\n');
+  assert.equal(SH.forward(loop.tasks, status), null);
+  const res = SH.analyze(loop, {status});
+  assert.deepEqual([check(res, 'cptest').status, check(res, 'highfloat').status], ['na', 'na']);
+  assert.match(check(res, 'cptest').note, /Circular logic involves tasks 1, 2, 3/);
+});
+
+test('a missing column is reported, never passed silently', () => {
+  const res = run('id,name\n1,A\n2,B\n', {status: D('2026-06-30')});
+  assert.deepEqual(res.checks.map(c => c.status), Array(14).fill('na'));
+  assert.equal(check(res, 'logic').note, 'Needs a column named predecessors.');
+  assert.equal(check(res, 'missed').note, 'Needs columns named baseline_finish and actual_finish.');
+  assert.equal(check(res, 'resources').note, 'Needs a resources, cost or work column.');
+  for (const c of res.checks) assert.ok(c.note.length > 10 && c.show === 'No data', c.name);
+  assert.deepEqual([res.passed, res.failed, res.nodata], [0, 0, 14]);
+  assert.equal(SH.headline(res), 'Every check with data passes. 14 checks could not run.');
+});
+
+test('summary text, findings export and the finish curve', () => {
+  const res = run(DATES, {status: D('2026-06-30')});
+  const text = SH.summary(res, 'test file');
+  assert.match(text, /^Schedule health: DCMA 14-point check, test file\nStatus date 30 Jun 2026\n/);
+  assert.match(text, /Fail    14 Baseline execution index: 0\.80 \(goal: 0\.95 or more\)\. 4 tasks complete ÷ 4 baselined to finish by 30 Jun 2026, plus 1 with no baseline finish\./);
+  assert.match(text, /No data  1 Logic: Needs a column named predecessors\./);
+  assert.match(text, /Fail    11 Missed tasks: 50\.0% \(goal: 5% or less\)\. 2 of 4 tasks due\.\n/, 'every line ends with a full stop');
+  assert.equal(SH.headline(res), 'BEI is 0.80 because 1 task has no baseline finish and the forecast finish is 10 working days late (CPLI 0.70).');   // 4 of the 4 due are done
+  assert.deepEqual(res.flagged.get('3'), [11, 14]);
+
+  assert.equal(SH.csv([['id', 'why'], ['=1+1', 'say "hi", twice'], ['-5', '@cmd'], ['7', '-2 days']]), 'id,why\r\n\'=1+1,"say ""hi"", twice"\r\n-5,\'@cmd\r\n7,\'-2 days');
+
+  // Tasks only (9): baseline finishes by month end, actual finishes to the status date, forecast after it.
+  assert.deepEqual(SH.curve(SH.parse(DATES).tasks, D('2026-06-30')).map(m => [m.label, m.base, m.done, m.forecast]),
+    [['Jun 2026', 4, 4, 4], ['Jul 2026', 8, null, 9]]);
+});
+
+test('the embedded sample matches samples/ and tells the planted story', () => {
+  const sample = block('sample-csv').src.trim(), file = fs.readFileSync(path.join(root, 'samples', 'schedule-dunlin.csv'), 'utf8').trim();
+  assert.equal(sample, file, 'run samples/make-schedule.js and paste its output into the page');
+  assert.equal(block('template-csv').src.trim(), fs.readFileSync(path.join(root, 'samples', 'schedule-template.csv'), 'utf8').trim());
+  const data = SH.parse(sample);
+  assert.deepEqual(data.errors, []);
+  assert.deepEqual(data.warnings, []);
+  assert.equal(SH.latest(data.tasks), D('2026-11-30'), 'the page opens on the status date the sample was built for');
+  const res = SH.analyze(data);
+  const got = Object.fromEntries(res.checks.map(c => [c.key, c.status]));
+  assert.deepEqual(got, {logic: 'fail', leads: 'fail', lags: 'pass', types: 'pass', hard: 'fail', highfloat: 'pass', negfloat: 'fail', duration: 'pass',
+    dates: 'fail', resources: 'fail', missed: 'fail', cptest: 'pass', cpli: 'fail', bei: 'fail'});
+  assert.equal(res.pop.tasks, 70);
+  assert.equal(check(res, 'leads').value, 2);
+  assert.equal(check(res, 'hard').tasks.length, 3);
+  assert.equal(check(res, 'negfloat').value, 2);
+  assert.equal(check(res, 'dates').value, 1);
+  assert.equal(check(res, 'resources').value, 3);
+  assert.ok(Math.abs(check(res, 'bei').value - 0.88) < 0.015, `BEI ${check(res, 'bei').value}`);
+  assert.ok(Math.abs(check(res, 'cpli').value - 0.93) < 0.01, `CPLI ${check(res, 'cpli').value}`);
+  assert.equal(check(res, 'cptest').value, 600);
+  assert.ok(SH.parse(block('template-csv').src).errors.length === 0, 'the template parses');
+});
+
+// ---- Review fixes. Each fixture is small enough to work out by hand.
+const FRI = D('2026-05-29');   // a status date on a Friday, so work can start on Monday 1 June 2026
+const when = (r, id) => [SH.iso(SH.dayOf(r.get(id).s)), SH.iso(SH.dayOf(r.get(id).f - 1))];   // first and last working day
+
+test('BEI names missing baselines when they drive the result', () => {
+  // 1 and 2 were due and finished on time. Four unfinished tasks have no baseline finish, so each counts as due: 2 ÷ (2 + 4).
+  const csv = ['id,name,baseline_finish,actual_finish', '1,A,2026-06-05,2026-06-05', '2,B,2026-06-12,2026-06-12', '3,C,,', '4,D,,', '5,E,,', '6,F,,'].join('\n');
+  const res = run(csv, {status: D('2026-06-30')}), bei = check(res, 'bei');
+  assert.deepEqual([bei.status, bei.show, ids(bei)], ['fail', '0.33', ['3', '4', '5', '6']]);
+  assert.equal(bei.tasks[0].why, 'No baseline finish, so it counts as due');
+  assert.equal(bei.brief, 'BEI is 0.33 because 4 tasks have no baseline finish');
+  assert.equal(SH.headline(res), 'BEI is 0.33 because 4 tasks have no baseline finish.');
+  // With the due work itself behind (1 of 2 finished, 1 ÷ 6), the usual wording stays and both kinds of task are listed.
+  const behind = check(run(csv.replace('2,B,2026-06-12,2026-06-12', '2,B,2026-06-12,'), {status: D('2026-06-30')}), 'bei');
+  assert.deepEqual([behind.show, behind.brief, ids(behind)], ['0.17', 'work is finishing behind the baseline (BEI 0.17)', ['2', '3', '4', '5', '6']]);
+  assert.equal(behind.tasks[0].why, 'Baselined to finish 12 Jun 2026, not finished');
+});
+
+test('resources: no pass without durations, and one day is the line', () => {
+  const none = check(run('id,name,resources\n1,A,\n2,B,Crew\n', {status: FRI}), 'resources');
+  assert.deepEqual([none.status, none.note], ['na', 'Needs a duration column to tell which tasks last a day or more.']);
+  const r = check(run('id,name,duration,resources\n1,One day,1d,\n2,Half day,4h,\n3,Crewed,5d,Crew\n', {status: FRI}), 'resources');
+  assert.deepEqual([r.status, r.show, ids(r)], ['fail', '1', ['1']]);
+});
+
+test('a lag with no link type is finish-to-start', () => {
+  const d = SH.parse('id,name,duration,predecessors\n1,A,5,\n2,B,5,\nB,C,5,\n5,D,5,\n7,E,5,\n8,F,5,"2,B,5,1+3d"\n9,G,5,7-2d\n10,H,5,"99+3d, 1+soon"\n');
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.tasks[5].preds, [{id: '2', type: 'FS', lag: 0}, {id: 'B', type: 'FS', lag: 0}, {id: '5', type: 'FS', lag: 0}, {id: '1', type: 'FS', lag: 3}]);
+  assert.deepEqual(d.tasks[6].preds, [{id: '7', type: 'FS', lag: -2}]);
+  assert.match(d.warnings[0], /2 predecessors are not in the file: 99\+3d \(row 9\), 1\+soon \(row 9\)/, 'an unknown id or an unreadable lag is not guessed at');
+});
+
+test('a failing value never prints the same as its goal', () => {
+  const beiRows = (done, due) => ['id,baseline_finish,actual_finish', ...Array.from({length: due}, (_, i) => `${i + 1},2026-06-05,${i < done ? '2026-06-05' : ''}`)].join('\n');
+  const b = check(run(beiRows(94, 99), {status: D('2026-06-30')}), 'bei');   // 94 ÷ 99 = 0.9494..., which rounds to the goal but fails
+  assert.deepEqual([b.status, b.show, b.brief], ['fail', '0.949', 'work is finishing behind the baseline (BEI 0.949)']);
+  const b4 = check(run(beiRows(9497, 10000), {status: D('2026-06-30')}), 'bei');   // 0.9497 is still 0.950 at three places, so it gets four
+  assert.deepEqual([b4.status, b4.show], ['fail', '0.9497']);
+  const exact = check(run(beiRows(19, 20), {status: D('2026-06-30')}), 'bei');   // 19 ÷ 20 is the goal itself
+  assert.deepEqual([exact.status, exact.show], ['pass', '0.95']);
+  // n links in a chain, the first ss of them start-to-start.
+  const chain = (n, ss) => ['id,duration,predecessors', '1,5,', ...Array.from({length: n}, (_, i) => `${i + 2},5,${i + 1}${i < ss ? 'SS' : ''}`)].join('\n');
+  const t = check(run(chain(299, 30), {status: FRI}), 'types');   // 269 ÷ 299 = 89.966...%
+  assert.deepEqual([t.status, t.show, t.note, t.brief], ['fail', '89.97%', '269 of 299 relationships are finish-to-start', 'only 89.97% of relationships are finish-to-start']);
+  const t90 = check(run(chain(10, 1), {status: FRI}), 'types');   // 9 of 10 is the goal itself
+  assert.deepEqual([t90.status, t90.show], ['pass', '90.0%']);
+  const pins = ['id,duration,constraint_type', ...Array.from({length: 819}, (_, i) => `${i + 1},5,${i < 41 ? 'Must Start On' : ''}`)].join('\n');
+  const h = check(run(pins, {status: FRI}), 'hard');   // 41 ÷ 819 = 5.006...%
+  assert.deepEqual([h.status, h.show, h.brief], ['fail', '5.01%', '5.01% of incomplete tasks are pinned by hard constraints']);
+});
+
+test('blank total float is counted out loud', () => {
+  const res = run('id,duration,total_float\n1,5,0\n2,5,\n3,5,\n', {status: FRI});
+  assert.equal(check(res, 'highfloat').note, '0 of 3 incomplete tasks. 2 incomplete tasks have no total float in the file and could not be judged.');
+  assert.equal(check(res, 'negfloat').note, '0 of 3 incomplete tasks. 2 incomplete tasks have no total float in the file and could not be judged.');
+  assert.equal(check(run('id,duration,total_float\n1,5,0\n2,5,3\n', {status: FRI}), 'negfloat').note, '0 of 2 incomplete tasks.');
+});
+
+test('circular logic names the loop, not the tasks after it', () => {
+  // 1 and 2 wait on each other. 3 follows 2 and 4 follows 3: held up by the loop, but not in it.
+  const loop = SH.parse('id,duration,predecessors\n1,5,2\n2,5,1\n3,5,2\n4,5,3\n');
+  assert.deepEqual(SH.order(loop.tasks).cycle, ['1', '2']);
+  assert.equal(check(SH.analyze(loop, {status: FRI}), 'cptest').note, 'Circular logic involves tasks 1, 2. Break the loop first.');
+});
+
+test('the finish curve stays near the status date', () => {
+  const status = D('2026-06-15');
+  // A sentinel finish in 9999 stops 30 years after the status month: June 2026 to June 2056 is 361 months.
+  const far = SH.curve(SH.parse('id,baseline_finish,finish\n1,2026-06-30,9999-12-31\n').tasks, status);
+  assert.deepEqual([far.length, far[0].label, far.at(-1).label], [361, 'Jun 2026', 'Jun 2056']);
+  // A start typed as 1900 begins 20 years before the status month: June 2006 to June 2026 is 241 months.
+  const old = SH.curve(SH.parse('id,start,baseline_finish,finish\n1,1900-01-01,2026-06-30,2026-06-30\n').tasks, status);
+  assert.deepEqual([old.length, old[0].label, old.at(-1).label], [241, 'Jun 2006', 'Jun 2026']);
+});
+
+test('a file with nothing to mark summary rows says so', () => {
+  const w = SH.parse('id,name,duration\n1,A,5\n').warnings;
+  assert.equal(w.length, 1);
+  assert.match(w[0], /no type or summary column, so every row counts as a task or a milestone\. Summary rows in the export then distort every percentage: add a Summary column or remove them\./);
+  assert.deepEqual(SH.parse('id,name,type,duration\n1,A,,5\n').warnings, []);
+  assert.deepEqual(SH.parse('id,name,summary,duration\n1,A,No,5\n').warnings, []);
+});
+
+test('a leading blank line, a byte order mark, and the formula guard', () => {
+  assert.deepEqual(SH.parse('\n\nid\tname\tduration\n1\tA, with a comma\t5\n').tasks.map(t => [t.row, t.id, t.name, t.dur]), [[4, '1', 'A, with a comma', 5]]);
+  assert.deepEqual(SH.table('﻿id,name\n1,A\n')[0].cells, ['id', 'name']);
+  assert.deepEqual(SH.parse('﻿id,name\n1,A\n').errors, [], 'the mark is not read as part of the id header');
+  assert.equal(SH.csv([['\t=1+1', '\rcmd', 'a\tb']]), '\'\t=1+1,"\'\rcmd",a\tb');
+});
+
+test('dates with slashes and dashes', () => {
+  const nov30 = D('2026-11-30');
+  for (const s of ['2026/11/30', '11-30-2026', '30-11-2026', '11.30.2026', '30.11.2026']) assert.equal(D(s), nov30, s);
+  assert.equal(D('3.4.26'), D('2026-03-04'), 'dotted dates are month first, and a two-digit year is 20xx');
+  assert.ok(Number.isNaN(D('11-30-26')), 'a dashed date needs a four-digit year');
+});
+
+test('boundaries: forecast and actual dates against the status date', () => {
+  // Status Wednesday 10 June 2026. A forecast on the status date is fine, the day before is not. An actual on it is fine, the day after is not.
+  const res = run(['id,start,finish,actual_start,actual_finish', 'T1,2026-06-10,2026-06-10,,', 'T2,2026-06-09,2026-06-20,,', 'T3,,2026-06-09,2026-06-01,',
+    'T4,,2026-06-10,2026-06-01,', 'T5,,,2026-06-10,2026-06-10', 'T6,,,2026-06-11,', 'T7,,,2026-06-01,2026-06-11'].join('\n'), {status: D('2026-06-10')});
+  const dates = check(res, 'dates');
+  assert.deepEqual([dates.show, dates.note, ids(dates)], ['4', '4 of 7 tasks', ['T2', 'T3', 'T6', 'T7']]);
+  assert.deepEqual(dates.tasks.map(t => t.why), ['Forecast start 9 Jun 2026 is before the status date with no actual start', 'Forecast finish 9 Jun 2026 is before the status date with no actual finish',
+    'Actual start 11 Jun 2026 is after the status date', 'Actual finish 11 Jun 2026 is after the status date']);
+});
+
+test('boundaries: CPLI of exactly 0.95, and the pin to a hard constraint date', () => {
+  // Status Monday 1 June. A forecast finish on Monday 29 June is 20 working days out; the baseline is one working day earlier: (20 − 1) ÷ 20.
+  const at = bf => check(run(`id,finish,baseline_finish\nL,2026-06-29,${bf}\n`, {status: D('2026-06-01')}), 'cpli');
+  assert.deepEqual([at('2026-06-26').status, at('2026-06-26').show, at('2026-06-26').value], ['pass', '0.95', 19 / 20]);
+  assert.deepEqual([at('2026-06-25').status, at('2026-06-25').show], ['fail', '0.90']);
+  // The baseline says on time, but the task must finish on Wednesday 24 June: 2 working days late against the date that binds, (20 − 2) ÷ 20.
+  const pin = check(run('id,finish,baseline_finish,constraint_type,constraint_date\nL,2026-06-26,2026-06-26,Must Finish On,2026-06-24\n', {status: FRI}), 'cpli');
+  assert.deepEqual([pin.status, pin.show], ['fail', '0.90']);
+  assert.match(pin.note, /2 working days after its constraint date of 24 Jun 2026/);
+  const soft = check(run('id,finish,baseline_finish,constraint_type,constraint_date\nL,2026-06-26,2026-06-26,Finish No Earlier Than,2026-06-24\n', {status: FRI}), 'cpli');
+  assert.deepEqual([soft.status, soft.show], ['pass', '1.00'], 'a soft constraint does not replace the baseline');
+});
+
+test('engine: constraints move dates the way a scheduling tool would', () => {
+  // A takes Monday 1 to Friday 5 June. B (3 days) follows it, so by logic alone it runs Monday 8 to Wednesday 10 June.
+  const net = (con, day) => SH.parse(`id,duration,predecessors,constraint_type,constraint_date\nA,5,,,\nB,3,A,${con},${day}\n`);
+  const b = (con, day) => when(SH.forward(net(con, day).tasks, FRI), 'B');
+  assert.deepEqual(when(SH.forward(net('', '').tasks, FRI), 'A'), ['2026-06-01', '2026-06-05']);
+  assert.deepEqual(b('', ''), ['2026-06-08', '2026-06-10']);
+  assert.deepEqual(b('Start No Earlier Than', '2026-06-15'), ['2026-06-15', '2026-06-17'], 'held back a week');
+  assert.deepEqual(b('Start No Earlier Than', '2026-06-03'), ['2026-06-08', '2026-06-10'], 'an earlier date changes nothing');
+  assert.deepEqual(b('Must Start On', '2026-06-03'), ['2026-06-03', '2026-06-05'], 'pinned ahead of its logic');
+  assert.deepEqual(b('Must Start On', '2026-06-15'), ['2026-06-15', '2026-06-17'], 'pinned after its logic');
+  // B must finish by Friday 5 June, so it must start Wednesday 3 June, so A must finish Tuesday 2 June: three working days before it can.
+  for (const [con, day] of [['Finish No Later Than', '2026-06-05'], ['Start No Later Than', '2026-06-03']]) {
+    const res = SH.analyze(net(con, day), {status: FRI}), neg = check(res, 'negfloat');
+    assert.deepEqual([res.float.get('A'), res.float.get('B')], [-3, 0], con);
+    assert.deepEqual([neg.status, neg.show, ids(neg), neg.tasks[0].why], ['fail', '1', ['A'], '−3 working days of float'], con);
+  }
+});
+
+test('engine: the critical path test tolerance and a start-to-start trap', () => {
+  // A (float 0) and B both drive Z. B finishes one day after A, so stretching A by 20 days moves the finish by 19: exactly 95%.
+  const net = b => `id,duration,predecessors,total_float\nA,5,,0\nB,${b},,5\nZ,2,"A,B",1\n`;
+  const just = check(run(net(6), {status: FRI, add: 20}), 'cptest');
+  assert.deepEqual([just.status, just.show, just.value], ['pass', '19 of 20 days', 19]);
+  const under = check(run(net(7), {status: FRI, add: 20}), 'cptest');   // B finishes two days after A: the finish moves 18
+  assert.deepEqual([under.status, under.show, ids(under)], ['fail', '18 of 20 days', ['A']]);
+  // B is tied to A's start only, so nothing waits for A to finish: stretching A moves nothing.
+  const ss = check(run('id,duration,predecessors\nA,5,\nB,5,A SS\nZ,2,B\n', {status: FRI}), 'cptest');
+  assert.deepEqual([ss.status, ss.show, ids(ss)], ['fail', '0 of 600 days', ['A']]);
+  assert.match(ss.note, /The project finish \(task Z\) moved 0\./);
+});
+
+test('parse details: hammock, milestones, progress from a forecast finish, and summaries', () => {
+  const d = SH.parse('id,name,type,duration\n1,Support,Hammock,40\n2,Gate,Finish Milestone,5\n3,Work,,5\n');
+  assert.deepEqual(d.tasks.map(t => [t.type, t.dur]), [['loe', 40], ['milestone', 0], ['task', 5]]);
+  // Started Monday 25 May, forecast to finish Wednesday 3 June: three working days are left after the status date, whatever the 20-day duration says.
+  const going = SH.parse('id,duration,finish,actual_start,predecessors\nP,20,2026-06-03,2026-05-25,\nQ,2,,,P\n');
+  const r = SH.forward(going.tasks, FRI);
+  assert.deepEqual([when(r, 'P'), when(r, 'Q')], [['2026-05-25', '2026-06-03'], ['2026-06-04', '2026-06-05']]);
+  // The summary row ends last, but the last activity is task T, which is on time against its own baseline.
+  const cpli = check(run('id,type,finish,baseline_finish\nS,Summary,2026-12-31,2026-06-26\nT,,2026-06-26,2026-06-26\n', {status: FRI}), 'cpli');
+  assert.deepEqual([cpli.status, cpli.show], ['pass', '1.00']);
+  assert.match(cpli.note, /forecast finish of task T on 26 Jun 2026/);
+});

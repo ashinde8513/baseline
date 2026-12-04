@@ -1,0 +1,49 @@
+# PROJECT STATE — baseline
+
+Last updated: 2026-12-04
+
+## Current status
+- Baseline is a pair of self-contained browser pages for program finance work. `index.html` is the earned value page and `schedule.html` is the schedule health page. They share one top-bar navigation and one visual family with Tickmark.
+- The earned value page reads time-phased or snapshot data by work package, finds the accounts over a variance threshold, drafts their variance analysis reports, tests the reported estimate at completion against six independent estimates and the to-complete index, computes earned schedule, runs cost-side data checks, and offers a budget reconciliation line and a fixed-price revenue view.
+- The schedule health page reads a task export (CSV or pasted cells), builds the network, computes float when the file has none, scores the DCMA 14-point checks with a drill-down to the failing tasks, and writes a short summary. Its method notes are in `docs/schedule-method.md`.
+- Everything runs in the browser tab. The pages have no dependencies, no network code and no storage code, and a Content-Security-Policy meta tag blocks network requests.
+- The invented sample program, the Dunlin-2 satellite bus, loads by default on both pages. `samples/make-dunlin.js` regenerates `samples/dunlin-evm.csv` and the copy embedded in `index.html`. `samples/make-schedule.js` does the same for `samples/schedule-dunlin.csv` and `schedule.html`. Both generators leave the files byte-identical when nothing changed.
+- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for Arya's approval.
+- Private demo copies of both pages exist as Claude artifacts, visible to Arya only. They are the same files with the Content-Security-Policy line removed, because the artifact host sets its own.
+
+## Validation (2026-12-04)
+- `node --test` from the repository root: 77 tests, 77 pass, 0 fail (45 earned value, 32 schedule). Expected values in the tests are worked out by hand.
+- Independent code review of both pages. The earned value formulas matched a separate implementation in 600 randomized runs. The schedule engine was run on 5,000 random networks and the review found no engine error. The review's findings were fixed: 16 on the earned value page (mostly input handling) and 13 on the schedule page (mostly results that could mislead, and weak tests).
+- Browser checks from a local server at 1280, 768, 375 and 320 pixels, light and dark: no page-level horizontal scroll, no clipped or colliding chart labels, keyboard reachable with a visible focus ring, zero console messages. The error state names the row and column and loads nothing.
+- Embedded-frame check: both pages render inside a sandboxed frame that allows scripts only, with downloads and printing hidden and copy offered instead. A chart whose frame is sized late is now redrawn on a timer.
+- Sources read before citing: GAO-20-195G for the independent estimate formulas and the rule of thumb on TCPI against CPI, and the CMS earned value measures guide for the 0/100 and 50/50 methods. The 0.10 gap between CPI and TCPI to EAC is cited to DCMA-EA PAM 200.1 (October 2012), item 5.12.
+- Not verified: opening the pages from `file://`; a real file download; the real print dialog; the primary clipboard call (the fallback was the one seen to work); Safari and Firefox; the pages inside the real artifact viewer; the GitHub workflow, which has never run; the Power Query steps in the README; the Microsoft Project and Primavera P6 export steps in `docs/schedule-method.md`; the text of PAM 200.1 beyond the item 5.12 heading, including the form of the BEI denominator, which was written from memory; the dcma.mil and acq.osd.mil links, which refuse automated readers.
+
+## Known limits
+- Periods are calendar months. Weekly periods and fiscal calendars that do not follow calendar months are not supported.
+- One currency in US number format. A decimal comma is refused cell by cell, not misread.
+- In a time-phased file BAC is the sum of the BCWS in the file, so an export that stops at the status period understates BAC. The page warns when a `bac` column disagrees. A snapshot file uses its `bac` column.
+- Rows named Total, Subtotal or Grand Total are left out. A rollup row under any other name is added in as if it were a work package.
+- A reported EAC is used only when every open work package has one. Otherwise the EAC is calculated from CPI and the realism test has nothing to test.
+- A snapshot file has no history, so the S-curve, the trends, the 3-period and 6-period estimates and earned schedule are not shown.
+- The schedule page uses a Monday-to-Friday calendar with no holidays, and one calendar for every task.
+- The level-of-effort share and the 0/100 and 50/50 checks are rules of thumb and appear as notes, not failures.
+- The earned schedule citation (Lipke, 2003) was written from memory and not re-checked against the source.
+- Neither page is a certified earned value management system, and neither produces contract deliverables.
+
+## Exact next step
+1. Arya decides on publication. On approval: create the public repository `ashinde8513/baseline`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open both live pages and check that the sample renders with no console errors, then add the Baseline card to resonance-ventures.com.
+2. Open `index.html` and `schedule.html` from Finder in Chrome and Safari to confirm the offline path. On each page load its template from `samples/`, download one CSV and open the print preview.
+3. Try each page on an export with the real column layout but non-sensitive numbers: a time-phased cost export for `index.html`, and a Microsoft Project or P6 task export for `schedule.html`. Record any header that is not recognized and add it as an alias with a test.
+4. Next feature, if wanted: accept the `bac` column as the budget in a time-phased file that stops at the status period, and accept a wide export (one column per month) in the paste box so the Power Query step in the README is no longer needed.
+
+## Recent sessions
+<!-- SESSIONS:newest-first -->
+### 2026-12-04 — Claude — Review, fixes and local commit
+- Ran an independent code review and a browser pass on each page and fixed the findings. On the earned value page: a file with one period and both current and cumulative columns is read as a snapshot, Total rows are left out, numbers with a decimal comma or two signs are refused, more header and period forms are read, a workbook is refused with a hint, and a `bac` column that disagrees with the BCWS in the file raises a warning. On the schedule page: BEI lists the tasks with no baseline finish and says when they are the cause, a failing value never prints equal to its goal, a predecessor such as `1+3d` is read, and the Resources check reports no data when the file has no durations.
+- Renamed the invented sample to Dunlin-2, because its first name matched a real satellite program. Corrected two citations: the realism test cites item 5.12 only, and the level-of-effort share is described as a rule of thumb.
+- Charts now redraw on a timer when an embedded frame is sized after the script has run.
+
+### 2026-12-04 — Claude — First build
+- Wrote `index.html`, `schedule.html`, both test files, the sample generators and CSV files, the input templates, `README.md`, `docs/schedule-method.md`, `LICENSE`, `.gitignore` and `.github/workflows/test.yml`.
+- Departures from the build spec on the earned value page: one scrolling page with a section jump bar and no tabs; a work package's EAC is the value at or before the status period; quadrant and band names sit outside the plots; downloads and printing are hidden inside a frame.

@@ -1,0 +1,6 @@
+wbs,name,control_account,control_account_name,cam,obs,element,evt,period,bcws,bcwp,acwp,bcws_hours,bcwp_hours,acwp_hours,eac
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-01,10000,9000,9800,80,72,76,40500
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-02,20000,21000,20500,160,168,159,40500
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,2026-03,10000,,,80,,,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,2026-02,15000,15000,15600,,,,45600
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,2026-03,30000,,,,,,

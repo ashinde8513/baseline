@@ -1,0 +1,7 @@
+id,name,type,duration,baseline_duration,baseline_start,baseline_finish,start,finish,actual_start,actual_finish,percent_complete,remaining_duration,predecessors,constraint_type,constraint_date,total_float,resources
+1,Design phase,Summary,50,45,2026-01-05,2026-03-06,2026-01-05,2026-03-13,2026-01-05,,,,,,,,
+2,Kickoff,Milestone,0,0,2026-01-05,2026-01-05,2026-01-05,2026-01-05,2026-01-05,2026-01-05,100,0,,,,0,
+3,Write requirements,Task,20,20,2026-01-05,2026-01-30,2026-01-05,2026-01-30,2026-01-05,2026-01-30,100,0,2,,,0,Engineer
+4,Build prototype,Task,20,15,2026-02-02,2026-02-20,2026-02-02,2026-02-27,2026-02-02,,50,10,3,,,0,Technician
+5,Test prototype,Task,10,10,2026-02-23,2026-03-06,2026-03-02,2026-03-13,,,0,10,4FS+2d,Finish No Later Than,2026-03-20,3,Test engineer
+6,Design review,Milestone,0,0,2026-03-06,2026-03-06,2026-03-13,2026-03-13,,,0,0,5,,,3,

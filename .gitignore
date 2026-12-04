@@ -1,0 +1,6 @@
+.DS_Store
+# Data files dropped beside the page are never committed. The invented samples live in samples/.
+/*.csv
+/*.tsv
+/*.xlsx
+/*.xls
