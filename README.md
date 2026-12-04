@@ -30,7 +30,9 @@ Copy any draft, copy all drafts, copy the table for Excel, download the table as
 
 ## Run it
 
-Open `index.html` in a browser. That is the whole install. It works offline, from a file share or from any static host.
+To try it without installing anything, open the hosted [earned value page](https://ashinde8513.github.io/baseline/) or the hosted [schedule health page](https://ashinde8513.github.io/baseline/schedule.html). GitHub Pages serves them from this repository's `main` branch, and both open with the invented sample program. Read [Using this with work data](#using-this-with-work-data) before you load anything of your own.
+
+To run your own copy, open `index.html` in a browser. That is the whole install. It works offline, from a file share or from any static host.
 
 The sample program loads by default, so the page is never empty. Select **Load your data** to paste rows from Excel, paste a CSV, choose a file, or drop a file anywhere on the page.
 

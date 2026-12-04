@@ -8,7 +8,7 @@ Last updated: 2026-12-04
 - The schedule health page reads a task export (CSV or pasted cells), builds the network, computes float when the file has none, scores the DCMA 14-point checks with a drill-down to the failing tasks, and writes a short summary. Its method notes are in `docs/schedule-method.md`.
 - Everything runs in the browser tab. The pages have no dependencies, no network code and no storage code, and a Content-Security-Policy meta tag blocks network requests.
 - The invented sample program, the Dunlin-2 satellite bus, loads by default on both pages. `samples/make-dunlin.js` regenerates `samples/dunlin-evm.csv` and the copy embedded in `index.html`. `samples/make-schedule.js` does the same for `samples/schedule-dunlin.csv` and `schedule.html`. Both generators leave the files byte-identical when nothing changed.
-- The folder is a local git repository on `main` with no remote. Nothing has been pushed or published. Publication (a public GitHub repository, GitHub Pages and a card on resonance-ventures.com) waits for the owner's approval.
+- Baseline is public. The source is at https://github.com/ashinde8513/baseline, and GitHub Pages serves `main` at https://ashinde8513.github.io/baseline/ (earned value) and https://ashinde8513.github.io/baseline/schedule.html (schedule health). The portfolio site resonance-ventures.com lists it with a card.
 - Private demo copies of both pages are kept outside this repository. They are the same files with the Content-Security-Policy line removed, because their host sets its own.
 
 ## Validation (2026-12-04)
@@ -19,7 +19,8 @@ Last updated: 2026-12-04
 - Offline check: both pages were opened from `file://` in headless Chrome with name resolution blocked. The sample rendered with its charts and nothing was logged.
 - Print check: both pages were printed to PDF from headless Chrome (18 landscape pages and 11 portrait pages). The text holds no NaN or undefined and no buttons, and the pages that were looked at are usable as a handout. Each variance draft now prints whole on one page.
 - Sources read before citing: GAO-20-195G for the independent estimate formulas and the rule of thumb on TCPI against CPI, and the CMS earned value measures guide for the 0/100 and 50/50 methods. The 0.10 gap between CPI and TCPI to EAC is cited to DCMA-EA PAM 200.1 (October 2012), item 5.12.
-- Not verified: a double-click from Finder in desktop Chrome and Safari; a real file download; the real print dialog; the primary clipboard call (the fallback was the one seen to work); Safari and Firefox; the private demo copies inside their host's viewer; the GitHub workflow, which has never run; the Power Query steps in the README; the Microsoft Project and Primavera P6 export steps in `docs/schedule-method.md`; the text of PAM 200.1 beyond the item 5.12 heading, including the form of the BEI denominator, which was written from memory; the dcma.mil and acq.osd.mil links, which refuse automated readers.
+- Published copy: the `test` workflow passed on GitHub on the first published commit (81 of 81 tests). Both hosted pages are byte-identical to `index.html` and `schedule.html` here. Each was opened in a browser at its public address: the sample rendered, the charts were drawn and nothing was logged.
+- Not verified: a double-click from Finder in desktop Chrome and Safari; a real file download; the real print dialog; the primary clipboard call (the fallback was the one seen to work); Safari and Firefox; the private demo copies inside their host's viewer; the Power Query steps in the README; the Microsoft Project and Primavera P6 export steps in `docs/schedule-method.md`; the text of PAM 200.1 beyond the item 5.12 heading, including the form of the BEI denominator, which was written from memory; the dcma.mil and acq.osd.mil links, which refuse automated readers.
 
 ## Known limits
 - Periods are calendar months. Weekly periods and fiscal calendars that do not follow calendar months are not supported.
@@ -40,10 +41,9 @@ Last updated: 2026-12-04
 - Neither page is a certified earned value management system, and neither produces contract deliverables.
 
 ## Exact next step
-1. The owner decides on publication. On approval: create the public repository `ashinde8513/baseline`, push `main`, confirm the `test` workflow passes on GitHub, turn on GitHub Pages for `main`, open both live pages and check that the sample renders with no console errors, then add the Baseline card to resonance-ventures.com.
-2. Open `index.html` and `schedule.html` from Finder in Chrome and Safari to confirm the offline path. On each page load its template from `samples/`, download one CSV and open the print preview.
-3. Try each page on an export with the real column layout but non-sensitive numbers: a time-phased cost export for `index.html`, and a Microsoft Project or P6 task export for `schedule.html`. Record any header that is not recognized and add it as an alias with a test.
-4. Next feature, if wanted: accept the `bac` column as the budget in a time-phased file with several periods that stops at the status period, and accept a wide export (one column per month) in the paste box so the Power Query step in the README is no longer needed.
+1. Open `index.html` and `schedule.html` from Finder in Chrome and Safari to confirm the offline path. On each page load its template from `samples/`, download one CSV and open the print preview. Repeat the download and the print preview on the hosted pages.
+2. Try each page on an export with the real column layout but non-sensitive numbers: a time-phased cost export for `index.html`, and a Microsoft Project or P6 task export for `schedule.html`. Record any header that is not recognized and add it as an alias with a test.
+3. Next feature, if wanted: accept the `bac` column as the budget in a time-phased file with several periods that stops at the status period, and accept a wide export (one column per month) in the paste box so the Power Query step in the README is no longer needed.
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
@@ -52,6 +52,7 @@ Last updated: 2026-12-04
 - Also fixed: a work package with no `bac` in a snapshot takes its BCWS to date and is named in a note; the BAC check and the BAC warning accept equal budgets on element lines under either reading; a negative index prints the same minus sign as money and percent; the BEI evidence lists tasks finished after the status date.
 - The total-row note now gives the row numbers it left out.
 - A fifth review caught the first version of the bracketed-WBS rule taking unrelated columns such as `Level (WBS)` as the id. Only a column already read as a name can stand in now, and two of them are refused.
+- Published the same day: the repository is public, the `test` workflow passed on GitHub and GitHub Pages serves both pages. The card on resonance-ventures.com links to them.
 
 ### 2026-12-04 — Claude — Second and third review rounds
 - The third review found that the second round had gone too far in three places, now corrected: only `(BAC)` corrects a budget header and any other parenthetical is set aside (`Planned Value (Month)` is planned value again); a one-period file is a snapshot only when every row has a `bac`; a row with its own WBS id is never dropped as a total for its name. Also fixed: the BAC data check compares a repeated budget once per work package, a snapshot with the same budget on every element row says so, the BEI headline counts only finishes up to the status date, and percent, index and signed amounts that round to zero carry no sign.
