@@ -11,7 +11,7 @@
    PICTURE cumulative task finishes: the plan in blue, what really finished in aqua, the forecast dashed on to the end
    COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind the verdict; plan blue, actual aqua; red and green only for status, each with a mark and a word
    TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
-   LAYOUT top bar; settings row; verdict slab left + finish curve right; the 14 checks; task table; method. Stacks under 900px */
+   LAYOUT top bar; settings row; verdict slab left + finish curve right; the 14 checks; task table; method. Stacks under 900px */[hidden]{display:none!important}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--amber:light-dark(#a66a00,#e2a83a);--green:light-dark(#1d7a46,#5cc28a);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--earn:light-dark(#00876c,#00a888);--grid:light-dark(#eceef1,#242a32)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -728,7 +728,7 @@ const SH = (() => {
     const bei = finished.length / den, beiShow = shown(bei, bei >= 0.95, 0.95), noBase = unbased.filter(t => t.af == null);
     put('bei', 'Baseline execution index', 'Tasks finished ÷ tasks the baseline said would be finished by now.', '0.95 or more',
       na ? {na} : {ok: bei >= 0.95, value: bei, show: beiShow,
-        brief: noBase.length && due.filter(t => t.af != null).length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
+        brief: noBase.length && due.filter(t => t.af != null && t.af <= status).length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
         note: `${plural(finished.length, 'task')} complete ÷ ${due.length} baselined to finish by ${fmt(status)}${unbased.length ? `, plus ${unbased.length} with no baseline finish` : ''}.`,
         tasks: [...due.filter(t => t.af == null).map(t => hit(t, `Baselined to finish ${fmt(t.bf)}, not finished`)), ...noBase.map(t => hit(t, 'No baseline finish, so it counts as due'))]});
 

@@ -11,7 +11,7 @@
    PICTURE the S-curve: plan, earned value and actual cost to the status date, projected on to the estimate at completion
    COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind the verdict; plan blue, earned aqua, actual orange; red, amber and green only for status
    TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
-   LAYOUT top bar; settings row; verdict slab left + S-curve right; trend and bullseye; Format 1 table and detail; variance drafts; forecast; data checks; budget; method. Stacks under 900px */
+   LAYOUT top bar; settings row; verdict slab left + S-curve right; trend and bullseye; Format 1 table and detail; variance drafts; forecast; data checks; budget; method. Stacks under 900px */[hidden]{display:none!important}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--amber:light-dark(#9a6200,#e2a83a);--green:light-dark(#1d7a46,#5cc28a);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--earn:light-dark(#00876c,#00a888);--cost:light-dark(#d9561a,#e76624);--grid:light-dark(#eceef1,#242a32)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -164,7 +164,7 @@ body.drag::after{content:"Drop the file to analyze it";position:fixed;inset:12px
 @media(max-width:400px){.scroll table th:first-child{min-width:112px}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 @page{size:landscape;margin:12mm}
-@media print{:root,:root[data-theme]{color-scheme:light}.top .cta,.jump,.controls,.acts,.btn,.tedit,dialog,.tip,.pages,.inputs{display:none!important}.band{padding-block:10px;padding-inline:0}.scroll{overflow:visible;border:0}.scroll table th:first-child{position:static;min-width:150px}table{font-size:10px}th,td{padding:3px 4px}.var,.pane,.slab{break-inside:avoid}body{padding:0}.key,.meter,.meter i,.slab,.kpi,.draft{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{:root,:root[data-theme]{color-scheme:light}.top .cta,.jump,.controls,.acts,.btn,.tedit,dialog,.tip,.pages,.inputs{display:none!important}.band{padding-block:10px;padding-inline:0}.scroll{overflow:visible;border:0}.scroll table th:first-child{position:static;min-width:150px}table{font-size:10px}th,td{padding:3px 4px}.var,.pane,.slab{break-inside:avoid}.var summary{min-height:0;padding:4px 0}.draft{font-size:11.5px;line-height:1.45;max-width:none;padding:8px 12px;margin:6px 0}body{padding:0}.key,.meter,.meter i,.slab,.kpi,.draft{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -496,9 +496,9 @@ function money(v, d = 2) {
   if (a >= 999.5e3) return `${s}$${(a / 1e6).toFixed(d)}M`;
   return a >= 9999.5 ? `${s}$${Math.round(a / 1e3)}K` : `${s}$${Math.round(a).toLocaleString('en-US')}`;   // whole dollars below $10K: $1,500 must not read as $2K
 }
-const signed = (v, d) => v == null ? 'n/a' : (v > 0 ? '+' : '') + money(v, d);
-const pct = (v, d = 1) => v == null ? 'n/a' : `${v < 0 ? MINUS : ''}${Math.abs(v * 100).toFixed(d)}%`;
-const idx = v => v == null ? 'n/a' : v.toFixed(2);
+const signed = (v, d) => { if (v == null) return 'n/a'; const m = money(v, d); return v > 0 && m !== '$0' ? '+' + m : m; };   // nor does a variance that rounds to zero
+const pct = (v, d = 1) => { if (v == null) return 'n/a'; const t = Math.abs(v * 100).toFixed(d); return `${v < 0 && +t ? MINUS : ''}${t}%`; };
+const idx = v => v == null ? 'n/a' : (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const periodLabel = (p, short) => p ? `${MON[+p.slice(5, 7) - 1]} ${short ? p.slice(2, 4) : p.slice(0, 4)}` : '';
 const addMonths = (p, n) => { const t = +p.slice(0, 4) * 12 + +p.slice(5, 7) - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
@@ -527,9 +527,9 @@ function parseTable(text) {   // CSV or tab-separated (straight from Excel), quo
 function parseNum(s) {   // number, null for blank, NaN for anything else
   let t = String(s ?? '').trim();
   if (t === '') return null;
-  if (/\d\s+\d/.test(t) && !/^\D*\d{1,3}(\s\d{3})+(\.\d*)?\D*$/.test(t)) return NaN;   // a space only as a thousands separator: "1 234" reads, "1 5" is two numbers
+  if (/\d\s+\d/.test(t) && !/^\D*\d{1,3}(\s+\d{3})+(\.\d*)?\D*$/.test(t)) return NaN;   // a space only as a thousands separator: "1 234" reads, "1 5" is two numbers
   t = t.replace(/[$\s]/g, '');   // a lone "$" is junk, but "$ -" is how an accounting format writes nothing
-  if (/^(\(?[-–—]\)?|n\/?a|null|none)$/i.test(t)) return null;
+  if (/^(\([-–—]\)|[-–—]|n\/?a|null|none)$/i.test(t)) return null;
   let signs = 0, per = false;   // parentheses, a leading minus and a trailing minus each mark a negative: two of them is a typo
   if (/^\(.*\)$/.test(t)) { signs++; t = t.slice(1, -1); }
   t = t.replace(/^[−–]/, '-');
@@ -586,14 +586,16 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
     return null;
   };
   // A percent column is never a dollar measure: "Earned (%)", "BCWP %". Then the whole header, then without any (...) so "Planned Value (PV)"
-  // reads. The parenthetical is never read alone, but it can correct the rest: "Budget (BAC)" is BAC, not BCWS. Two different measures are not guessed.
+  // reads. The parenthetical is never read alone. One parenthetical corrects the rest: "Budget (BAC)" is BAC, not BCWS. Two different measures are not guessed.
   const s = String(h ?? '');
   if (s.includes('%') || /\b(pct|percent|percentage)\b/.test(norm(s))) return null;
   const full = one(norm(s));
   if (full || !s.includes('(')) return full;
   const a = one(norm((s.match(/\([^)]*\)/g) || []).join(' '))), b = one(norm(s.replace(/\([^)]*\)/g, ' ')));
   const base = f => f.replace(/^(cum|cur)_|_hours$/g, '');   // "Current Month Actual Cost (AC)": the same measure, so the qualifier stays
-  return a && b && base(a) !== base(b) ? (a in ALIASES ? a : null) : b;
+  if (!a || !b || base(a) === base(b)) return b;
+  if (a === 'bac' && base(b) === 'bcws') return 'bac';
+  return base(a) in MEASURES && base(b) in MEASURES ? null : b;   // "Planned Value (Month)" is still planned value
 }
 // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total". A name such as "Total station survey" is kept.
 const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
@@ -613,13 +615,14 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   });
   const has = f => map[f] != null, cellOf = (r, f) => map[f] == null ? '' : r.cells[map[f]] ?? '';
   const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
-  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
+  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || !cellOf(r, 'wbs') && TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
   if (!data.length) return none;
   const three = p => ['bcws', 'bcwp', 'acwp'].every(m => has(p + m)), both = has('period') && three('cur_') && three('cum_');
   const pers = new Set(has('period') ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
-  // One period is a snapshot with a date on it when the file has current and cumulative columns, or to-date values and a bac column.
-  // Read as time-phased, such a file would take its to-date BCWS as the whole budget.
-  const snap = pers.size === 1 && !pers.has(null) && (both || has('bac') && (three('cum_') || three('')));
+  // One period is a snapshot with a date on it when the file has current and cumulative columns, or to-date values and a bac on every row.
+  // Read as time-phased, such a file would take its to-date BCWS as the whole budget. A blank bac would drop that row's budget, so it stays time-phased.
+  const everyBac = () => data.every(r => Number.isFinite(parseNum(cellOf(r, 'bac'))));
+  const snap = pers.size === 1 && !pers.has(null) && (both || has('bac') && (three('cum_') || three('')) && everyBac());
   const A = has('period') && !snap;
   const col = (m, order) => order.map(p => p + m).find(has);
   const order = A ? ['', 'cur_', 'cum_'] : ['cum_', ''];
@@ -635,7 +638,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     errors.push({msg: `BCWS, BCWP and ACWP are read from "${head[map[M.s]]}", "${head[map[M.p]]}" and "${head[map[M.a]]}", which mix cumulative and per-period values.`, fix: 'All three must be current-period or all three cumulative. Rename or remove columns so they match.'});
   if (errors.length) return {errors, warnings, raw: null};
   if (snap) warnings.push(both ? 'The file has one period and both current and cumulative columns, so it was read as a snapshot.'
-    : 'The file has one period and a bac column, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.');
+    : 'The file has one period and a bac on every row, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.');
   else if (both) warnings.push("The cumulative columns were not used: the file also has current-period columns, read as each period's value.");
   if (!A && !snap && !has('cum_bcws')) warnings.push('There is no period column, so BCWS, BCWP and ACWP were read as cumulative to date.');
 
@@ -671,6 +674,12 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     }
   }
   if (errors.length) return {errors, warnings, raw: null};
+  if (!A) {
+    const by = new Map();
+    for (const l of leaves.values()) by.set(l.wbs, [...(by.get(l.wbs) || []), l.bac]);
+    const rep = [...by].filter(([, v]) => v.length > 1 && v[0] && v.every(x => x === v[0])).map(([w]) => w);
+    if (rep.length) warnings.push(`${rep.length} work package${rep.length > 1 ? 's carry' : ' carries'} the same bac on every element row (${rep.slice(0, 3).join(', ')}${rep.length > 3 ? ' and others' : ''}). Each row's bac was read as that row's own budget. If it is the work package budget repeated, keep it on one row only: BAC is overstated otherwise.`);
+  }
   if (dupes) warnings.push(`${dupes} repeated row${dupes > 1 ? 's' : ''} for the same work package, element and period ${dupes > 1 ? 'were' : 'was'} added together.`);
   if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out: totals are computed from the work packages.`);
   if (ignored.length) warnings.push(`Columns not used: ${ignored.join(', ')}.`);
@@ -844,7 +853,15 @@ function integrity(model) {   // cost-side data checks, each listing the offendi
   add('earned-over-budget', 'Earned value stays within the budget', 'A work package cannot earn more than its budget at completion.',
       wps.filter(w => w.x.cum.p > w.x.bac + 0.5).map(w => it(w, `BCWP ${f(w.x.cum.p)} against BAC ${f(w.x.bac)}`)));
   add('bac-column', 'The BAC column matches the time-phased budget', 'A stated BAC should equal the sum of BCWS over all periods.',
-      model.leaves.filter(l => A && l.bacGiven != null && Math.abs(l.bacGiven - l.x.bac) > 1).map(l => ({id: l.wbs, name: l.name, detail: `BAC column ${f(l.bacGiven)}, time-phased BCWS ${f(l.x.bac)}`})),
+      (() => {   // a budget repeated on each element line of a work package is compared once, with the work package's BCWS
+        const by = new Map(), bad = [];
+        for (const l of model.leaves) if (A && l.bacGiven != null) by.set(l.wbs, [...(by.get(l.wbs) || []), l]);
+        for (const g of by.values()) {
+          const pairs = g.length > 1 && g.every(l => l.bacGiven === g[0].bacGiven) ? [[g[0], g.reduce((t, l) => t + l.x.bac, 0)]] : g.map(l => [l, l.x.bac]);
+          for (const [l, bcws] of pairs) if (Math.abs(l.bacGiven - bcws) > 1) bad.push({id: l.wbs, name: l.name, detail: `BAC column ${f(l.bacGiven)}, time-phased BCWS ${f(bcws)}`});
+        }
+        return bad;
+      })(),
       {na: !A ? 'A snapshot has no time-phased budget to compare.' : !has.bac ? 'The file has no BAC column.' : ''});
   add('cost-no-earned', 'Every actual cost has earned value behind it', 'Cost with no earned value usually means work was booked to the wrong place or progress was not claimed.',
       wps.filter(w => w.x.bac > 0 && w.x.cum.a > 0.5 && Math.abs(w.x.cum.p) < 0.5).map(w => it(w, `ACWP ${f(w.x.cum.a)}, BCWP zero`)));

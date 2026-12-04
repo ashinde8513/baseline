@@ -325,6 +325,11 @@ test('BEI names missing baselines when they drive the result', () => {
   // 4 has no baseline. BEI is 2 ÷ (2 + 1) = 0.67, and only 1 of the 2 due tasks is finished, so the missing baseline is not named as the cause.
   const early = check(run(['id,name,baseline_finish,actual_finish', '1,A,2026-06-05,2026-06-05', '2,B,2026-06-12,', '3,C,2026-07-15,2026-06-20', '4,D,,'].join('\n'), {status: D('2026-06-30')}), 'bei');
   assert.deepEqual([early.show, early.brief, ids(early)], ['0.67', 'work is finishing behind the baseline (BEI 0.67)', ['2', '4']]);
+  // A finish after the status date does not count as finished, here or in the index: 20 tasks due in June all finish on 15 July,
+  // and 1 task has no baseline. BEI is 0 ÷ 21, and the cause is the late work, not the one missing baseline.
+  const late = ['id,name,baseline_finish,actual_finish', ...Array.from({length: 20}, (_, i) => `${i + 1},T${i + 1},2026-06-10,2026-07-15`), '21,No baseline,,'].join('\n');
+  const lateBei = check(run(late, {status: D('2026-06-30')}), 'bei');
+  assert.deepEqual([lateBei.show, lateBei.brief], ['0.00', 'work is finishing behind the baseline (BEI 0.00)']);
   assert.equal(behind.tasks[0].why, 'Baselined to finish 12 Jun 2026, not finished');
 });
 

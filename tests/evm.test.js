@@ -612,6 +612,8 @@ test('formatting: money, percent, index and the CSV formula guard', () => {
   assert.equal(B.money(999499), '$999K'); assert.equal(B.money(999500), '$1.00M'); assert.equal(B.money(20136), '$20K'); assert.equal(B.money(999), '$999');
   assert.equal(B.money(0), '$0'); assert.equal(B.money(2.5e9), '$2.50B'); assert.equal(B.money(null), 'n/a');
   assert.equal(B.money(-0.4), '$0'); assert.equal(B.money(-0.5), '−$1');   // an amount that rounds to zero carries no minus sign
+  assert.deepEqual([B.signed(0.4), B.signed(-0.4), B.signed(0.6), B.signed(-0.6)], ['$0', '$0', '+$1', '−$1']);
+  assert.deepEqual([B.pct(-0.0004), B.pct(-0.0006), B.pct(0.0004), B.idx(-0.001), B.idx(-0.006)], ['0.0%', '−0.1%', '0.0%', '0.00', '-0.01']);
   // Below $10K every dollar shows: rounded to thousands, $1,500 would read as $2K and $1,400 as $1K.
   assert.equal(B.money(1500), '$1,500'); assert.equal(B.money(-1400), '−$1,400'); assert.equal(B.money(9999), '$9,999'); assert.equal(B.money(9999.5), '$10K');
   assert.equal(B.signed(16200), '+$16K'); assert.equal(B.signed(-297000), '−$297K'); assert.equal(B.signed(0), '$0'); assert.equal(B.signed(null), 'n/a');
@@ -736,6 +738,7 @@ test('total rows are left out and counted', () => {
   for (const w of ['Totalizer', 'Total cost', 'T1', '1.1 Totalizer']) assert.equal(rows(w), 2, w);
   const named = ok('wbs,name,bcws,bcwp,acwp,bac\n1,Design,100,90,95,200\n,Totals,100,90,95,200\n2,Total station survey,50,50,40,50\n');
   assert.deepEqual(named.raw.leaves.map(l => l.wbs), ['1', '2']);   // "Totals" as a name goes; "Total station survey" stays
+  assert.equal(ok('wbs,name,bcws,bcwp,acwp,bac\n1.1,Total,1,1,1,1\n1.2,Totals,1,1,1,1\n').raw.count, 2);   // a row with its own WBS id is never dropped for its name
   // A file of nothing but total rows has no data.
   assert.match(B.load('wbs,bcws,bcwp,acwp,bac\nTotal,1,1,1,1\n').errors[0].msg, /No data rows/);
 });
@@ -748,7 +751,8 @@ test('parseNum takes commas only as thousands separators, one sign marker, and f
   assert.equal(B.parseNum('(-)'), null);   // and how some write it in parentheses
   // A space is read only as a thousands separator. "1 5" is two numbers, not 15.
   near(B.parseNum('1 234 567.5'), 1234567.5, 1e-9, '1 234 567.5'); near(B.parseNum('(1 234)'), -1234, 1e-12, '(1 234)');
-  for (const junk of ['1 5', '12 34', '1 2345', '1234 567', '1 234,5']) assert.ok(Number.isNaN(B.parseNum(junk)), junk);
+  near(B.parseNum('1  234'), 1234, 1e-12, 'two spaces');
+  for (const junk of ['1 5', '12 34', '1 2345', '1234 567', '1 234,5', '(-', '-)']) assert.ok(Number.isNaN(B.parseNum(junk)), junk);
   const r = B.load('wbs,period,bcws,bcwp,acwp\n1,2026-01,"12,5",1,1\n');
   assert.deepEqual(r.errors.map(e => [e.row, e.col, e.msg]), [[2, 'bcws', '"12,5" is not a number.']]);
   assert.match(r.errors[0].fix, /point for decimals/);
@@ -757,11 +761,16 @@ test('parseNum takes commas only as thousands separators, one sign marker, and f
 test('headers with a parenthetical or a "current month" qualifier resolve; a parenthetical alone never does', () => {
   const want = {'Planned Value (PV)': 'bcws', 'Earned Value (EV)': 'bcwp', 'Actual Cost (AC)': 'acwp', 'Budgeted Cost of Work Scheduled (BCWS)': 'bcws', 'Latest Revised Estimate (LRE)': 'eac',
                 'Cum BCWS (hours)': 'cum_bcws_hours', 'Current Month BCWS': 'cur_bcws', 'Cur Mo BCWS': 'cur_bcws', 'Current Month Actual Cost (AC)': 'cur_acwp',
-                'Budget (BAC)': 'bac', 'Budget at Completion (BAC)': 'bac', 'ACWP (cum)': 'cum_acwp'};   // "Budget" alone is BCWS: the (BAC) corrects it
+                'Budget (BAC)': 'bac', 'Budget at Completion (BAC)': 'bac', 'ACWP (cum)': 'cum_acwp',   // "Budget" alone is BCWS: the (BAC) corrects it
+                // Any other parenthetical is set aside, even when it is a column name on its own.
+                'Planned Value (Month)': 'bcws', 'Earned Value (Date)': 'bcwp', 'Actual Cost (Period End)': 'acwp', 'Planned Value (EAC)': 'bcws', 'EAC (Budget)': 'eac',
+                'WBS ID (Description)': 'wbs', 'WBS (Work Package)': 'wbs', 'CAM (Name)': 'cam', 'Control Account Name (Title)': 'caName'};
   for (const [header, field] of Object.entries(want)) assert.equal(B.resolveHeader(header), field, header);
   for (const other of ['Notes (budget)', 'Comments (EAC)', 'Current Month']) assert.equal(B.resolveHeader(other), null, other);
   // Two different measures in one header are not guessed at, and a percent column is never read as dollars.
-  for (const other of ['BCWS (BCWP)', 'EAC (Budget)', 'Earned (%)', 'BCWP %', '% Complete', 'Percent Complete', 'Pct_Earned', 'Earned Value (pct)']) assert.equal(B.resolveHeader(other), null, other);
+  for (const other of ['BCWS (BCWP)', 'Earned (%)', 'BCWP %', '% Complete', 'Percent Complete', 'Pct_Earned', 'Earned Value (pct)']) assert.equal(B.resolveHeader(other), null, other);
+  const month = ok('WBS,Period,Planned Value (Month),Earned Value (Month),Actual Cost (Month)\n1,2026-01,100,90,95\n1,2026-02,100,90,95\n');
+  assert.equal(month.raw.shape, 'A'); assert.equal(B.analyze(month.raw).total.m.cum.bcws, 200);   // 100 + 100: "(Month)" is not a second period column
   const pc = ok('wbs,bcws,bcwp,acwp,bac,BCWP %\n1,100,80,90,200,40%\n');
   assert.ok(pc.warnings.some(w => /BCWP %/.test(w)), 'the percent column is named as unused');
   assert.equal(B.analyze(pc.raw).total.m.cum.bcwp, 80);   // the dollar column, not the 0.40
@@ -830,7 +839,7 @@ test('one period with a bac column is a snapshot, whether the columns are cumula
   for (const head of ['wbs,period,Cum BCWS,Cum BCWP,Cum ACWP,bac', 'wbs,period,bcws,bcwp,acwp,bac']) {
     const r = ok(head + '\n1,2026-03,100,80,90,200\n');
     assert.equal(r.raw.shape, 'B', head);
-    assert.deepEqual(r.warnings, ['The file has one period and a bac column, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.'], head);
+    assert.deepEqual(r.warnings, ['The file has one period and a bac on every row, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.'], head);
     const t = B.analyze(r.raw).total.m;
     assert.deepEqual([t.bac, t.cum.bcws, t.cum.bcwp, t.cum.acwp], [200, 100, 80, 90], head);
     near(t.complete, 0.4, 1e-12, head); near(t.scheduled, 0.5, 1e-12, head); near(t.spent, 0.45, 1e-12, head);   // 80, 100 and 90 over 200
@@ -838,6 +847,24 @@ test('one period with a bac column is a snapshot, whether the columns are cumula
   // Two periods, or no bac column, is still a time-phased file.
   assert.equal(ok('wbs,period,bcws,bcwp,acwp,bac\n1,2026-02,50,40,45,200\n1,2026-03,50,40,45,200\n').raw.shape, 'A');
   assert.equal(ok('wbs,period,bcws,bcwp,acwp\n1,2026-03,100,80,90\n').raw.shape, 'A');
+  // A blank bac would drop that row's budget, so a file with any blank bac stays time-phased: BAC is the BCWS in the file, 500 + 800.
+  for (const [b1, b2] of [['', ''], ['1000', '']]) {
+    const r = ok(`wbs,name,period,bcws,bcwp,acwp,bac\n1.1,Design,2026-03,500,470,500,${b1}\n1.2,Build,2026-03,800,650,710,${b2}\n`);
+    assert.equal(r.raw.shape, 'A', `bac "${b1}" and "${b2}"`); assert.equal(B.analyze(r.raw).total.m.bac, 1300);
+  }
+});
+
+test('a snapshot with the same bac on every element row of a work package says so', () => {
+  // 1.1 carries 1,000 on its Labor and Material rows, 1.2 carries 2,000 on both. Read row by row BAC is 2 x 1,000 + 2 x 2,000 = 6,000.
+  // If those are work package budgets repeated, the true BAC is 3,000, so the page names the work packages and the fix.
+  const rows = '1.1,Labor,2026-03,300,250,260,1000\n1.1,Material,2026-03,200,150,160,1000\n1.2,Labor,2026-03,500,400,420,2000\n1.2,Material,2026-03,300,250,240,2000\n';
+  const r = ok('wbs,element,period,bcws,bcwp,acwp,bac\n' + rows);
+  assert.equal(r.raw.shape, 'B');
+  assert.equal(r.warnings[1], "2 work packages carry the same bac on every element row (1.1, 1.2). Each row's bac was read as that row's own budget. If it is the work package budget repeated, keep it on one row only: BAC is overstated otherwise.");
+  assert.equal(B.analyze(r.raw).total.m.bac, 6000);
+  // The same holds with no period column. Different budgets on the element rows raise nothing.
+  assert.match(ok('wbs,element,bcws,bcwp,acwp,bac\n1.1,Labor,300,250,260,1000\n1.1,Material,200,150,160,1000\n').warnings.join(' '), /^.*1 work package carries the same bac on every element row \(1\.1\)/);
+  assert.ok(!ok('wbs,element,bcws,bcwp,acwp,bac\n1.1,Labor,300,250,260,600\n1.1,Material,200,150,160,400\n').warnings.some(w => /same bac/.test(w)));
 });
 
 test('a bac column well above the BCWS in a time-phased file is called out', () => {
@@ -853,6 +880,9 @@ test('a bac column well above the BCWS in a time-phased file is called out', () 
   assert.deepEqual(two(1004), []);
   assert.deepEqual(two(900), []);
   // A work package budget repeated on each of its element lines is counted once: 1,000 against BCWS of 300 + 200 + 300 + 200 = 1,000.
+  const repeated = bac => model(`wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,300,90,95,${bac}\n1,Material,2026-01,200,90,95,${bac}\n1,Labor,2026-02,300,90,95,${bac}\n1,Material,2026-02,200,90,95,${bac}\n`);
+  assert.equal(check(repeated(1000), 'bac-column').level, 'pass');   // not 1,000 against 600 and again against 400
+  assert.deepEqual(check(repeated(900), 'bac-column').items, [{id: '1', name: '', detail: 'BAC column $900, time-phased BCWS $1,000'}]);
   assert.deepEqual(model('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,300,90,95,1000\n1,Material,2026-01,200,90,95,1000\n1,Labor,2026-02,300,90,95,1000\n1,Material,2026-02,200,90,95,1000\n').warnings, []);
   assert.deepEqual(model('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,2000\n').warnings, []);
   assert.deepEqual(model('wbs,period,bcws,bcwp,acwp\n1,2026-01,1000,90,95\n').warnings, []);
