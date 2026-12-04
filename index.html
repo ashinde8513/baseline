@@ -491,7 +491,7 @@ const first = (g, k) => (g.find(l => l[k]) || {})[k] || '';
 // ---------- formatting, shared by the page and the report drafts ----------
 function money(v, d = 2) {
   if (v == null) return 'n/a';
-  const a = Math.abs(v), s = v < 0 ? MINUS : '';
+  const a = Math.abs(v), s = v < 0 && Math.round(a) ? MINUS : '';   // an amount that rounds to zero carries no sign
   if (a >= 999.5e6) return `${s}$${(a / 1e9).toFixed(2)}B`;
   if (a >= 999.5e3) return `${s}$${(a / 1e6).toFixed(d)}M`;
   return a >= 9999.5 ? `${s}$${Math.round(a / 1e3)}K` : `${s}$${Math.round(a).toLocaleString('en-US')}`;   // whole dollars below $10K: $1,500 must not read as $2K
@@ -527,8 +527,9 @@ function parseTable(text) {   // CSV or tab-separated (straight from Excel), quo
 function parseNum(s) {   // number, null for blank, NaN for anything else
   let t = String(s ?? '').trim();
   if (t === '') return null;
+  if (/\d\s+\d/.test(t) && !/^\D*\d{1,3}(\s\d{3})+(\.\d*)?\D*$/.test(t)) return NaN;   // a space only as a thousands separator: "1 234" reads, "1 5" is two numbers
   t = t.replace(/[$\s]/g, '');   // a lone "$" is junk, but "$ -" is how an accounting format writes nothing
-  if (/^(-|–|—|n\/?a|null|none)$/i.test(t)) return null;
+  if (/^(\(?[-–—]\)?|n\/?a|null|none)$/i.test(t)) return null;
   let signs = 0, per = false;   // parentheses, a leading minus and a trailing minus each mark a negative: two of them is a typo
   if (/^\(.*\)$/.test(t)) { signs++; t = t.slice(1, -1); }
   t = t.replace(/^[−–]/, '-');
@@ -584,10 +585,18 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
     for (const m in MEASURES) if (MEASURES[m].includes(rest)) return q + m + (hours ? '_hours' : '');
     return null;
   };
-  const s = String(h ?? '');   // the whole header first, then without any (...) so "Planned Value (PV)" reads; never the parenthetical alone
-  return one(norm(s)) || (s.includes('(') ? one(norm(s.replace(/\([^)]*\)/g, ' '))) : null);
+  // A percent column is never a dollar measure: "Earned (%)", "BCWP %". Then the whole header, then without any (...) so "Planned Value (PV)"
+  // reads. The parenthetical is never read alone, but it can correct the rest: "Budget (BAC)" is BAC, not BCWS. Two different measures are not guessed.
+  const s = String(h ?? '');
+  if (s.includes('%') || /\b(pct|percent|percentage)\b/.test(norm(s))) return null;
+  const full = one(norm(s));
+  if (full || !s.includes('(')) return full;
+  const a = one(norm((s.match(/\([^)]*\)/g) || []).join(' '))), b = one(norm(s.replace(/\([^)]*\)/g, ' ')));
+  const base = f => f.replace(/^(cum|cur)_|_hours$/g, '');   // "Current Month Actual Cost (AC)": the same measure, so the qualifier stays
+  return a && b && base(a) !== base(b) ? (a in ALIASES ? a : null) : b;
 }
-const TOTAL = /^(grand\s+)?(sub)?totals?$/i;
+// Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total". A name such as "Total station survey" is kept.
+const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
 const LABEL = {wbs: 'WBS', name: 'name', ca: 'control account', caName: 'control account name', cam: 'CAM', obs: 'organization', element: 'element of cost', evt: 'earned value technique', period: 'period', bac: 'BAC', eac: 'EAC', etc: 'ETC'};
 const fieldName = f => LABEL[f] || f.replace(/^cum_/, 'cumulative ').replace(/^cur_/, 'current ').replace(/_hours$/, ' hours').replace(/bcws|bcwp|acwp/, m => m.toUpperCase());
 function load(text) {   // -> {errors, warnings, raw}; raw is null when there are errors
@@ -604,11 +613,13 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   });
   const has = f => map[f] != null, cellOf = (r, f) => map[f] == null ? '' : r.cells[map[f]] ?? '';
   const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
-  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || !cellOf(r, 'wbs') && TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
+  const data = rows.slice(1).filter(r => !(TOTAL.test(cellOf(r, 'wbs')) || TOTAL.test(cellOf(r, 'name')))), totals = rows.length - 1 - data.length;
   if (!data.length) return none;
   const three = p => ['bcws', 'bcwp', 'acwp'].every(m => has(p + m)), both = has('period') && three('cur_') && three('cum_');
-  const pers = new Set(both ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
-  const snap = pers.size === 1 && !pers.has(null);   // one period with current and cumulative columns: a snapshot with a date on it
+  const pers = new Set(has('period') ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
+  // One period is a snapshot with a date on it when the file has current and cumulative columns, or to-date values and a bac column.
+  // Read as time-phased, such a file would take its to-date BCWS as the whole budget.
+  const snap = pers.size === 1 && !pers.has(null) && (both || has('bac') && (three('cum_') || three('')));
   const A = has('period') && !snap;
   const col = (m, order) => order.map(p => p + m).find(has);
   const order = A ? ['', 'cur_', 'cum_'] : ['cum_', ''];
@@ -623,9 +634,10 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   if (A && M.s && M.p && M.a && new Set([M.s, M.p, M.a].map(f => f.startsWith('cum_'))).size > 1)
     errors.push({msg: `BCWS, BCWP and ACWP are read from "${head[map[M.s]]}", "${head[map[M.p]]}" and "${head[map[M.a]]}", which mix cumulative and per-period values.`, fix: 'All three must be current-period or all three cumulative. Rename or remove columns so they match.'});
   if (errors.length) return {errors, warnings, raw: null};
-  if (snap) warnings.push('The file has one period and both current and cumulative columns, so it was read as a snapshot.');
+  if (snap) warnings.push(both ? 'The file has one period and both current and cumulative columns, so it was read as a snapshot.'
+    : 'The file has one period and a bac column, so it was read as a snapshot: BCWS, BCWP and ACWP were read as cumulative to date.');
   else if (both) warnings.push("The cumulative columns were not used: the file also has current-period columns, read as each period's value.");
-  if (!A && !has('cum_bcws')) warnings.push('There is no period column, so BCWS, BCWP and ACWP were read as cumulative to date.');
+  if (!A && !snap && !has('cum_bcws')) warnings.push('There is no period column, so BCWS, BCWP and ACWP were read as cumulative to date.');
 
   const leaves = new Map(); let dupes = 0;
   const num = (r, f) => {
@@ -637,7 +649,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   };
   for (const r of data) {
     const get = f => cellOf(r, f);
-    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, msg: 'Row has more cells than the header row.', fix: 'An unquoted comma inside a name shifts every column after it. Put the name in quotes or remove the comma.'}); continue; }
+    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, msg: 'Row has a value beyond the last named column.', fix: 'An unquoted comma inside a name shifts every column after it: put the name in quotes or remove the comma. If the value belongs to a column, give that column a header.'}); continue; }
     if (!get('wbs')) { errors.push({row: r.line, col: head[map.wbs], msg: 'The WBS cell is blank.', fix: 'Fill in the work package id or delete the row.'}); continue; }
     const key = get('wbs') + SEP + get('element');
     let l = leaves.get(key);
@@ -772,7 +784,9 @@ function analyze(raw, opts = {}) {
   const model = {shape: raw.shape, periods: P, si, last, status: A ? P[si] : null, mode, T, has: raw.has, leaves, gaps: raw.gaps, count: raw.count,
                  depth: Math.max(...leaves.map(l => l.wbs.split('.').length))};
   model.warnings = [];
-  const bacCol = leaves.reduce((t, l) => t + (l.bacGiven || 0), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
+  const byWbs = new Map();   // a budget repeated on every element row of a work package is counted once
+  for (const l of leaves) if (l.bacGiven != null) byWbs.set(l.wbs, [...(byWbs.get(l.wbs) || []), l.bacGiven]);
+  const bacCol = [...byWbs.values()].reduce((t, v) => t + (v.length > 1 && v.every(x => x === v[0]) ? v[0] : v.reduce((a, x) => a + x, 0)), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
   const usd = v => '$' + Math.round(v).toLocaleString('en-US');   // whole dollars: rounded to thousands, the two totals can read the same
   if (A && raw.has.bac && bacCol > bcwsAll * 1.005) model.warnings.push(`The bac column totals ${usd(bacCol)} but the BCWS in the file totals ${usd(bcwsAll)}. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.`);
   model.total = makeNode(model, 'total', 'total', leaves, {id: '', name: 'Total'});

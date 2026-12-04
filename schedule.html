@@ -487,7 +487,9 @@ const SH = (() => {
       t.preds = t.preds.map(p => {
         if (by.has(p.raw)) return {id: p.raw, type: 'FS', lag: 0};
         // "1+3d": a lag with no link type is finish-to-start, when the text before the sign is a task in the file.
-        const m = by.has(p.id) ? null : p.raw.match(/^(.+?)\s*([-+−])\s*(\d[\d.,]*\s*[a-z]*\s*\??)$/i), lag = m && by.has(m[1]) ? days(m[3]) : NaN;
+        // A minus needs a unit ("7-2d"): "1-20" is more likely the id of a task outside the file than a 20-day lead.
+        const m = by.has(p.id) ? null : p.raw.match(/^(.+?)\s*([-+−])\s*(\d[\d.,]*\s*[a-z]*\s*\??)$/i);
+        const lag = m && by.has(m[1]) && (m[2] === '+' || /[a-z]/i.test(m[3])) ? days(m[3]) : NaN;
         return Number.isNaN(lag) ? {id: p.id, type: p.type, lag: p.lag} : {id: m[1], type: 'FS', lag: m[2] === '+' ? lag : -lag};
       });
       for (const p of t.preds) {
@@ -726,7 +728,7 @@ const SH = (() => {
     const bei = finished.length / den, beiShow = shown(bei, bei >= 0.95, 0.95), noBase = unbased.filter(t => t.af == null);
     put('bei', 'Baseline execution index', 'Tasks finished ÷ tasks the baseline said would be finished by now.', '0.95 or more',
       na ? {na} : {ok: bei >= 0.95, value: bei, show: beiShow,
-        brief: noBase.length && finished.length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
+        brief: noBase.length && due.filter(t => t.af != null).length >= 0.95 * due.length ? `BEI is ${beiShow} because ${plural(noBase.length, 'task has', 'tasks have')} no baseline finish` : `work is finishing behind the baseline (BEI ${beiShow})`,
         note: `${plural(finished.length, 'task')} complete ÷ ${due.length} baselined to finish by ${fmt(status)}${unbased.length ? `, plus ${unbased.length} with no baseline finish` : ''}.`,
         tasks: [...due.filter(t => t.af == null).map(t => hit(t, `Baselined to finish ${fmt(t.bf)}, not finished`)), ...noBase.map(t => hit(t, 'No baseline finish, so it counts as due'))]});
 

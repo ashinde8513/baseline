@@ -50,7 +50,7 @@ The page reads two shapes and tells them apart by whether there is a period colu
 
 **B. Snapshot:** one row per work package with cumulative values and a `bac` column, like one page of a Format 1 report. Current-period columns are optional. Views that need history (the S-curve, the trends, the 3-period and 6-period estimates, earned schedule) show a short explanation instead. Template: `samples/evm-snapshot-template.csv`.
 
-Headers are matched without regard to case, spaces or punctuation, so `Control Account`, `control_account` and `CONTROL-ACCOUNT` are the same column. Text in parentheses is set aside when the rest of the header is a known column, so `Planned Value (PV)`, `Actual Cost (AC)` and `Latest Revised Estimate (LRE)` are read. A header is never matched on its parenthetical alone: `Notes (budget)` stays unused. Columns the page does not recognize are ignored and named in a note. Two columns that read as the same thing stop the load.
+Headers are matched without regard to case, spaces or punctuation, so `Control Account`, `control_account` and `CONTROL-ACCOUNT` are the same column. Text in parentheses is set aside when the rest of the header is a known column, so `Planned Value (PV)`, `Actual Cost (AC)` and `Latest Revised Estimate (LRE)` are read. A header is never matched on its parenthetical alone: `Notes (budget)` stays unused. The parenthetical can correct the rest: `Budget (BAC)` is read as BAC, not as BCWS. A header that names two different measures, such as `BCWS (BCWP)`, is not guessed at. A header with a percent sign or the word percent, such as `Earned (%)` or `BCWP %`, is never read as a dollar column. Columns the page does not recognize are ignored and named in a note. Two columns that read as the same thing stop the load.
 
 | Column | Also read as | Notes |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ A measure can carry a qualifier before or after it: `cum`, `cumulative`, `ctd`, 
 
 BCWS, BCWP and ACWP must all be per-period or all cumulative. A file that mixes them, such as per-period BCWS beside cumulative ACWP, stops the load with a message naming the three columns. When a time-phased file has both current-period and cumulative columns, the current-period columns are used as each period's value and a note says the cumulative ones were left out.
 
-Numbers may carry `$`, commas as thousands separators, a `%` sign, and one marker for a negative: parentheses such as `(1,234)`, a leading minus or a trailing minus. Decimals use a point. A comma is accepted only between groups of three digits, so `1,234.5` is read and `1.234,56`, `12,5` and `1234,56` are refused instead of guessed at. Two negative markers on one number, such as `(-5)`, are refused too. A blank cell, a dash or `n/a` means no value.
+Numbers may carry `$`, commas as thousands separators, a `%` sign, and one marker for a negative: parentheses such as `(1,234)`, a leading minus or a trailing minus. Decimals use a point. A comma is accepted only between groups of three digits, so `1,234.5` is read and `1.234,56`, `12,5` and `1234,56` are refused instead of guessed at. A space is accepted the same way, so `1 234` is read and `1 5` is refused. Two negative markers on one number, such as `(-5)`, are refused too. A blank cell, a dash, `(-)` or `n/a` means no value.
 
 **Total rows.** A row whose WBS cell is `Total`, `Totals`, `Subtotal` or `Grand Total`, or whose WBS cell is blank while its name is one of those, is left out. The page computes its totals from the work packages, and a note counts the rows it left out.
 
@@ -83,7 +83,7 @@ Numbers may carry `$`, commas as thousands separators, a `%` sign, and one marke
 
 **Status period.** It defaults to the last period with any earned value or actual cost. Step back through earlier months with the arrows beside it.
 
-**Errors.** A value that cannot be read stops the load. The message names the row, the column and the fix, and nothing is loaded until the file is clean. A row with more cells than the header row is an error as well: an unquoted comma inside a name shifts every column after it, so put the name in quotes or remove the comma. Rows that are shorter than the header, and extra cells that are empty, are fine. Repeated rows for the same work package, element and period are added together and reported in a note.
+**Errors.** A value that cannot be read stops the load. The message names the row, the column and the fix, and nothing is loaded until the file is clean. A row with a value beyond the last named column is an error as well: an unquoted comma inside a name shifts every column after it, so put the name in quotes or remove the comma, or give the extra column a header. Rows that are shorter than the header, and extra cells that are empty, are fine. Repeated rows for the same work package, element and period are added together and reported in a note.
 
 ### Turning a wide export into the long shape
 
@@ -221,8 +221,8 @@ No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<
 
 - **Monthly periods only.** Every period is mapped to a calendar month. Weekly periods and fiscal calendars that do not follow calendar months are not supported. `Mar-26` is read as March 2026, and `3/4/2026` as March.
 - **One currency, in dollars.** Numbers use the US format: a comma for thousands and a point for decimals. A file written with decimal commas, as many semicolon-separated exports are, is refused cell by cell rather than misread. Convert the numbers before loading it.
-- **Summary rows are recognized by name only.** Rows labeled Total, Subtotal or Grand Total are left out. A parent WBS element that carries its own rolled-up values under any other label is added in as if it were a work package, so remove rollup rows first.
-- **A snapshot with a date is recognized only in one layout:** a single period with both current-period and cumulative columns. Any other file with a period column is read as time-phased, where BAC is the sum of the BCWS in the file. A time-phased export that stops at the status period therefore understates BAC. The page warns when a `bac` column shows this.
+- **Summary rows are recognized by name only.** Rows labeled Total, Subtotal or Grand Total are left out, along with common variants such as `Sub-total`, `TOTAL:` and `1.1 Total`. A parent WBS element that carries its own rolled-up values under any other label is added in as if it were a work package, so remove rollup rows first.
+- **A snapshot with a date is recognized in two layouts:** a single period with both current-period and cumulative columns, or a single period with a `bac` column. Any other file with a period column is read as time-phased, where BAC is the sum of the BCWS in the file. A time-phased export that stops at the status period therefore understates BAC. The page warns when a `bac` column shows this.
 - **No baseline history.** BAC is whatever the file says. The page cannot see replans, reserve draws or an over-target baseline. Undistributed budget and management reserve are typed in by hand.
 - **The WBS hierarchy comes from dotted ids.** Other numbering schemes still group by control account, CAM, organization and element.
 - **A reported EAC is used only when every open work package has one.** Otherwise the EAC is calculated from CPI and marked as calculated, and the realism test has nothing to test.

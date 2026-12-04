@@ -271,7 +271,8 @@ test('summary text, findings export and the finish curve', () => {
   assert.match(text, /Fail    14 Baseline execution index: 0\.80 \(goal: 0\.95 or more\)\. 4 tasks complete ÷ 4 baselined to finish by 30 Jun 2026, plus 1 with no baseline finish\./);
   assert.match(text, /No data  1 Logic: Needs a column named predecessors\./);
   assert.match(text, /Fail    11 Missed tasks: 50\.0% \(goal: 5% or less\)\. 2 of 4 tasks due\.\n/, 'every line ends with a full stop');
-  assert.equal(SH.headline(res), 'BEI is 0.80 because 1 task has no baseline finish and the forecast finish is 10 working days late (CPLI 0.70).');   // 4 of the 4 due are done
+  // Task 3 was due on 19 June and is still open, so the missing baseline on task 7 is not the cause: 3 of the 4 due are finished.
+  assert.equal(SH.headline(res), 'Work is finishing behind the baseline (BEI 0.80) and the forecast finish is 10 working days late (CPLI 0.70).');
   assert.deepEqual(res.flagged.get('3'), [11, 14]);
 
   assert.equal(SH.csv([['id', 'why'], ['=1+1', 'say "hi", twice'], ['-5', '@cmd'], ['7', '-2 days']]), 'id,why\r\n\'=1+1,"say ""hi"", twice"\r\n-5,\'@cmd\r\n7,\'-2 days');
@@ -320,6 +321,10 @@ test('BEI names missing baselines when they drive the result', () => {
   // With the due work itself behind (1 of 2 finished, 1 ÷ 6), the usual wording stays and both kinds of task are listed.
   const behind = check(run(csv.replace('2,B,2026-06-12,2026-06-12', '2,B,2026-06-12,'), {status: D('2026-06-30')}), 'bei');
   assert.deepEqual([behind.show, behind.brief, ids(behind)], ['0.17', 'work is finishing behind the baseline (BEI 0.17)', ['2', '3', '4', '5', '6']]);
+  // Work finished early does not hide a missed task. 1 was due and is done, 2 was due and is not, 3 finished ahead of its July baseline,
+  // 4 has no baseline. BEI is 2 ÷ (2 + 1) = 0.67, and only 1 of the 2 due tasks is finished, so the missing baseline is not named as the cause.
+  const early = check(run(['id,name,baseline_finish,actual_finish', '1,A,2026-06-05,2026-06-05', '2,B,2026-06-12,', '3,C,2026-07-15,2026-06-20', '4,D,,'].join('\n'), {status: D('2026-06-30')}), 'bei');
+  assert.deepEqual([early.show, early.brief, ids(early)], ['0.67', 'work is finishing behind the baseline (BEI 0.67)', ['2', '4']]);
   assert.equal(behind.tasks[0].why, 'Baselined to finish 12 Jun 2026, not finished');
 });
 
@@ -336,6 +341,10 @@ test('a lag with no link type is finish-to-start', () => {
   assert.deepEqual(d.tasks[5].preds, [{id: '2', type: 'FS', lag: 0}, {id: 'B', type: 'FS', lag: 0}, {id: '5', type: 'FS', lag: 0}, {id: '1', type: 'FS', lag: 3}]);
   assert.deepEqual(d.tasks[6].preds, [{id: '7', type: 'FS', lag: -2}]);
   assert.match(d.warnings[0], /2 predecessors are not in the file: 99\+3d \(row 9\), 1\+soon \(row 9\)/, 'an unknown id or an unreadable lag is not guessed at');
+  // A minus needs a unit to be a lead: "1-20" is more likely the id of a task outside the file. A plus does not need one.
+  const m = SH.parse('id,name,duration,predecessors\n1,A,5,\n2,B,5,1-20\n3,C,5,1+3\n4,D,5,1-2d\n5,E,5,1-20d\n');
+  assert.deepEqual(m.tasks.slice(2).map(t => t.preds), [[{id: '1', type: 'FS', lag: 3}], [{id: '1', type: 'FS', lag: -2}], [{id: '1', type: 'FS', lag: -20}]]);
+  assert.match(m.warnings[0], /^1 predecessor is not in the file: 1-20 \(row 3\)\./);
 });
 
 test('a failing value never prints the same as its goal', () => {

@@ -111,7 +111,7 @@ Formats the page reads:
 - **Durations and float:** 12, 12d, 12 days, 3w, 40h and 2mo. A week is 5 working days, a day is 8 hours and a month is 20 working days. The question mark that Microsoft Project adds to an estimated duration is ignored. Elapsed units such as "5 edays" are treated as working units.
 - **Percent:** 45, 45% or 0.45. A value with a decimal point that is 1 or less is read as a fraction, so 0.45 means 45%.
 - **Numbers:** a dollar sign, thousands separators, a percent sign and negatives in brackets such as (1,234) are all accepted.
-- **Predecessors:** a list such as `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id means finish-to-start with no lag. A lag with no link type, such as `1+3d` or `7-2d`, is read as finish-to-start with that lag when the text before the sign is an id in the file. The form `A1000: SS 5d` is also read. A lag written as a percent is not supported, and the page reports it as an error.
+- **Predecessors:** a list such as `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id means finish-to-start with no lag. A lag with no link type, such as `1+3d` or `7-2d`, is read as finish-to-start with that lag when the text before the sign is an id in the file. A minus with no unit, such as `1-20`, is not read as a lag, because it is more likely the id of a task outside the file; it is reported as an unknown predecessor. The form `A1000: SS 5d` is also read. A lag written as a percent is not supported, and the page reports it as an error.
 
 If any row cannot be read, nothing is loaded. The page lists each problem with its row number, its column and how to fix it. Row 1 is the header row.
 
