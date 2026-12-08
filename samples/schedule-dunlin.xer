@@ -18,93 +18,93 @@ ERMHDR	20.12	2026-11-30	Project	sample	sample	dbxDatabaseNoName	Project Manageme
 %R	109	Integration and test	INTEGRATIONANDTEST
 %T	TASK
 %F	task_id	proj_id	clndr_id	task_code	task_name	task_type	status_code	complete_pct_type	phys_complete_pct	target_drtn_hr_cnt	remain_drtn_hr_cnt	total_float_hr_cnt	target_start_date	target_end_date	early_start_date	early_end_date	act_start_date	act_end_date	cstr_type	cstr_date
-%R	1001	1	1	1	Program management	TT_WBS	TK_Active	CP_Drtn		4248			2026-01-02 08:00	2027-12-17 17:00	2026-01-02 08:00	2028-01-14 17:00	2026-01-02 08:00			
+%R	1001	1	1	1	Program management	TT_WBS	TK_Active	CP_Drtn		4248			2026-01-02 08:00	2028-01-14 17:00	2026-01-02 08:00	2028-01-14 17:00	2026-01-02 08:00			
 %R	1002	1	1	2	Authority to proceed	TT_FinMile	TK_Complete	CP_Drtn	100	0	0	0	2026-01-02 08:00	2026-01-02 17:00	2026-01-02 08:00	2026-01-02 17:00	2026-01-02 08:00	2026-01-02 17:00		
 %R	1003	1	1	3	System requirements review	TT_FinMile	TK_Complete	CP_Drtn	100	0	0	0	2026-02-13 08:00	2026-02-13 17:00	2026-02-13 08:00	2026-02-13 17:00	2026-02-13 08:00	2026-02-13 17:00		
 %R	1004	1	1	4	Preliminary design review	TT_FinMile	TK_Complete	CP_Drtn	100	0	0	0	2026-05-29 08:00	2026-05-29 17:00	2026-05-29 08:00	2026-05-29 17:00	2026-05-29 08:00	2026-05-29 17:00		
-%R	1005	1	1	5	Critical design review	TT_FinMile	TK_Complete	CP_Drtn	100	0	0	0	2026-10-02 08:00	2026-10-02 17:00	2026-10-22 08:00	2026-10-22 17:00	2026-10-22 08:00	2026-10-22 17:00		
-%R	1006	1	1	6	Test readiness review	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-07-09 08:00	2027-07-09 17:00	2027-08-06 08:00	2027-08-06 17:00				
-%R	1007	1	1	7	Pre-ship review	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-11-12 08:00	2027-11-12 17:00	2027-12-10 08:00	2027-12-10 17:00				
-%R	1008	1	1	8	Ship to launch site	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-12-17 08:00	2027-12-17 17:00	2028-01-14 08:00	2028-01-14 17:00				
-%R	1009	1	1	9	Program management and control	TT_LOE	TK_Active	CP_Drtn	45	4240	2352	0	2026-01-05 08:00	2027-12-17 17:00	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00			
-%R	1010	1	1	10	Quality and mission assurance	TT_LOE	TK_Active	CP_Drtn	45	4240	2352	0	2026-01-05 08:00	2027-12-17 17:00	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00			
-%R	1011	1	1	11	Systems engineering	TT_WBS	TK_Active	CP_Drtn		4040			2026-01-05 08:00	2027-11-12 17:00	2026-01-05 08:00	2027-12-10 17:00	2026-01-05 08:00			
+%R	1005	1	1	5	Critical design review	TT_FinMile	TK_Complete	CP_Drtn	100	0	0	0	2026-10-22 08:00	2026-10-22 17:00	2026-10-22 08:00	2026-10-22 17:00	2026-10-22 08:00	2026-10-22 17:00		
+%R	1006	1	1	6	Test readiness review	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-08-06 08:00	2027-08-06 17:00	2027-08-06 08:00	2027-08-06 17:00				
+%R	1007	1	1	7	Pre-ship review	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-12-10 08:00	2027-12-10 17:00	2027-12-10 08:00	2027-12-10 17:00				
+%R	1008	1	1	8	Ship to launch site	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2028-01-14 08:00	2028-01-14 17:00	2028-01-14 08:00	2028-01-14 17:00				
+%R	1009	1	1	9	Program management and control	TT_LOE	TK_Active	CP_Drtn	45	4240	2352	0	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00			
+%R	1010	1	1	10	Quality and mission assurance	TT_LOE	TK_Active	CP_Drtn	45	4240	2352	0	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00	2028-01-14 17:00	2026-01-05 08:00			
+%R	1011	1	1	11	Systems engineering	TT_WBS	TK_Active	CP_Drtn		4040			2026-01-05 08:00	2027-12-10 17:00	2026-01-05 08:00	2027-12-10 17:00	2026-01-05 08:00			
 %R	1012	1	1	12	Derive system requirements	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-01-05 08:00	2026-02-13 17:00	2026-01-05 08:00	2026-02-13 17:00	2026-01-05 08:00	2026-02-13 17:00		
 %R	1013	1	1	13	Define the operations concept	TT_Task	TK_Complete	CP_Drtn	100	200	0	0	2026-01-05 08:00	2026-02-06 17:00	2026-01-05 08:00	2026-02-06 17:00	2026-01-05 08:00	2026-02-06 17:00		
-%R	1014	1	1	14	Write interface control documents	TT_Task	TK_Complete	CP_Drtn	100	280	0	0	2026-02-16 08:00	2026-03-27 17:00	2026-02-16 08:00	2026-04-03 17:00	2026-02-16 08:00	2026-04-03 17:00		
+%R	1014	1	1	14	Write interface control documents	TT_Task	TK_Complete	CP_Drtn	100	280	0	0	2026-02-16 08:00	2026-04-03 17:00	2026-02-16 08:00	2026-04-03 17:00	2026-02-16 08:00	2026-04-03 17:00		
 %R	1015	1	1	15	Build the verification plan	TT_Task	TK_Complete	CP_Drtn	100	280	0	0	2026-02-16 08:00	2026-04-03 17:00	2026-02-16 08:00	2026-04-03 17:00	2026-02-16 08:00	2026-04-03 17:00		
-%R	1016	1	1	16	Run coupled loads and thermal analysis	TT_Task	TK_Complete	CP_Drtn	100	440	0	0	2026-06-01 08:00	2026-08-07 17:00	2026-06-01 08:00	2026-08-14 17:00	2026-06-01 08:00	2026-08-14 17:00		
-%R	1017	1	1	17	Prepare the critical design review package	TT_Task	TK_Complete	CP_Drtn	100	272	0	0	2026-08-24 08:00	2026-10-02 17:00	2026-09-07 08:00	2026-10-22 17:00	2026-09-07 08:00	2026-10-22 17:00		
-%R	1018	1	1	18	Complete the thermal analysis report	TT_Task	TK_Active	CP_Drtn	77	280	64	-56	2026-10-05 08:00	2026-11-20 17:00	2026-10-23 08:00	2026-12-10 17:00	2026-10-23 08:00			
-%R	1019	1	1	19	Peer review the thermal analysis report	TT_Task	TK_NotStart	CP_Drtn	0	80	80	-56	2026-11-23 08:00	2026-12-04 17:00	2026-12-11 08:00	2026-12-24 17:00				
-%R	1020	1	1	20	Deliver the interim design data package	TT_Task	TK_NotStart	CP_Drtn	0	24	24	0	2026-12-07 08:00	2026-12-09 17:00	2026-12-16 08:00	2026-12-18 17:00			CS_MEOB	2026-12-18 17:00
-%R	1021	1	1	21	Update the risk register for the test phase	TT_Task	TK_NotStart	CP_Drtn	0	80	80	120	2027-06-07 08:00	2027-06-18 17:00	2027-07-05 08:00	2027-07-16 17:00				
-%R	1022	1	1	22	Write the operations handbook	TT_Task	TK_NotStart	CP_Drtn	0	320	320	1920	2026-11-16 08:00	2027-01-08 17:00	2026-12-21 08:00	2027-02-12 17:00				
-%R	1023	1	1	23	Close out the verification matrix	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-10-25 08:00	2027-11-12 17:00	2027-11-22 08:00	2027-12-10 17:00				
-%R	1024	1	1	24	Structures	TT_WBS	TK_Active	CP_Drtn		2176			2026-02-16 08:00	2027-01-15 17:00	2026-02-16 08:00	2027-03-02 17:00	2026-02-16 08:00			
+%R	1016	1	1	16	Run coupled loads and thermal analysis	TT_Task	TK_Complete	CP_Drtn	100	440	0	0	2026-06-01 08:00	2026-08-14 17:00	2026-06-01 08:00	2026-08-14 17:00	2026-06-01 08:00	2026-08-14 17:00		
+%R	1017	1	1	17	Prepare the critical design review package	TT_Task	TK_Complete	CP_Drtn	100	272	0	0	2026-09-07 08:00	2026-10-22 17:00	2026-09-07 08:00	2026-10-22 17:00	2026-09-07 08:00	2026-10-22 17:00		
+%R	1018	1	1	18	Complete the thermal analysis report	TT_Task	TK_Active	CP_Drtn	77	280	64	-56	2026-10-23 08:00	2026-12-10 17:00	2026-10-23 08:00	2026-12-10 17:00	2026-10-23 08:00			
+%R	1019	1	1	19	Peer review the thermal analysis report	TT_Task	TK_NotStart	CP_Drtn	0	80	80	-56	2026-12-11 08:00	2026-12-24 17:00	2026-12-11 08:00	2026-12-24 17:00				
+%R	1020	1	1	20	Deliver the interim design data package	TT_Task	TK_NotStart	CP_Drtn	0	24	24	0	2026-12-16 08:00	2026-12-18 17:00	2026-12-16 08:00	2026-12-18 17:00			CS_MEOB	2026-12-18 17:00
+%R	1021	1	1	21	Update the risk register for the test phase	TT_Task	TK_NotStart	CP_Drtn	0	80	80	120	2027-07-05 08:00	2027-07-16 17:00	2027-07-05 08:00	2027-07-16 17:00				
+%R	1022	1	1	22	Write the operations handbook	TT_Task	TK_NotStart	CP_Drtn	0	320	320	1920	2026-12-21 08:00	2027-02-12 17:00	2026-12-21 08:00	2027-02-12 17:00				
+%R	1023	1	1	23	Close out the verification matrix	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-11-22 08:00	2027-12-10 17:00	2027-11-22 08:00	2027-12-10 17:00				
+%R	1024	1	1	24	Structures	TT_WBS	TK_Active	CP_Drtn		2176			2026-02-16 08:00	2027-03-02 17:00	2026-02-16 08:00	2027-03-02 17:00	2026-02-16 08:00			
 %R	1025	1	1	25	Design the primary structure	TT_Task	TK_Complete	CP_Drtn	100	320	0	0	2026-02-16 08:00	2026-04-10 17:00	2026-02-16 08:00	2026-04-10 17:00	2026-02-16 08:00	2026-04-10 17:00		
-%R	1026	1	1	26	Analyse structural loads	TT_Task	TK_Complete	CP_Drtn	100	264	0	0	2026-04-13 08:00	2026-05-22 17:00	2026-04-13 08:00	2026-05-27 17:00	2026-04-13 08:00	2026-05-27 17:00		
+%R	1026	1	1	26	Analyse structural loads	TT_Task	TK_Complete	CP_Drtn	100	264	0	0	2026-04-13 08:00	2026-05-27 17:00	2026-04-13 08:00	2026-05-27 17:00	2026-04-13 08:00	2026-05-27 17:00		
 %R	1027	1	1	27	Design the solar array deployment mechanism	TT_Task	TK_Complete	CP_Drtn	100	360	0	0	2026-02-16 08:00	2026-04-17 17:00	2026-02-16 08:00	2026-04-17 17:00	2026-02-16 08:00	2026-04-17 17:00		
 %R	1028	1	1	28	Complete the detailed structure design	TT_Task	TK_Complete	CP_Drtn	100	400	0	0	2026-06-01 08:00	2026-08-07 17:00	2026-06-01 08:00	2026-08-07 17:00	2026-06-01 08:00	2026-08-07 17:00		
-%R	1029	1	1	29	Detail the deployment mechanism	TT_Task	TK_Complete	CP_Drtn	100	528	0	0	2026-06-01 08:00	2026-08-21 17:00	2026-06-01 08:00	2026-08-31 17:00	2026-06-01 08:00	2026-08-31 17:00		
-%R	1030	1	1	30	Procure structure panels and fittings	TT_Task	TK_Active	CP_Drtn	80	560	112	144	2026-08-10 08:00	2026-10-08 17:00	2026-09-14 08:00	2026-12-18 17:00	2026-09-14 08:00			
-%R	1031	1	1	31	Machine and assemble the primary structure	TT_Task	TK_NotStart	CP_Drtn	0	320	320	144	2026-10-09 08:00	2026-12-03 17:00	2026-12-21 08:00	2027-02-12 17:00				
-%R	1032	1	1	32	Static load test of the structure	TT_Task	TK_NotStart	CP_Drtn	0	120	120	144	2026-12-01 08:00	2026-12-21 17:00	2027-02-10 08:00	2027-03-02 17:00				
-%R	1033	1	1	33	Build the deployment mechanism	TT_Task	TK_Active	CP_Drtn	51	424	208	272	2026-10-05 08:00	2026-11-27 17:00	2026-10-23 08:00	2027-01-05 17:00	2026-10-23 08:00			
-%R	1034	1	1	34	Life test the deployment mechanism	TT_Task	TK_NotStart	CP_Drtn	0	240	240	272	2026-12-07 08:00	2027-01-15 17:00	2027-01-13 08:00	2027-02-23 17:00				
-%R	1035	1	1	35	Propulsion	TT_WBS	TK_Active	CP_Drtn		2320			2026-02-16 08:00	2027-02-26 17:00	2026-02-16 08:00	2027-03-26 17:00	2026-02-16 08:00			
+%R	1029	1	1	29	Detail the deployment mechanism	TT_Task	TK_Complete	CP_Drtn	100	528	0	0	2026-06-01 08:00	2026-08-31 17:00	2026-06-01 08:00	2026-08-31 17:00	2026-06-01 08:00	2026-08-31 17:00		
+%R	1030	1	1	30	Procure structure panels and fittings	TT_Task	TK_Active	CP_Drtn	80	560	112	144	2026-09-14 08:00	2026-12-18 17:00	2026-09-14 08:00	2026-12-18 17:00	2026-09-14 08:00			
+%R	1031	1	1	31	Machine and assemble the primary structure	TT_Task	TK_NotStart	CP_Drtn	0	320	320	144	2026-12-21 08:00	2027-02-12 17:00	2026-12-21 08:00	2027-02-12 17:00				
+%R	1032	1	1	32	Static load test of the structure	TT_Task	TK_NotStart	CP_Drtn	0	120	120	144	2027-02-10 08:00	2027-03-02 17:00	2027-02-10 08:00	2027-03-02 17:00				
+%R	1033	1	1	33	Build the deployment mechanism	TT_Task	TK_Active	CP_Drtn	51	424	208	272	2026-10-23 08:00	2027-01-05 17:00	2026-10-23 08:00	2027-01-05 17:00	2026-10-23 08:00			
+%R	1034	1	1	34	Life test the deployment mechanism	TT_Task	TK_NotStart	CP_Drtn	0	240	240	272	2027-01-13 08:00	2027-02-23 17:00	2027-01-13 08:00	2027-02-23 17:00				
+%R	1035	1	1	35	Propulsion	TT_WBS	TK_Active	CP_Drtn		2320			2026-02-16 08:00	2027-03-26 17:00	2026-02-16 08:00	2027-03-26 17:00	2026-02-16 08:00			
 %R	1036	1	1	36	Size the propulsion system	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-02-16 08:00	2026-03-27 17:00	2026-02-16 08:00	2026-03-27 17:00	2026-02-16 08:00	2026-03-27 17:00		
 %R	1037	1	1	37	Write the valve procurement specification	TT_Task	TK_Complete	CP_Drtn	100	160	0	0	2026-03-30 08:00	2026-04-24 17:00	2026-03-30 08:00	2026-04-24 17:00	2026-03-30 08:00	2026-04-24 17:00		
 %R	1038	1	1	38	Design the propellant tank mounts	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-03-30 08:00	2026-05-08 17:00	2026-03-30 08:00	2026-05-08 17:00	2026-03-30 08:00	2026-05-08 17:00		
-%R	1039	1	1	39	Select a supplier and award the valve subcontract	TT_Task	TK_Complete	CP_Drtn	100	400	0	0	2026-04-27 08:00	2026-06-12 17:00	2026-04-27 08:00	2026-07-03 17:00	2026-04-27 08:00	2026-07-03 17:00		
-%R	1040	1	1	40	Valve subcontract: build and qualify the valves	TT_Task	TK_Active	CP_Drtn	79	1080	232	0	2026-06-15 08:00	2026-12-11 17:00	2026-07-06 08:00	2027-01-08 17:00	2026-07-06 08:00			
-%R	1041	1	1	41	Valves delivered	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2026-12-11 08:00	2026-12-11 17:00	2027-01-08 08:00	2027-01-08 17:00				
-%R	1042	1	1	42	Procure the propellant tank	TT_Task	TK_Complete	CP_Drtn	100	864	0	0	2026-06-01 08:00	2026-10-16 17:00	2026-06-01 08:00	2026-10-28 17:00	2026-06-01 08:00	2026-10-28 17:00		
+%R	1039	1	1	39	Select a supplier and award the valve subcontract	TT_Task	TK_Complete	CP_Drtn	100	400	0	0	2026-04-27 08:00	2026-07-03 17:00	2026-04-27 08:00	2026-07-03 17:00	2026-04-27 08:00	2026-07-03 17:00		
+%R	1040	1	1	40	Valve subcontract: build and qualify the valves	TT_Task	TK_Active	CP_Drtn	79	1080	232	0	2026-07-06 08:00	2027-01-08 17:00	2026-07-06 08:00	2027-01-08 17:00	2026-07-06 08:00			
+%R	1041	1	1	41	Valves delivered	TT_FinMile	TK_NotStart	CP_Drtn	0	0	0	0	2027-01-08 08:00	2027-01-08 17:00	2027-01-08 08:00	2027-01-08 17:00				
+%R	1042	1	1	42	Procure the propellant tank	TT_Task	TK_Complete	CP_Drtn	100	864	0	0	2026-06-01 08:00	2026-10-28 17:00	2026-06-01 08:00	2026-10-28 17:00	2026-06-01 08:00	2026-10-28 17:00		
 %R	1043	1	1	43	Procure thrusters	TT_Task	TK_Complete	CP_Drtn	100	720	0	0	2026-06-01 08:00	2026-10-02 17:00	2026-06-01 08:00	2026-10-02 17:00	2026-06-01 08:00	2026-10-02 17:00		
 %R	1044	1	1	44	Complete the propulsion detailed design	TT_Task	TK_Complete	CP_Drtn	100	400	0	0	2026-06-01 08:00	2026-08-07 17:00	2026-06-01 08:00	2026-08-07 17:00	2026-06-01 08:00	2026-08-07 17:00		
-%R	1045	1	1	45	Assemble the propulsion module	TT_Task	TK_NotStart	CP_Drtn	0	280	280	0	2026-12-14 08:00	2027-01-29 17:00	2027-01-11 08:00	2027-02-26 17:00				
-%R	1046	1	1	46	Proof and leak test the propulsion module	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-02-01 08:00	2027-02-19 17:00	2027-03-01 08:00	2027-03-19 17:00				
-%R	1047	1	1	47	Deliver the propulsion module to integration	TT_Task	TK_NotStart	CP_Drtn	0	40	40	0	2027-02-22 08:00	2027-02-26 17:00	2027-03-22 08:00	2027-03-26 17:00				
-%R	1048	1	1	48	Avionics	TT_WBS	TK_Active	CP_Drtn		2488			2026-02-16 08:00	2027-03-18 17:00	2026-02-16 08:00	2027-04-26 17:00	2026-02-16 08:00			
+%R	1045	1	1	45	Assemble the propulsion module	TT_Task	TK_NotStart	CP_Drtn	0	280	280	0	2027-01-11 08:00	2027-02-26 17:00	2027-01-11 08:00	2027-02-26 17:00				
+%R	1046	1	1	46	Proof and leak test the propulsion module	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-03-01 08:00	2027-03-19 17:00	2027-03-01 08:00	2027-03-19 17:00				
+%R	1047	1	1	47	Deliver the propulsion module to integration	TT_Task	TK_NotStart	CP_Drtn	0	40	40	0	2027-03-22 08:00	2027-03-26 17:00	2027-03-22 08:00	2027-03-26 17:00				
+%R	1048	1	1	48	Avionics	TT_WBS	TK_Active	CP_Drtn		2488			2026-02-16 08:00	2027-04-26 17:00	2026-02-16 08:00	2027-04-26 17:00	2026-02-16 08:00			
 %R	1049	1	1	49	Design the power distribution unit	TT_Task	TK_Complete	CP_Drtn	100	320	0	0	2026-02-16 08:00	2026-04-10 17:00	2026-02-16 08:00	2026-04-10 17:00	2026-02-16 08:00	2026-04-10 17:00		
 %R	1050	1	1	50	Design the flight computer board	TT_Task	TK_Complete	CP_Drtn	100	360	0	0	2026-02-16 08:00	2026-04-17 17:00	2026-02-16 08:00	2026-04-17 17:00	2026-02-16 08:00	2026-04-17 17:00		
 %R	1051	1	1	51	Breadboard test the flight computer	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-04-20 08:00	2026-05-29 17:00	2026-04-20 08:00	2026-05-29 17:00	2026-04-20 08:00	2026-05-29 17:00		
-%R	1052	1	1	52	Complete the avionics detailed design	TT_Task	TK_Complete	CP_Drtn	100	560	0	0	2026-06-01 08:00	2026-08-21 17:00	2026-06-01 08:00	2026-09-04 17:00	2026-06-01 08:00	2026-09-04 17:00		
-%R	1053	1	1	53	Procure electronic parts	TT_Task	TK_Active	CP_Drtn	72	568	160	160	2026-08-24 08:00	2026-10-22 17:00	2026-09-21 08:00	2026-12-28 17:00	2026-09-21 08:00			
-%R	1054	1	1	54	Procure battery cells	TT_Task	TK_Complete	CP_Drtn	100	488	0	0	2026-08-24 08:00	2026-12-11 17:00	2026-09-07 08:00	2026-11-30 17:00	2026-09-07 08:00	2026-11-30 17:00		
-%R	1055	1	1	55	Build the flight computer	TT_Task	TK_NotStart	CP_Drtn	0	320	320	160	2026-10-23 08:00	2026-12-17 17:00	2026-12-29 08:00	2027-02-22 17:00				
-%R	1056	1	1	56	Build and test the power distribution unit	TT_Task	TK_NotStart	CP_Drtn	0	352	352	320	2026-10-23 08:00	2026-12-23 17:00	2026-12-29 08:00	2027-02-26 17:00				
-%R	1057	1	1	57	Order harness connectors	TT_Task	TK_NotStart	CP_Drtn	0	80	80	80	2026-10-05 08:00	2026-10-16 17:00	2026-11-23 08:00	2026-12-04 17:00			CS_MSOB	2026-12-15 17:00
-%R	1058	1	1	58	Fabricate the flight harness	TT_Task	TK_NotStart	CP_Drtn	0	320	320	312	2026-11-09 08:00	2027-01-01 17:00	2027-01-05 08:00	2027-03-01 17:00				
-%R	1059	1	1	59	Test the flight computer	TT_Task	TK_NotStart	CP_Drtn	0	160	160	160	2026-12-11 08:00	2027-01-07 17:00	2027-02-16 08:00	2027-03-15 17:00				
-%R	1060	1	1	60	Lay up the solar arrays	TT_Task	TK_NotStart	CP_Drtn	0	352	352	272	2027-01-18 08:00	2027-03-18 17:00	2027-02-24 08:00	2027-04-26 17:00				
-%R	1061	1	1	61	Deliver avionics to integration	TT_Task	TK_NotStart	CP_Drtn	0	40	40	232	2027-01-08 08:00	2027-01-14 17:00	2027-03-16 08:00	2027-03-22 17:00				
-%R	1062	1	1	62	Flight software	TT_WBS	TK_Active	CP_Drtn		2760			2026-02-16 08:00	2027-04-20 17:00	2026-02-16 08:00	2027-06-11 17:00	2026-02-16 08:00			
+%R	1052	1	1	52	Complete the avionics detailed design	TT_Task	TK_Complete	CP_Drtn	100	560	0	0	2026-06-01 08:00	2026-09-04 17:00	2026-06-01 08:00	2026-09-04 17:00	2026-06-01 08:00	2026-09-04 17:00		
+%R	1053	1	1	53	Procure electronic parts	TT_Task	TK_Active	CP_Drtn	72	568	160	160	2026-09-21 08:00	2026-12-28 17:00	2026-09-21 08:00	2026-12-28 17:00	2026-09-21 08:00			
+%R	1054	1	1	54	Procure battery cells	TT_Task	TK_Complete	CP_Drtn	100	488	0	0	2026-09-07 08:00	2026-11-30 17:00	2026-09-07 08:00	2026-11-30 17:00	2026-09-07 08:00	2026-11-30 17:00		
+%R	1055	1	1	55	Build the flight computer	TT_Task	TK_NotStart	CP_Drtn	0	320	320	160	2026-12-29 08:00	2027-02-22 17:00	2026-12-29 08:00	2027-02-22 17:00				
+%R	1056	1	1	56	Build and test the power distribution unit	TT_Task	TK_NotStart	CP_Drtn	0	352	352	320	2026-12-29 08:00	2027-02-26 17:00	2026-12-29 08:00	2027-02-26 17:00				
+%R	1057	1	1	57	Order harness connectors	TT_Task	TK_NotStart	CP_Drtn	0	80	80	80	2026-11-23 08:00	2026-12-04 17:00	2026-11-23 08:00	2026-12-04 17:00			CS_MSOB	2026-12-15 17:00
+%R	1058	1	1	58	Fabricate the flight harness	TT_Task	TK_NotStart	CP_Drtn	0	320	320	312	2027-01-05 08:00	2027-03-01 17:00	2027-01-05 08:00	2027-03-01 17:00				
+%R	1059	1	1	59	Test the flight computer	TT_Task	TK_NotStart	CP_Drtn	0	160	160	160	2027-02-16 08:00	2027-03-15 17:00	2027-02-16 08:00	2027-03-15 17:00				
+%R	1060	1	1	60	Lay up the solar arrays	TT_Task	TK_NotStart	CP_Drtn	0	352	352	272	2027-02-24 08:00	2027-04-26 17:00	2027-02-24 08:00	2027-04-26 17:00				
+%R	1061	1	1	61	Deliver avionics to integration	TT_Task	TK_NotStart	CP_Drtn	0	40	40	232	2027-03-16 08:00	2027-03-22 17:00	2027-03-16 08:00	2027-03-22 17:00				
+%R	1062	1	1	62	Flight software	TT_WBS	TK_Active	CP_Drtn		2760			2026-02-16 08:00	2027-06-11 17:00	2026-02-16 08:00	2027-06-11 17:00	2026-02-16 08:00			
 %R	1063	1	1	63	Define software requirements	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-02-16 08:00	2026-03-27 17:00	2026-02-16 08:00	2026-03-27 17:00	2026-02-16 08:00	2026-03-27 17:00		
 %R	1064	1	1	64	Design the software architecture	TT_Task	TK_Complete	CP_Drtn	100	240	0	0	2026-03-30 08:00	2026-05-08 17:00	2026-03-30 08:00	2026-05-08 17:00	2026-03-30 08:00	2026-05-08 17:00		
-%R	1065	1	1	65	Build 1: boot and command handling	TT_Task	TK_Complete	CP_Drtn	100	344	0	0	2026-06-01 08:00	2026-07-30 17:00	2026-06-01 08:00	2026-07-29 17:00	2026-06-01 08:00	2026-07-29 17:00		
-%R	1066	1	1	66	Build 2: attitude control	TT_Task	TK_Complete	CP_Drtn	100	336	0	0	2026-07-31 08:00	2026-09-30 17:00	2026-07-30 08:00	2026-09-25 17:00	2026-07-30 08:00	2026-09-25 17:00		
+%R	1065	1	1	65	Build 1: boot and command handling	TT_Task	TK_Complete	CP_Drtn	100	344	0	0	2026-06-01 08:00	2026-07-29 17:00	2026-06-01 08:00	2026-07-29 17:00	2026-06-01 08:00	2026-07-29 17:00		
+%R	1066	1	1	66	Build 2: attitude control	TT_Task	TK_Complete	CP_Drtn	100	336	0	0	2026-07-30 08:00	2026-09-25 17:00	2026-07-30 08:00	2026-09-25 17:00	2026-07-30 08:00	2026-09-25 17:00		
 %R	1067	1	1	67	Set up the software test bench	TT_Task	TK_Complete	CP_Drtn	100	200	0	0	2026-06-01 08:00	2026-07-03 17:00	2026-06-01 08:00	2026-07-03 17:00	2026-06-01 08:00	2026-07-03 17:00		
-%R	1068	1	1	68	Build 3: fault protection and payload modes	TT_Task	TK_Active	CP_Drtn	54	680	312	288	2026-10-01 08:00	2026-12-23 17:00	2026-09-28 08:00	2027-01-22 17:00	2026-09-28 08:00			
-%R	1069	1	1	69	Write software test scripts	TT_Task	TK_Complete	CP_Drtn	100	336	0	0	2026-10-01 08:00	2026-12-01 17:00	2026-09-28 08:00	2026-11-24 17:00	2026-09-28 08:00	2026-11-24 17:00		
-%R	1070	1	1	70	Hardware-in-the-loop testing	TT_Task	TK_NotStart	CP_Drtn	0	352	352	160	2026-12-24 08:00	2027-02-23 17:00	2027-02-16 08:00	2027-04-16 17:00				
-%R	1071	1	1	71	Software qualification test	TT_Task	TK_NotStart	CP_Drtn	0	320	320	160	2027-02-24 08:00	2027-04-20 17:00	2027-04-19 08:00	2027-06-11 17:00				
-%R	1072	1	1	72	Write the software user manual	TT_Task	TK_NotStart	CP_Drtn	0	120	120	2040	2026-12-03 08:00	2026-12-23 17:00	2027-01-04 08:00	2027-01-22 17:00				
-%R	1073	1	1	73	Assembly, integration and test	TT_WBS	TK_Active	CP_Drtn		2568			2026-10-05 08:00	2027-12-17 17:00	2026-10-23 08:00	2028-01-14 17:00	2026-10-23 08:00			
-%R	1074	1	1	74	Write integration procedures	TT_Task	TK_Active	CP_Drtn	66	328	112	208	2026-10-05 08:00	2026-11-13 17:00	2026-10-23 08:00	2026-12-18 17:00	2026-10-23 08:00			
-%R	1075	1	1	75	Build and proof ground support equipment	TT_Task	TK_NotStart	CP_Drtn	0	352	352	208	2026-11-16 08:00	2027-01-14 17:00	2026-12-21 08:00	2027-02-18 17:00				
-%R	1076	1	1	76	Integrate structure and propulsion	TT_Task	TK_NotStart	CP_Drtn	0	200	200	0	2027-03-01 08:00	2027-04-02 17:00	2027-03-29 08:00	2027-04-30 17:00				
-%R	1077	1	1	77	Integrate avionics and harness	TT_Task	TK_NotStart	CP_Drtn	0	240	240	0	2027-04-05 08:00	2027-05-14 17:00	2027-05-03 08:00	2027-06-11 17:00				
-%R	1078	1	1	78	Install solar arrays and mechanisms	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-05-17 08:00	2027-06-11 17:00	2027-06-14 08:00	2027-07-09 17:00				
-%R	1079	1	1	79	Load flight software and run the functional test	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-06-14 08:00	2027-07-09 17:00	2027-07-12 08:00	2027-08-06 17:00				
-%R	1080	1	1	80	Vibration and shock test	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-07-12 08:00	2027-08-06 17:00	2027-08-09 08:00	2027-09-03 17:00				
-%R	1081	1	1	81	Thermal vacuum test	TT_Task	TK_NotStart	CP_Drtn	0	280	280	0	2027-08-09 08:00	2027-09-24 17:00	2027-09-06 08:00	2027-10-22 17:00				
-%R	1082	1	1	82	Electromagnetic compatibility test	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-09-27 08:00	2027-10-15 17:00	2027-10-25 08:00	2027-11-12 17:00				
-%R	1083	1	1	83	Post-test functional check and mass properties	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-10-18 08:00	2027-11-12 17:00	2027-11-15 08:00	2027-12-10 17:00				
+%R	1068	1	1	68	Build 3: fault protection and payload modes	TT_Task	TK_Active	CP_Drtn	54	680	312	288	2026-09-28 08:00	2027-01-22 17:00	2026-09-28 08:00	2027-01-22 17:00	2026-09-28 08:00			
+%R	1069	1	1	69	Write software test scripts	TT_Task	TK_Complete	CP_Drtn	100	336	0	0	2026-09-28 08:00	2026-11-24 17:00	2026-09-28 08:00	2026-11-24 17:00	2026-09-28 08:00	2026-11-24 17:00		
+%R	1070	1	1	70	Hardware-in-the-loop testing	TT_Task	TK_NotStart	CP_Drtn	0	352	352	160	2027-02-16 08:00	2027-04-16 17:00	2027-02-16 08:00	2027-04-16 17:00				
+%R	1071	1	1	71	Software qualification test	TT_Task	TK_NotStart	CP_Drtn	0	320	320	160	2027-04-19 08:00	2027-06-11 17:00	2027-04-19 08:00	2027-06-11 17:00				
+%R	1072	1	1	72	Write the software user manual	TT_Task	TK_NotStart	CP_Drtn	0	120	120	2040	2027-01-04 08:00	2027-01-22 17:00	2027-01-04 08:00	2027-01-22 17:00				
+%R	1073	1	1	73	Assembly, integration and test	TT_WBS	TK_Active	CP_Drtn		2568			2026-10-23 08:00	2028-01-14 17:00	2026-10-23 08:00	2028-01-14 17:00	2026-10-23 08:00			
+%R	1074	1	1	74	Write integration procedures	TT_Task	TK_Active	CP_Drtn	66	328	112	208	2026-10-23 08:00	2026-12-18 17:00	2026-10-23 08:00	2026-12-18 17:00	2026-10-23 08:00			
+%R	1075	1	1	75	Build and proof ground support equipment	TT_Task	TK_NotStart	CP_Drtn	0	352	352	208	2026-12-21 08:00	2027-02-18 17:00	2026-12-21 08:00	2027-02-18 17:00				
+%R	1076	1	1	76	Integrate structure and propulsion	TT_Task	TK_NotStart	CP_Drtn	0	200	200	0	2027-03-29 08:00	2027-04-30 17:00	2027-03-29 08:00	2027-04-30 17:00				
+%R	1077	1	1	77	Integrate avionics and harness	TT_Task	TK_NotStart	CP_Drtn	0	240	240	0	2027-05-03 08:00	2027-06-11 17:00	2027-05-03 08:00	2027-06-11 17:00				
+%R	1078	1	1	78	Install solar arrays and mechanisms	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-06-14 08:00	2027-07-09 17:00	2027-06-14 08:00	2027-07-09 17:00				
+%R	1079	1	1	79	Load flight software and run the functional test	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-07-12 08:00	2027-08-06 17:00	2027-07-12 08:00	2027-08-06 17:00				
+%R	1080	1	1	80	Vibration and shock test	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-08-09 08:00	2027-09-03 17:00	2027-08-09 08:00	2027-09-03 17:00				
+%R	1081	1	1	81	Thermal vacuum test	TT_Task	TK_NotStart	CP_Drtn	0	280	280	0	2027-09-06 08:00	2027-10-22 17:00	2027-09-06 08:00	2027-10-22 17:00				
+%R	1082	1	1	82	Electromagnetic compatibility test	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-10-25 08:00	2027-11-12 17:00	2027-10-25 08:00	2027-11-12 17:00				
+%R	1083	1	1	83	Post-test functional check and mass properties	TT_Task	TK_NotStart	CP_Drtn	0	160	160	0	2027-11-15 08:00	2027-12-10 17:00	2027-11-15 08:00	2027-12-10 17:00				
 %R	1084	1	1	84	Ground segment compatibility test	TT_Task	TK_NotStart	CP_Drtn	0	80	80	0	2027-10-18 08:00	2027-10-29 17:00	2027-10-18 08:00	2027-10-29 17:00			CS_MEO	2027-10-29 17:00
-%R	1085	1	1	85	Prepare the shipping container and logistics	TT_Task	TK_NotStart	CP_Drtn	0	160	160	200	2027-09-13 08:00	2027-10-08 17:00	2027-10-11 08:00	2027-11-05 17:00				
-%R	1086	1	1	86	Pack the spacecraft for shipment	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-11-15 08:00	2027-12-03 17:00	2027-12-13 08:00	2027-12-31 17:00				
-%R	1087	1	1	87	Transport to the launch site	TT_Task	TK_NotStart	CP_Drtn	0	80	80	0	2027-12-06 08:00	2027-12-17 17:00	2028-01-03 08:00	2028-01-14 17:00				
+%R	1085	1	1	85	Prepare the shipping container and logistics	TT_Task	TK_NotStart	CP_Drtn	0	160	160	200	2027-10-11 08:00	2027-11-05 17:00	2027-10-11 08:00	2027-11-05 17:00				
+%R	1086	1	1	86	Pack the spacecraft for shipment	TT_Task	TK_NotStart	CP_Drtn	0	120	120	0	2027-12-13 08:00	2027-12-31 17:00	2027-12-13 08:00	2027-12-31 17:00				
+%R	1087	1	1	87	Transport to the launch site	TT_Task	TK_NotStart	CP_Drtn	0	80	80	0	2028-01-03 08:00	2028-01-14 17:00	2028-01-03 08:00	2028-01-14 17:00				
 %T	TASKPRED
 %F	task_pred_id	task_id	pred_task_id	proj_id	pred_proj_id	pred_type	lag_hr_cnt
 %R	1	1003	1012	1	1	PR_FS	0

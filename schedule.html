@@ -440,33 +440,37 @@ const SH = (() => {
   const SOFT = dict({startnoearlierthan: 'SNET', finishnoearlierthan: 'FNET', snet: 'SNET', fnet: 'FNET', startonorafter: 'SNET', finishonorafter: 'FNET'});
   const nonzero = s => !blank(s) && !/^[$\s]*(0+\.?0*|\.0+)\s*[a-z]*$/i.test(s);   // "0", "$0.00" and "0 hrs" mean none
 
-  // ---- Microsoft Project XML (MSPDI) and Primavera P6 XER. Each is turned into the rows table() gives for a CSV, so parse() reads all three the same way.
-  // Their notes name the tasks the page cannot represent exactly. A file the page cannot read at all throws a message.
+  // ---- Microsoft Project XML (MSPDI) and Primavera P6 XER. Each is turned into the rows table() gives for a CSV, with the links carried as
+  // objects, never as link text, so parse() reads all three the same way. Notes name the tasks the page cannot represent exactly.
+  // A file the page cannot read at all throws a message.
   const MAX = 5e7;   // characters: a bigger file would stall the tab
   const r4 = n => +n.toFixed(4);
   const who = (id, name) => `Task ${id}${name ? ` (${name})` : ''}`;
   const some = list => { list = [...new Set(list)]; return list.slice(0, 5).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : ''); };
   const NOTE = {
+    inactive: 'Inactive tasks, left out with their links:',
     calendar: 'More than one calendar. The page dates every task on one Monday-to-Friday calendar, so dates it works out itself may be off for the tasks on another calendar:',
     hours: 'No hours a day in the file for the calendar of',
     elapsed: 'Elapsed durations, which the page cannot count in working days. It uses the working days from start to finish instead:',
+    notype: 'Links with no relationship type in the file. The page reads them as finish-to-start:',
     pctlag: 'Lags written as a percent, which the page cannot convert. It reads those links with no lag:',
-    elag: 'Elapsed lags. The page counts each elapsed day as a working day:',
+    elag: 'Elapsed lags. The page counts each elapsed day of 24 hours as a working day:',
     linktype: 'Relationship types the page does not know. It reads those links as finish-to-start:',
     external: 'Predecessors in another project. The page leaves those links out:',
     contype: 'Constraint types the page does not know. It leaves those constraints out:',
     tasktype: 'Activity types the page does not know. It counts those activities as tasks:',
     con2: 'Secondary constraints. The page reads only the primary constraint, so check 5 can miss a hard secondary constraint on:',
+    units: 'Units percent complete, which the page cannot work out from an XER file. Their percent complete is left blank:',
   };
   const NOTE_TAIL = {hours: '. The page counts 8 hours a day for them.'};
   const report = flags => Object.keys(NOTE).filter(k => flags[k]).map(k => `${NOTE[k]} ${some(flags[k])}${NOTE_TAIL[k] || '.'}`);
   const COLS = ['id', 'name', 'type', 'duration', 'remaining_duration', 'baseline_duration', 'baseline_start', 'baseline_finish', 'start', 'finish', 'actual_start', 'actual_finish',
     'percent_complete', 'predecessors', 'constraint_type', 'constraint_date', 'total_float', 'resources'];
   const OPTIONAL = ['baseline_duration', 'baseline_start', 'baseline_finish', 'total_float', 'resources'];   // left out when no task has one, so the checks say "No data"
-  function grid(format, list, notes, status) {   // [{line, column: value}] -> the table() shape; a task's row number is the file line it starts on
+  function grid(format, list, notes, status) {   // [{line, links, column: value}] -> the table() shape; a task's row number is the file line it starts on
     const keep = COLS.filter(k => !OPTIONAL.includes(k) || list.some(t => t[k] != null && t[k] !== ''));
     return {format, notes, status: Number.isFinite(status) ? status : null,
-      rows: [{n: 1, cells: keep}, ...list.map(t => ({n: t.line, cells: keep.map(k => String(t[k] ?? ''))}))]};
+      rows: [{n: 1, cells: keep}, ...list.map(t => ({n: t.line, cells: keep.map(k => String(t[k] ?? '')), links: t.links}))]};
   }
 
   const ENT = dict({lt: '<', gt: '>', amp: '&', quot: '"', apos: "'"});
@@ -474,26 +478,56 @@ const SH = (() => {
     const n = e[0] !== '#' ? -1 : /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
     return n < 0 ? ENT[e] ?? all : n <= 0x10ffff ? String.fromCodePoint(n) : all;
   });
-  function xml(text) {   // -> the root element {name, kids, text, line}. Elements and text only: no DTD, no entities beyond the five XML defines, attributes ignored.
-    if (/<!(DOCTYPE|ENTITY)/i.test(text)) throw 'This XML file declares a DTD or entities, which the page does not read. Save it again from Microsoft Project with File > Save As > XML.';
-    const top = {kids: [], text: ''}, stack = [top];
-    const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[\s\S]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?:\s(?:"[^"]*"|'[^']*'|[^'">])*?)?\s*(\/?)>|([^<]+)|[\s\S]/g;
-    const broken = (line, why) => { throw `This XML file is not well formed: ${why} on line ${line}. Save it again from Microsoft Project.`; };
-    let m, line = 1;
-    while ((m = re.exec(text))) {
-      const cur = stack.at(-1);
-      if (m[5] != null) cur.text += decode(m[5]);
-      else if (m[1] != null) cur.text += m[1];
-      else if (m[3]) {
-        const name = m[3].replace(/^.*:/, '');   // namespace prefixes are dropped
-        if (!m[2]) { const el = {name, kids: [], text: '', line}; cur.kids.push(el); if (!m[4]) stack.push(el); }
-        else if (stack.length > 1 && cur.name === name) stack.pop();
-        else broken(line, `</${m[3]}> closes ${stack.length > 1 ? `<${cur.name}>` : 'nothing'}`);
-      } else if (m[0].length === 1) broken(line, 'a stray "<"');
-      line += m[0].split('\n').length - 1;
+  const NAME = /(\/?)([A-Za-z_][\w.:-]*)/y;
+  // A linear scanner, not a validating parser: it reads elements and text, skips attributes, comments and processing instructions,
+  // and checks that tags nest, that one element holds everything, and that no DTD is declared. stats.steps counts the characters it walks.
+  function xml(text, stats = {}) {
+    const top = {kids: [], text: ''}, stack = [top], n = text.length;
+    let i = 0, line = 1, nl = text.indexOf('\n');
+    stats.steps = 0;
+    const to = j => { while (nl >= 0 && nl < j) { line++; nl = text.indexOf('\n', nl + 1); } stats.steps += j - i; i = j; };
+    const broken = why => { throw `This XML file is not well formed: ${why} on line ${line}. Save it again from Microsoft Project.`; };
+    const put = s => { if (stack.length > 1) stack.at(-1).text += s; else if (s.trim()) { to(i + s.search(/\S/)); broken('there is text outside the top element'); } };
+    const upTo = (from, close, why) => { const e = text.indexOf(close, from); if (e < 0) broken(why); return e; };
+    while (i < n) {
+      const lt = text.indexOf('<', i);
+      if (lt < 0) { put(decode(text.slice(i))); to(n); break; }
+      if (lt > i) put(decode(text.slice(i, lt)));
+      to(lt);
+      if (text.startsWith('<!--', i)) to(upTo(i + 4, '-->', 'a comment is never closed') + 3);
+      else if (text.startsWith('<![CDATA[', i)) { const e = upTo(i + 9, ']]>', 'a CDATA section is never closed'); put(text.slice(i + 9, e)); to(e + 3); }
+      else if (text.startsWith('<?', i)) to(upTo(i + 2, '?>', 'a processing instruction is never closed') + 2);
+      else if (text.startsWith('<!', i)) {
+        if (/^<!(DOCTYPE|ENTITY)/i.test(text.slice(i, i + 9))) throw 'This XML file declares a DTD or entities, which the page does not read. Save it again from Microsoft Project with File > Save As > XML.';
+        broken('there is "<!" markup the page does not read');
+      } else {
+        NAME.lastIndex = i + 1;
+        const m = NAME.exec(text);
+        if (!m) broken('there is a stray "<"');
+        let j = NAME.lastIndex;
+        for (; j < n && text[j] !== '>'; j++) {   // skip attributes; a quoted value may hold ">"
+          const c = text[j];
+          stats.steps++;
+          if (c === '"' || c === "'") { const e = text.indexOf(c, j + 1); j = e < 0 ? n : e; }
+          else if (c === '<') broken('a tag holds a "<"');
+        }
+        if (j >= n) broken(`<${m[2]}> is never finished with ">"`);
+        const name = m[2].replace(/^.*:/, ''), rest = text.slice(NAME.lastIndex, j);   // namespace prefixes are dropped
+        if (rest && !/^[\s/]/.test(rest)) broken(`the tag name ${m[2]} runs into other text`);
+        if (m[1]) {
+          if (rest.trim() || stack.length < 2 || stack.at(-1).name !== name) broken(`</${m[2]}> closes ${stack.length > 1 ? `<${stack.at(-1).name}>` : 'nothing'}`);
+          stack.pop();
+        } else {
+          if (stack.length === 1 && top.kids.length) broken('there is a second top element');
+          const el = {name, kids: [], text: '', line};
+          stack.at(-1).kids.push(el);
+          if (!rest.trimEnd().endsWith('/')) stack.push(el);
+        }
+        to(j + 1);
+      }
     }
-    if (stack.length > 1) broken(stack.at(-1).line, `<${stack.at(-1).name}> is never closed`);
-    if (top.kids.length !== 1) broken(line, 'there must be exactly one top element');
+    if (stack.length > 1) { line = stack.at(-1).line; broken(`<${stack.at(-1).name}> is never closed`); }
+    if (!top.kids.length) broken('there is no element');
     return top.kids[0];
   }
   const kid = (el, n) => el?.kids.find(k => k.name === n), all = (el, n) => el ? el.kids.filter(k => k.name === n) : [];
@@ -505,66 +539,79 @@ const SH = (() => {
   function mspdi(text) {   // Microsoft Project XML, as File > Save As > XML writes it
     const doc = xml(text);
     if (doc.name !== 'Project') throw `This XML file is not a Microsoft Project XML file: its top element is <${doc.name}>, not <Project>. In Project, use File > Save As and choose XML.`;
-    const mpd = Number(val(doc, 'MinutesPerDay')) || 480, cal = val(doc, 'CalendarUID'), flags = dict(), flag = (k, w) => (flags[k] ||= []).push(w);
-    const yes = s => s === '1' || s === 'true';
+    const mpd = Number(val(doc, 'MinutesPerDay')) || 480, cal = val(doc, 'CalendarUID'), flags = dict(), flag = (k, w) => (flags[k] ||= []).push(w), notes = [];
+    const yes = s => s === '1' || s === 'true', clean = s => s.replace(/\s+/g, ' ').trim();
     const work = s => {   // ISO 8601 work time such as PT240H0M0S -> working days; text it cannot read passes through for parse() to report
       const m = s.match(/^PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$/);
       return m && s !== 'PT' ? r4(((+m[1] || 0) * 60 + (+m[2] || 0) + (+m[3] || 0) / 60) / mpd) : s;
     };
     const tenths = s => s === '' || Number.isNaN(+s) ? s : r4(+s / (mpd * 10));   // slack and lag are in tenths of a minute
-    const names = dict(Object.fromEntries(all(kid(doc, 'Resources'), 'Resource').map(r => [val(r, 'UID'), val(r, 'Name')]))), res = dict();
+    const names = dict(Object.fromEntries(all(kid(doc, 'Resources'), 'Resource').map(r => [val(r, 'UID'), clean(val(r, 'Name'))]))), res = dict();
     for (const a of all(kid(doc, 'Assignments'), 'Assignment')) { const n = names[val(a, 'ResourceUID')]; if (n) (res[val(a, 'TaskUID')] ||= []).push(n); }
-    const list = [];
-    for (const t of all(kid(doc, 'Tasks'), 'Task')) {
-      const id = val(t, 'UID'), name = val(t, 'Name'), w = who(id, name), c = val(t, 'CalendarUID'), con = val(t, 'ConstraintType');
-      if (yes(val(t, 'IsNull')) || val(t, 'OutlineLevel') === '0' || id === '0') continue;   // blank rows, and the project summary task
+    const rows = all(kid(doc, 'Tasks'), 'Task').filter(t => !yes(val(t, 'IsNull')) && val(t, 'OutlineLevel') !== '0' && val(t, 'UID') !== '0');   // blank rows, and the project summary task
+    const off = new Set(rows.filter(t => /^(0|false)$/.test(val(t, 'Active'))).map(t => val(t, 'UID'))), live = rows.filter(t => !off.has(val(t, 'UID')));
+    for (const t of rows) if (off.has(val(t, 'UID'))) flag('inactive', who(val(t, 'ID') || val(t, 'UID'), clean(val(t, 'Name'))));
+    if (!live.length) throw rows.length ? 'Every task in this Project XML file is inactive, so there is nothing to check.' : 'This Project XML file has no tasks.';
+    // Tasks go by their ID, as Project shows them; links name predecessors by UID, so each is mapped back. UIDs only when IDs cannot name every task once.
+    const ids = live.map(t => val(t, 'ID')), byUid = !ids.every(Boolean) || new Set(ids).size < ids.length;
+    if (byUid) notes.push('Some tasks in this file have no ID, or share one, so the page names every task by its Unique ID (UID) instead.');
+    const idOf = dict(Object.fromEntries(live.map(t => [val(t, 'UID'), byUid ? val(t, 'UID') : val(t, 'ID')])));
+    const list = live.map(t => {
+      const uid = val(t, 'UID'), id = idOf[uid], name = clean(val(t, 'Name')), w = who(id, name), c = val(t, 'CalendarUID'), con = val(t, 'ConstraintType');
       if (c && c !== '-1' && c !== cal) flag('calendar', w);
-      const elapsed = ELAPSED.includes(+val(t, 'DurationFormat'));
-      if (elapsed) flag('elapsed', w);
-      if (con && !MS_CON[con]) flag('contype', w);
-      const preds = all(t, 'PredecessorLink').flatMap(l => {
-        const p = val(l, 'PredecessorUID'), lf = +val(l, 'LagFormat'), raw = val(l, 'LinkLag') || '0';
-        if (yes(val(l, 'CrossProject'))) { flag('external', w); return []; }
-        let type = MS_LINK[val(l, 'Type') || 1], lag = +raw / (mpd * 10);
-        if (!type) { flag('linktype', w); type = 'FS'; }
-        if (Number.isNaN(lag)) throw `${w}: the lag "${raw}" on the link from task ${p} is not a number.`;
-        if (PERCENT.includes(lf)) { flag('pctlag', w); lag = 0; }
-        else if (ELAPSED.includes(lf)) { flag('elag', w); lag = +raw / 14400; }   // elapsed days are 24 hours of 600 tenths of a minute
-        lag = r4(lag);
-        return [`${p}${type}${lag ? `${lag > 0 ? '+' : '-'}${Math.abs(lag)}d` : ''}`];
-      });
       const base = all(t, 'Baseline').find(b => val(b, 'Number') === '0'), pct = val(t, 'PercentComplete');
-      list.push({line: t.line, id, name, type: yes(val(t, 'Summary')) ? 'Summary' : yes(val(t, 'Milestone')) ? 'Milestone' : 'Task',
+      const elapsed = ELAPSED.includes(+val(t, 'DurationFormat')), baseElapsed = ELAPSED.includes(+val(base, 'DurationFormat'));
+      if (elapsed || baseElapsed) flag('elapsed', w);
+      if (con && !MS_CON[con]) flag('contype', w);
+      const links = all(t, 'PredecessorLink').flatMap(l => {
+        const p = val(l, 'PredecessorUID'), k = val(l, 'Type'), lf = +val(l, 'LagFormat'), raw = val(l, 'LinkLag') || '0';
+        if (yes(val(l, 'CrossProject'))) { flag('external', w); return []; }
+        if (off.has(p)) return [];
+        let type = MS_LINK[k], lag = +raw / (mpd * 10);
+        if (!k) { flag('notype', w); type = 'FS'; }
+        else if (!type) { flag('linktype', w); type = 'FS'; }
+        if (Number.isNaN(lag)) throw `${w}: the lag "${raw}" on the link from task UID ${p} is not a number.`;
+        if (PERCENT.includes(lf)) { flag('pctlag', w); lag = 0; }
+        else if (ELAPSED.includes(lf)) { flag('elag', w); lag = +raw / 14400; }   // an elapsed day is 24 hours of 600 tenths of a minute
+        return [{id: idOf[p] ?? `UID ${p}`, type, lag: r4(lag)}];   // a UID with no task is named as such, so it cannot pass for another task's ID
+      });
+      return {line: t.line, id, name, links, type: yes(val(t, 'Summary')) ? 'Summary' : yes(val(t, 'Milestone')) ? 'Milestone' : 'Task',
         duration: elapsed ? '' : work(val(t, 'Duration')), remaining_duration: elapsed ? '' : work(val(t, 'RemainingDuration')),
-        baseline_duration: elapsed ? '' : work(val(base, 'Duration')), baseline_start: val(base, 'Start'), baseline_finish: val(base, 'Finish'),
+        baseline_duration: baseElapsed ? '' : work(val(base, 'Duration')), baseline_start: val(base, 'Start'), baseline_finish: val(base, 'Finish'),
         start: val(t, 'Start'), finish: val(t, 'Finish'), actual_start: val(t, 'ActualStart'), actual_finish: val(t, 'ActualFinish'),
-        percent_complete: pct && pct + '%', predecessors: preds.join(', '), constraint_type: MS_CON[con] || '', constraint_date: +con >= 2 ? val(t, 'ConstraintDate') : '',
-        total_float: tenths(val(t, 'TotalSlack')), resources: (res[id] || []).join('; ')});
-    }
-    return grid('mspdi', list, report(flags), date(val(doc, 'StatusDate')));
+        percent_complete: pct && pct + '%', constraint_type: MS_CON[con] || '', constraint_date: +con >= 2 ? val(t, 'ConstraintDate') : '',
+        total_float: tenths(val(t, 'TotalSlack')), resources: (res[uid] || []).join('; ')};
+    });
+    const sd = val(doc, 'StatusDate'), status = date(sd);
+    if (sd && !Number.isFinite(status)) notes.push(`The status date in the file, "${sd}", could not be read. The page uses the latest actual date in the file instead.`);
+    return grid('mspdi', list, [...notes, ...report(flags)], status);
   }
 
   const P6_TYPE = dict({TT_Task: 'Task', TT_Rsrc: 'Task', TT_Mile: 'Milestone', TT_FinMile: 'Milestone', TT_LOE: 'Level of effort', TT_WBS: 'Summary'});
   const P6_CON = dict({CS_MSO: 'Start On', CS_MSOB: 'Start On or Before', CS_MSOA: 'Start On or After', CS_MEO: 'Finish On', CS_MEOB: 'Finish On or Before',
     CS_MEOA: 'Finish On or After', CS_MANDSTART: 'Mandatory Start', CS_MANDFIN: 'Mandatory Finish', CS_ALAP: 'As Late As Possible'});
+  const XER_BASE = 'An XER file holds no baseline: P6 sets the planned dates of unstarted activities to their early dates whenever it schedules. '
+    + 'To run this check, copy the columns from P6 with BL Project Start and BL Project Finish added, and paste them as CSV.';
   function xer(text) {   // Primavera P6 XER: tab-separated tables, each a %T name line, a %F field line and %R records
     const T = dict(); let rows = null, fields = null;
     text.split(/\r?\n/).forEach((s, i) => {
-      const c = s.split('\t');
-      if (c[0] === '%T') { rows = T[c[1].trim()] ||= []; fields = null; }
-      else if (c[0] === '%F') fields = c.slice(1).map(f => f.trim());
+      const c = s.split('\t'), bad = why => { throw `Line ${i + 1} of this XER file ${why}. The file is damaged or not an XER export.`; };
+      if (c[0] === '%T') { if (!c[1]?.trim()) bad('starts a table with no name'); rows = T[c[1].trim()] ||= []; fields = null; }
+      else if (c[0] === '%F') { if (!rows) bad('lists field names before any table'); fields = c.slice(1).map(f => f.trim()); }
       else if (c[0] === '%R') {
-        if (!fields) throw `Line ${i + 1} of this XER file holds a record before its field names. The file is damaged or not an XER export.`;
+        if (!fields) bad('holds a record before its field names');
         const r = dict({line: i + 1}); fields.forEach((f, j) => { r[f] = (c[j + 1] ?? '').trim(); }); rows.push(r);
       }
     });
     const projects = T.PROJECT || [];
     if (projects.length > 1) throw `This XER file holds ${projects.length} projects: ${some(projects.map(p => p.proj_short_name))}. Export one project at a time.`;
-    const proj = projects[0] || dict(), acts = T.TASK || [], flags = dict(), flag = (k, w) => (flags[k] ||= []).push(w), name = a => who(a.task_code, a.task_name);
+    if (!T.TASK) throw 'This XER file has no TASK table, so it has no activities to check. Export the project again with its activities.';
+    if (!T.TASK.length) throw 'This XER file has no activities to check: its TASK table is empty.';
+    const proj = projects[0] || dict(), acts = T.TASK, flags = dict(), flag = (k, w) => (flags[k] ||= []).push(w), name = a => who(a.task_code, a.task_name);
     const hours = dict(Object.fromEntries((T.CALENDAR || []).map(c => [c.clndr_id, +c.day_hr_cnt])));
     const hpd = a => hours[a.clndr_id] > 0 ? hours[a.clndr_id] : (flag('hours', name(a)), 8);
     const hrs = (v, h) => v == null || v === '' || Number.isNaN(+v) ? v ?? '' : r4(+v / h);   // hours -> working days of that calendar
-    const used = new Set(acts.map(a => a.clndr_id)), main = used.has(proj.clndr_id) ? proj.clndr_id : acts[0]?.clndr_id;
+    const used = new Set(acts.map(a => a.clndr_id)), main = used.has(proj.clndr_id) ? proj.clndr_id : acts[0].clndr_id;
     if (used.size > 1) for (const a of acts) if (a.clndr_id !== main) flag('calendar', name(a));
     const by = dict(Object.fromEntries(acts.map(a => [a.task_id, a]))), rsrc = dict(Object.fromEntries((T.RSRC || []).map(r => [r.rsrc_id, r.rsrc_name]))), res = dict(), preds = dict();
     for (const r of T.TASKRSRC || []) if (rsrc[r.rsrc_id]) (res[r.task_id] ||= []).push(rsrc[r.rsrc_id]);
@@ -579,32 +626,41 @@ const SH = (() => {
         if (!from) { flag('external', w); return []; }
         let kind = String(p.pred_type ?? '').replace(/^PR_/, '');
         if (!/^(FS|SS|FF|SF)$/.test(kind)) { flag('linktype', w); kind = 'FS'; }
-        const lag = hrs(p.lag_hr_cnt || '0', hpd(from));   // shortcut: lag counted on the predecessor's calendar, P6's default; other lag calendars are not read
+        const lag = hrs(p.lag_hr_cnt || '0', hpd(from));   // shortcut: lag always counted on the predecessor's calendar; P6's lag calendar option only adds a note
         if (typeof lag !== 'number') throw `${w}: the lag "${p.lag_hr_cnt}" on the link from ${from.task_code} is not a number of hours.`;
-        return [`${from.task_code}${kind}${lag ? `${lag > 0 ? '+' : '-'}${Math.abs(lag)}d` : ''}`];
+        return [{id: from.task_code, type: kind, lag}];
       });
       const tgt = +a.target_drtn_hr_cnt, rem = +a.remain_drtn_hr_cnt;
-      const pct = a.complete_pct_type === 'CP_Drtn' && tgt > 0 && a.remain_drtn_hr_cnt ? r4(Math.max(0, (tgt - rem) / tgt * 100)) : a.phys_complete_pct;
-      return {line: a.line, id: a.task_code, name: a.task_name, type: type || 'Task', duration: hrs(a.target_drtn_hr_cnt, h), remaining_duration: hrs(a.remain_drtn_hr_cnt, h),
-        baseline_start: a.target_start_date, baseline_finish: a.target_end_date, start: a.act_start_date || a.early_start_date, finish: a.act_end_date || a.early_end_date,
-        actual_start: a.act_start_date, actual_finish: a.act_end_date, percent_complete: pct == null || pct === '' ? '' : pct + '%', predecessors: links.join(', '),
-        constraint_type: con || '', constraint_date: con ? a.cstr_date : '', total_float: hrs(a.total_float_hr_cnt, h), resources: (res[a.task_id] || []).join('; ')};
+      if (a.complete_pct_type === 'CP_Units') flag('units', w);
+      const pct = a.complete_pct_type === 'CP_Units' ? '' : a.complete_pct_type === 'CP_Drtn' && tgt > 0 && a.remain_drtn_hr_cnt ? r4(Math.max(0, (tgt - rem) / tgt * 100)) : a.phys_complete_pct;
+      // No baseline columns: Planned Start and Finish follow the early dates of unstarted work, so they are not a baseline.
+      return {line: a.line, id: a.task_code, name: a.task_name, links, type: type || 'Task', duration: hrs(a.target_drtn_hr_cnt, h), remaining_duration: hrs(a.remain_drtn_hr_cnt, h),
+        start: a.act_start_date || a.early_start_date, finish: a.act_end_date || a.early_end_date, actual_start: a.act_start_date, actual_finish: a.act_end_date,
+        percent_complete: pct == null || pct === '' ? '' : pct + '%', constraint_type: con || '', constraint_date: con ? a.cstr_date : '',
+        total_float: hrs(a.total_float_hr_cnt, h), resources: (res[a.task_id] || []).join('; ')};
     });
-    const notes = report(flags);
-    if (acts.length) notes.unshift('The page reads each activity\'s Planned Start and Planned Finish as its baseline. If your baseline differs from the planned dates, '
-      + 'checks 8, 11, 13 and 14 compare against the wrong dates: for the real baseline, copy the BL Project Start and BL Project Finish columns from P6 and paste them instead.');
-    const dd = date(proj.last_recalc_date);
-    return grid('xer', list, notes, dd == null ? null : dd - 1);   // the data date is the first moment of remaining work, so the status date is the day before
+    const notes = ['An XER file holds no baseline the page can use: P6 sets the Planned Start and Planned Finish of an unstarted activity to its early dates whenever it schedules, '
+      + 'so they move with the work. Checks 8, 11 and 14 say No data, and check 13 runs only against a hard constraint date on the last activity. '
+      + 'To check against the baseline, copy the columns from P6 with BL Project Start and BL Project Finish added, and paste them as CSV.'];
+    const lagCal = (T.SCHEDOPTIONS || [])[0]?.sched_calendar_on_relationship_lag;
+    if (lagCal && new Set([...used].map(c => hours[c])).size > 1)
+      notes.push(`The file sets which calendar P6 counts lags on (sched_calendar_on_relationship_lag is ${lagCal}), and its calendars differ in hours a day. `
+        + 'P6 may count lags on another calendar: the page converted every lag on the predecessor\'s calendar.');
+    const rd = proj.last_recalc_date, dd = date(rd);
+    if (rd && !Number.isFinite(dd)) notes.push(`The data date in the file, "${rd}", could not be read. The page uses the latest actual date in the file instead.`);
+    return grid('xer', list, [...notes, ...report(flags)], dd == null ? null : dd - 1);   // the data date is the first moment of remaining work, so the status date is the day before
   }
 
   function source(text) {   // -> {format, rows, notes, status}, judged on the content, not the file name
     text = String(text ?? '');
     if (text.length > MAX) throw `This file is ${(text.length / 1e6).toFixed(0)} million characters long, more than the page reads (50 million). Export fewer tasks.`;
     text = text.replace(/^﻿/, '');
-    if (/^\s*</.test(text)) return mspdi(text);
+    if (/^\s*<(\?xml|([\w.-]+:)?Project\b)/.test(text)) return mspdi(text);
     if (/^\s*ERMHDR\b/.test(text)) return xer(text);
     return {format: 'csv', rows: table(text), notes: [], status: null};
   }
+  // File bytes -> text: UTF-8 when the bytes are valid UTF-8, otherwise Windows-1252, the code page P6 and Excel are likely to use.
+  const decodeFile = buf => { try { return new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); } };
 
   function parse(text) {   // CSV, tab-separated, Project XML or P6 XER -> {tasks, cols: Set of columns found, errors: [{row, col, msg}], warnings: [text], status, format}
     const errors = [], warnings = [];
@@ -647,7 +703,7 @@ const SH = (() => {
       const c = norm(get(r, 'constraint_type'));
       t.con = HARD[c] || SOFT[c] || null; t.hard = !!HARD[c]; t.conName = get(r, 'constraint_type');
       t.res = ['resources', 'cost', 'work'].some(k => col[k] != null) ? ['resources', 'cost', 'work'].some(k => nonzero(get(r, k))) : null;
-      t.preds = links(get(r, 'predecessors'));
+      t.preds = r.links ? r.links.map(p => ({...p})) : links(get(r, 'predecessors'));   // XML and XER links come as objects
       if (t.preds.some(p => Number.isNaN(p.lag))) bad(r, 'predecessors', `A lag in "${get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d.`);
       tasks.push(t);
     }
@@ -655,6 +711,7 @@ const SH = (() => {
     for (const t of tasks) {
       // An id that itself ends in FS or SS (P6 ids can) wins over reading those letters as a link type.
       t.preds = t.preds.map(p => {
+        if (p.raw == null) return p;
         if (by.has(p.raw)) return {id: p.raw, type: 'FS', lag: 0};
         // "1+3d": a lag with no link type is finish-to-start, when the text before the sign is a task in the file.
         // A minus needs a unit ("7-2d"): "1-20" is more likely the id of a task outside the file than a 20-day lead.
@@ -813,10 +870,11 @@ const SH = (() => {
         brief: `${plural(negative.length, 'task has', 'tasks have')} negative float`, tasks: negative});
 
     // 8 High duration
+    const xerBase = data.format === 'xer' ? XER_BASE : '';   // an XER file holds no baseline: checks 8, 11 and 14 say so, never pass
     const planned = t => t.bdur ?? (t.bs != null && t.bf != null ? wi(t.bf + 1) - wi(t.bs) : t.dur);
     const basis = cols.has('baseline_duration') || (cols.has('baseline_start') && cols.has('baseline_finish')) ? '' : ' Uses current duration: the file has no baseline duration.';
     const long = open.filter(t => planned(t) > limit).map(t => hit(t, `${planned(t)} working days`));
-    na = none || (open.some(t => planned(t) != null) ? '' : 'Needs a baseline_duration column, or baseline_start and baseline_finish, or duration.');
+    na = none || xerBase || (open.some(t => planned(t) != null) ? '' : 'Needs a baseline_duration column, or baseline_start and baseline_finish, or duration.');
     put('duration', 'High duration', `Incomplete tasks baselined to run longer than ${limit} working days, too long to track progress on.`, '5% or less',
       na ? {na} : {...share(long, n, 0.05, '', `of incomplete tasks run longer than ${limit} days`), note: `${long.length} of ${plural(n, 'incomplete task')}.${basis}`});
 
@@ -846,7 +904,7 @@ const SH = (() => {
     const due = real.filter(t => t.bf != null && t.bf <= status);
     const missed = due.filter(t => t.af == null || t.af > t.bf)
       .map(t => hit(t, t.af == null ? `Baselined to finish ${fmt(t.bf)}, not finished` : `Finished ${fmt(t.af)}, ${plural(span(t.bf, t.af), 'working day')} after its baseline ${fmt(t.bf)}`));
-    const baseNa = miss('baseline_finish', 'actual_finish') || (real.some(t => t.bf != null) ? '' : 'The baseline_finish column is empty.');
+    const baseNa = xerBase || miss('baseline_finish', 'actual_finish') || (real.some(t => t.bf != null) ? '' : 'The baseline_finish column is empty.');
     na = baseNa || (due.length ? '' : 'No task was baselined to finish by the status date.');
     put('missed', 'Missed tasks', 'Tasks baselined to finish by the status date that finished late or have not finished.', '5% or less',
       na ? {na} : share(missed, due.length, 0.05, plural(due.length, 'task', 'tasks') + ' due', 'of tasks due have slipped past their baseline finish'));
@@ -879,7 +937,7 @@ const SH = (() => {
     else {
       const last = lastBy(ends, t => t.f);
       const pin = last.hard && last.cdate != null, target = pin ? last.cdate : last.bf, len = span(status, last.f);
-      if (target == null) cpli = {na: `Needs a baseline finish on the last task (${last.id}).`};
+      if (target == null) cpli = {na: xerBase || `Needs a baseline finish on the last task (${last.id}).`};
       else if (len <= 0) cpli = {na: 'The forecast finish is not after the status date.'};
       else {
         const tf = span(last.f, target), v = (len + tf) / len;
@@ -947,7 +1005,7 @@ const SH = (() => {
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }).join(',')).join('\r\n');
 
-  return {parse, source, xml, analyze, headline, summary, curve, csv, table, num, days, date, links, wi, dayOf, span, fmt, iso, order, forward, floats, latest, endOf};
+  return {parse, source, xml, decodeFile, analyze, headline, summary, curve, csv, table, num, days, date, links, wi, dayOf, span, fmt, iso, order, forward, floats, latest, endOf};
 })();
 if (typeof module !== 'undefined') module.exports = SH;
 </script>
@@ -988,12 +1046,24 @@ const sampleText = $('#sample-csv').textContent.trim(), templateText = $('#templ
 const dlg = $('#load'), paste = $('#paste'), fig = $('#fig'), tip = $('#tip');
 const st = {};   // what is loaded and how it is being viewed; held in memory only
 
+// Where the starting status date came from, as the source note and the status tile say it.
+const FROM = {mspdi: ['the one saved in', 'Saved in the file'], xer: ['the day before the data date in', 'Day before the data date in the file']};
 function load(text, label, sample = false) {
-  const data = SH.parse(text);
-  if (data.errors.length) { showErrors(data.errors); return false; }
-  const auto = data.status ?? SH.latest(data.tasks);
-  Object.assign(st, {data, label, sample, auto, saved: data.status != null, status: auto ?? today(), limit: 44, filter: 'all', sort: null, dir: 1, all: false});
-  run();
+  const prev = {...st};
+  try {
+    const data = SH.parse(text);
+    if (data.errors.length) { showErrors(data.errors); return false; }
+    const auto = data.status ?? SH.latest(data.tasks);
+    Object.assign(st, {data, label, sample, auto, from: data.status != null ? FROM[data.format] : ['the latest actual date in', 'Latest actual in the file'],
+      status: auto ?? today(), limit: 44, filter: 'all', sort: null, dir: 1, all: false});
+    run();
+  } catch (e) {   // nothing fails silently: an unexpected error is a refusal with its reason, and the last good result stays on the page
+    for (const k in st) delete st[k];
+    Object.assign(st, prev);
+    if (st.res) render();
+    showErrors([{msg: `The file could not be read. ${e?.message ?? e}`}]);
+    return false;
+  }
   say(`Checked ${sample ? 'the sample' : label}: ${st.res.passed} of 14 checks pass.`);
   return true;
 }
@@ -1027,8 +1097,8 @@ function render() {
     st.sample ? 'Loaded: the Dunlin-2 sample, an invented schedule with planted problems. ' : `Loaded: ${st.label}. `,
     `${plural(res.pop.rows, 'row')} read. `,
     st.auto == null ? 'The file has no actual dates, so the status date starts at today.'
-      : st.status === st.auto ? `The status date is ${st.saved ? 'the one saved in' : 'the latest actual date in'} the file.`
-      : h('button', {type: 'button', class: 'link', id: 'status-reset'}, `Reset the status date to ${st.saved ? 'the one saved in' : 'the latest actual date in'} the file, ${SH.fmt(st.auto)}`));
+      : st.status === st.auto ? `The status date is ${st.from[0]} the file.`
+      : h('button', {type: 'button', class: 'link', id: 'status-reset'}, `Reset the status date to ${st.from[0]} the file, ${SH.fmt(st.auto)}`));
   $('#warn').replaceChildren(...data.warnings.map(w => h('p', {class: 'warn'}, caution(), h('span', {}, h('b', {}, 'Check this. '), w))));
   renderSlab(); renderFig(); renderChecks(); renderTasks();
 }
@@ -1050,7 +1120,7 @@ function renderSlab() {
       of(c.missed, c.missed.show, c.missed.note),
       kpi('Logic gaps', c.logic.status === 'na' ? 'No data' : String(c.logic.tasks.length), c.logic.status === 'na' ? 'See check 1' : `${c.logic.show} of incomplete tasks`),
       kpi('Tasks', p.tasks.toLocaleString('en-US'), `${p.complete} complete, ${p.incomplete} incomplete`),
-      kpi('Status date', SH.fmt(st.status), st.auto == null ? 'No actual dates in the file' : st.status === st.auto ? (st.saved ? 'Saved in the file' : 'Latest actual in the file') : 'Set by you', true)));
+      kpi('Status date', SH.fmt(st.status), st.auto == null ? 'No actual dates in the file' : st.status === st.auto ? st.from[1] : 'Set by you', true)));
 }
 
 // ---- The finish curve: drawn at pixel size, so text stays 13px at any width
@@ -1229,13 +1299,17 @@ const findings = () => SH.csv([['check', 'name', 'result', 'value', 'goal', 'tas
 
 async function readFile(f) {   // the format is judged on the content, not the name
   if (f.size > 5e7) return showErrors([{msg: `"${f.name}" is ${Math.round(f.size / 1e6)} MB, more than the page reads (50 MB). Export fewer tasks.`}]);
-  const buf = await f.arrayBuffer();
+  const was = [...$('#source').childNodes];
+  $('#source').textContent = `Reading ${f.name}…`; say(`Reading ${f.name}.`);
+  await new Promise(r => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 100); });   // let the message paint before a big file holds the tab
   let text;
-  try { text = new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch { text = new TextDecoder('windows-1252').decode(buf); }   // P6 often writes XER in the Windows code page
-  if (text.slice(0, 4096).includes('\0'))
+  try { text = SH.decodeFile(await f.arrayBuffer()); } catch (e) { $('#source').replaceChildren(...was); return showErrors([{msg: `"${f.name}" could not be read. ${e?.message ?? e}`}]); }
+  if (text.slice(0, 4096).includes('\0')) {
+    $('#source').replaceChildren(...was);
     return showErrors([{msg: `"${f.name}" is not a text file. Save the schedule as CSV, Microsoft Project XML or Primavera P6 XER, or copy the rows from your scheduling tool or Excel and paste them in the box.`}]);
+  }
   if (load(text, f.name)) { paste.value = ''; if (dlg.open) dlg.close(); }
-  else if (text.length <= 2e5) paste.value = text;   // small enough to fix in the box
+  else { $('#source').replaceChildren(...was); if (text.length <= 2e5) paste.value = text; }   // small enough to fix in the box
 }
 
 // ---- Wiring

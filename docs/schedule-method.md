@@ -134,12 +134,14 @@ One trap: Microsoft Project writes the Predecessors column with ID numbers and t
 
 Project XML is the Microsoft Project Data Interchange format (MSPDI) that Project writes with **File > Save As**, file type **XML**; the menu names are from memory, unchecked. Load the whole file: no columns to pick. Untried: these steps were not run in Project for this page, and no file written by Project itself has been tested. The sample `samples/schedule-dunlin.xml` was written by `samples/make-schedule.js` from the schema documentation.
 
+The page reads a file as Project XML when, after any byte order mark and white space, it starts with `<?xml` or `<Project` (a namespace prefix such as `<ms:Project` is fine). Anything else that is not an XER file is read as CSV, so a CSV whose first cell starts with `<` stays a CSV.
+
 What the page reads, and from where:
 
 | Page column | Project XML | Conversion |
 |---|---|---|
-| id | Task `UID` | Links name predecessors by UID, so the id is the Unique ID, not the row ID |
-| name | `Name` | |
+| id | Task `ID` | The row number Project shows. Links name predecessors by `UID`, and the page maps each UID back to its task's ID. When any task has no ID, or two tasks share one, the page names every task by its UID instead and says so in a note. A predecessor UID that is not in the file is reported as "UID 99", so it can never pass for another task's ID |
+| name | `Name` | Runs of white space, line breaks included, become one space |
 | type | `Summary`, `Milestone` | Project has no level-of-effort type: a level-of-effort task in a Project file counts as a task |
 | duration, remaining_duration | `Duration`, `RemainingDuration` | ISO 8601 work time such as PT240H0M0S, divided by the project's `MinutesPerDay` (480 when the file has none) |
 | baseline_start, baseline_finish, baseline_duration | The `Baseline` element with `Number` 0 | Other baselines are ignored |
@@ -149,54 +151,97 @@ What the page reads, and from where:
 | constraint_type, constraint_date | `ConstraintType` 0 to 7, `ConstraintDate` | 0 As Soon As Possible to 7 Finish No Later Than |
 | total_float | `TotalSlack` | Tenths of a minute, divided by MinutesPerDay × 10 |
 | resources | `Assignments` joined to named `Resources` | An assignment to a resource with no name does not count. With no named assignments at all, check 10 says "No data" |
-| status date | Project `StatusDate` | |
+| status date | Project `StatusDate` | Shown as "Saved in the file". With none, the page uses the latest actual date |
 
-Left out: null rows (`IsNull`), and the project summary task (`OutlineLevel` 0, or UID 0). That UID 0 is the project summary task, and that -1 in a task's `CalendarUID` means the project calendar, are from memory, unchecked.
+Left out:
 
-What the page cannot represent, it names in a note above the checks, task by task. It never guesses silently:
+- Null rows (`IsNull`).
+- The project summary task: `OutlineLevel` 0, or UID 0.
+- Inactive tasks (`Active` 0 or false), with every link to them. A note names them. A file whose tasks are all inactive is refused.
 
-- **Elapsed durations** (DurationFormat em, eh, ed, ew, emo, e%): the duration is taken as the working days from start to finish.
+Not confirmed in the Microsoft pages opened for this page, so from memory, unchecked:
+
+- The `Active` element itself: it is not in the Tasks schema page, and its element page was not found.
+- That UID 0 is the project summary task: the UID element page does not say so.
+- That `CalendarUID` -1 means the project calendar: the CalendarUID element page does not say so.
+- That baseline `Number` 0 is the current baseline: the Number element page does not say so.
+- LagFormat 53. The Tasks schema's annotation lists lag formats up to 52 (e%), but its list of allowed values also holds 53, and the LagFormat element page gives no values. The page reads a lag with format 53 as an ordinary work-time lag.
+
+What the page cannot represent, it names in a note above the checks, task by task:
+
+- **Elapsed durations** (DurationFormat em, eh, ed, ew, emo, e%): the duration is taken as the working days from start to finish. An elapsed baseline duration is not read either, so check 8 uses the baseline dates.
+- **Links with no `Type`**: read as finish-to-start, the most common type.
 - **Lags written as a percent** (LagFormat % or e%): the link is read with no lag.
-- **Elapsed lags**: each elapsed day of 24 hours counts as one working day, as the CSV reader does.
+- **Elapsed lags**: each elapsed day of 24 hours counts as one working day. This differs from the CSV reader: in Project XML one elapsed week is 7 elapsed days and so 7 working days, while a CSV lag of "1ew" is read as 1 week, 5 working days.
 - **Link types other than 0 to 3**: read as finish-to-start.
 - **Links to another project** (`CrossProject`): left out.
 - **Constraint types other than 0 to 7**: left out.
 - **More than one calendar**: tasks whose `CalendarUID` is neither -1 nor the project calendar are named. Their hours are still converted with the project's MinutesPerDay, and the page dates everything on one Monday-to-Friday calendar.
+- **A `StatusDate` the page cannot read**: the note quotes it and says the page uses the latest actual date in the file instead.
 
-A row number in an error or note is the line of the file where that task starts.
+The page refuses, with a message, a file whose top element is not `Project`, a file with no tasks, a file whose tasks are all inactive, a lag that is not a number, and any file that is not well formed (see Parser safety). A row number in an error or note is the line of the file where that task starts.
 
 ## Loading a Primavera P6 XER file
 
 XER is the tab-separated export that P6 writes with **File > Export**, choosing **Primavera PM - (XER)** and one project; the menu names are from memory, unchecked. Untried: these steps were not run in P6 for this page, and no file written by P6 itself has been tested. The sample `samples/schedule-dunlin.xer` was written by `samples/make-schedule.js`.
 
-An XER file is a series of tables. Each starts with a `%T` line naming the table, then a `%F` line of field names, then one `%R` line per record, all separated by tabs; `%E` ends the file and `ERMHDR` heads it. This layout, and the code values below such as TT_Task, PR_FS, CS_MSO, CP_Drtn and TK_Complete, are from memory, unchecked: the Oracle data map lists fields, not codes.
+An XER file is a series of tables. Each starts with a `%T` line naming the table, then a `%F` line of field names, then one `%R` line per record, all separated by tabs; `%E` ends the file and `ERMHDR` heads it. The page reads a file as XER when, after any byte order mark and white space, it starts with `ERMHDR`. This layout, and the code values below such as TT_Task, PR_FS, CS_MSO, CP_Drtn and CP_Units, are from memory, unchecked: the Oracle data map lists fields, not codes.
 
 | Page column | XER table and field | Conversion |
 |---|---|---|
-| id | TASK `task_code` (Activity ID) | Links use the internal `task_id`, which the page maps back to the Activity ID |
+| id | TASK `task_code` (Activity ID) | Links use the internal `task_id`, which the page maps back to the Activity ID. The ID is kept whole, whatever characters it holds |
 | name | `task_name` | |
 | type | `task_type` | TT_Task and TT_Rsrc are tasks, TT_Mile and TT_FinMile milestones, TT_LOE level of effort, TT_WBS summary |
 | duration | `target_drtn_hr_cnt` (Original or Planned Duration) | Hours ÷ the activity calendar's `day_hr_cnt` (Work Hours Per Day) |
 | remaining_duration | `remain_drtn_hr_cnt` | Same |
-| baseline_start, baseline_finish | `target_start_date`, `target_end_date` (Planned Start and Finish) | See below |
+| baseline_start, baseline_finish, baseline_duration | None | See "No baseline in an XER file" below |
 | start, finish | `act_start_date` or else `early_start_date`; `act_end_date` or else `early_end_date` | |
 | actual_start, actual_finish | `act_start_date`, `act_end_date` | |
-| percent_complete | `complete_pct_type` CP_Drtn: (planned − remaining) ÷ planned; otherwise `phys_complete_pct` | Units percent complete is not worked out: the physical percent is shown |
-| predecessors | TASKPRED `task_id`, `pred_task_id`, `pred_type`, `lag_hr_cnt` | Lag hours ÷ the predecessor's calendar hours a day. That P6 counts lag on the predecessor's calendar by default is from memory, unchecked; the page does not read the lag calendar setting |
+| percent_complete | `complete_pct_type` CP_Drtn: (planned − remaining) ÷ planned; CP_Units: left blank; otherwise `phys_complete_pct` | Units percent complete cannot be worked out from the file, so it is left blank and a note names those activities |
+| predecessors | TASKPRED `task_id`, `pred_task_id`, `pred_type`, `lag_hr_cnt` | Lag hours ÷ the predecessor's calendar hours a day. That P6 counts lag on the predecessor's calendar by default is from memory, unchecked. When SCHEDOPTIONS sets `sched_calendar_on_relationship_lag` and the calendars in use differ in hours a day, a note says P6 may count lags on another calendar; the page does not guess what the setting's values mean |
 | constraint_type, constraint_date | `cstr_type`, `cstr_date` (Primary Constraint) | CS_MSO Start On, CS_MSOB Start On or Before, CS_MSOA Start On or After, CS_MEO Finish On, CS_MEOB Finish On or Before, CS_MEOA Finish On or After, CS_MANDSTART Mandatory Start, CS_MANDFIN Mandatory Finish, CS_ALAP As Late As Possible |
 | total_float | `total_float_hr_cnt` | Hours ÷ hours a day |
 | resources | TASKRSRC `task_id`, `rsrc_id` joined to RSRC `rsrc_name` | |
-| status date | PROJECT `last_recalc_date` | The day before. The Oracle map calls this field Last Recalc Date; that it holds the data date, the first moment of remaining work, is from memory, unchecked |
+| status date | PROJECT `last_recalc_date` | The day before, shown as "Day before the data date in the file". A data date on a Monday gives a Sunday status date, which counts the same working days as the Friday before. The Oracle map calls this field Last Recalc Date; that it holds the data date, the first moment of remaining work, is from memory, unchecked. A value the page cannot read is quoted in a note, and the latest actual date is used |
 
-**The baseline.** P6 keeps a baseline as a separate project (from memory, unchecked). The page reads each activity's Planned Start and Planned Finish as its baseline and says so in a note every time. If your baseline differs from the planned dates, checks 8, 11, 13 and 14 compare against the wrong dates; copy the BL Project Start and BL Project Finish columns instead, as described below.
+**No baseline in an XER file.** Oracle's P6 help says of Planned Start, for an activity that has not started: "This date is set equal to the early start date by the project scheduler". It says the same of Planned Finish and the early finish. So the planned dates of unstarted work move every time the project is scheduled, and they are not a baseline. A P6 baseline is kept as a separate project (from memory, unchecked) and is not in a one-project XER export. The page reads no baseline from an XER file, and a note at the top says so every time. To check against the baseline, add the BL Project Start and BL Project Finish columns in P6 (column names from memory, unchecked), copy the columns as described under "Getting the columns out of Primavera P6", and paste them as CSV.
 
-The page refuses an XER file that holds more than one project, and a file with a record before its field names. It notes, by activity: more than one calendar, a calendar with no hours a day (8 is used), unknown activity types (counted as tasks), unknown relationship types (read as finish-to-start), predecessors in another project (left out), unknown constraint types (left out), and secondary constraints, which it does not read.
+What each check can do with an XER file:
+
+| No. | Check | With an XER file |
+|---|---|---|
+| 1 | Logic | Runs |
+| 2 | Leads | Runs |
+| 3 | Lags | Runs |
+| 4 | Relationship types | Runs |
+| 5 | Hard constraints | Runs, on the primary constraint only |
+| 6 | High float | Runs |
+| 7 | Negative float | Runs |
+| 8 | High duration | No data: it needs a baseline duration or baseline dates |
+| 9 | Invalid dates | Runs |
+| 10 | Resources | Runs |
+| 11 | Missed tasks | No data: it needs baseline finishes |
+| 12 | Critical path test | Runs |
+| 13 | CPLI | Runs only when the last activity has a hard constraint with a date, which stands in for the baseline finish; otherwise No data |
+| 14 | BEI | No data: it needs baseline finishes |
+
+The page refuses, with the line number, an XER file that holds more than one project, a `%T` line with no table name, a `%F` line before any `%T`, and a `%R` line before its field names. It also refuses a file with no TASK table, one whose TASK table is empty, and a lag that is not a number. It notes, by activity: more than one calendar, a calendar with no hours a day (8 is used), unknown activity types (counted as tasks), unknown relationship types (read as finish-to-start), predecessors in another project (left out), unknown constraint types (left out), secondary constraints, which it does not read, and units percent complete.
 
 A file that is not valid UTF-8 is read as Windows-1252, the code page P6 is likely to use; that P6 writes that code page is from memory, unchecked. A row number in an error or note is the line of the file.
 
 ## Parser safety
 
-The XML reader is a small one inside the page, so the tests run in Node with no dependencies. It reads elements and text only. It refuses any file with a DTD or an entity declaration, and expands only the five entities XML itself defines and numbered characters. It drops a byte order mark, reads CRLF and LF line ends, and refuses a badly nested file with the line of the fault. The page refuses any file over 50 million characters, or a file over 50 MB before reading it, and any file whose first 4,096 characters hold a NUL byte, which means a binary file such as an .mpp or a workbook. Task names and every other value from a file reach the screen as text, never as markup.
+The XML reader is a small scanner inside the page, so the tests run in Node with no dependencies. It is not a validating parser: it does not check the file against the MSPDI schema, nor attribute syntax or values, the text inside comments, the characters a character reference names, or namespaces. It drops namespace prefixes. It does check that:
+
+- every tag is finished with `>` and its name is followed by white space, `/` or `>`;
+- every element is closed, in order, and every comment, CDATA section and processing instruction is closed;
+- one top element holds everything, with nothing but white space, comments and processing instructions outside it;
+- no `<` stands alone in text, or inside a tag outside a quoted value;
+- no DTD or entity declaration is present. A comment that mentions DOCTYPE is still a comment.
+
+It expands only the five entities XML itself defines and numbered characters. It walks each character a fixed number of times, so its work grows in step with the file, and it refuses an unfinished tag as soon as it reaches the end. A refusal gives the line of the fault. Both readers drop a byte order mark and read CRLF and LF line ends.
+
+The page refuses any file over 50 million characters, or a file over 50 MB before reading it, and any file whose first 4,096 characters hold a NUL byte, which means a binary file such as an .mpp or a workbook. While it reads a file, it shows "Reading" and the file name. Any error it did not expect is shown as "The file could not be read" with the reason, and the schedule already loaded stays on screen. Task names and every other value from a file reach the screen as text, never as markup.
 
 ## Getting the columns out of Primavera P6
 
@@ -235,7 +280,11 @@ The Dunlin-2 sample is invented. Its program, tasks, dates and resources do not 
 
 `samples/schedule-dunlin.csv` is the sample the page loads. It has 87 rows: 70 tasks, 8 milestones, 7 summary rows and 2 level of effort tasks, with a status date of 30 November 2026. Problems are planted in it so that every part of the page has something to show. It reads 5 of 14 checks passing, a BEI of 0.88 and a CPLI of 0.93.
 
-`samples/make-schedule.js` builds the sample from a small network with the page's own engine, checks the planted story, and writes both CSV files, the same schedule as `samples/schedule-dunlin.xml` and `samples/schedule-dunlin.xer`, and the copies embedded in the page. The three sample files load to the same 70 tasks and the same result on all 14 checks; a test holds them to that. The XML leaves out the two level-of-effort rows, because Project has no such type. Every run writes the same bytes:
+`samples/make-schedule.js` builds the sample from a small network with the page's own engine, checks the planted story, and writes both CSV files, the same schedule as `samples/schedule-dunlin.xml` and `samples/schedule-dunlin.xer`, and the copies embedded in the page. The three sample files load to the same 70 tasks. The XML gives the same result as the CSV on all 14 checks. The XER gives the same result on the 10 checks that need no baseline, and No data on checks 8, 11, 13 and 14. Tests hold them to that.
+
+The XML leaves out the two level-of-effort rows, because Project has no such type. Its task IDs are the CSV ids, and its UIDs are different numbers (100 up), so the sample shows the page mapping UIDs back to IDs. The XER writes Planned Start and Planned Finish as P6 would: equal to the early dates for unstarted work, and to the actual dates once they exist.
+
+Every run writes the same bytes:
 
 ```bash
 node samples/make-schedule.js
@@ -253,6 +302,8 @@ node --test tests/schedule.test.js
 - GAO Schedule Assessment Guide, GAO-16-89G, from the U.S. Government Accountability Office. It describes the scheduling practices behind the checks. <https://www.gao.gov/products/gao-16-89g>
 
 - Microsoft, Project XML Data Interchange Schema reference (mspdi_pj12.xsd). The structure of the Project element: <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-elements-and-xml-structure>. The Tasks schema with its annotations, which give the Type, DurationFormat, ConstraintType, PredecessorLink Type and LagFormat codes and LinkLag in tenths of a minute: <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/xml-schema-for-the-tasks-element>. TotalSlack in tenths of a minute: <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/totalslack-element>.
+- Microsoft, the element pages for UID, CalendarUID, Number (in a baseline) and LagFormat, none of which gives the meanings marked unchecked above: <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/uid-element>, <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/calendaruid-element>, <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/number-element>, <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/lagformat-element>. Task elements and XML structure: <https://learn.microsoft.com/en-us/office-project/xml-data-interchange/task-elements-and-xml-structure>.
+- Oracle, P6 Professional help, Activity dates. The Planned Start and Planned Finish definitions quoted above: <https://docs.oracle.com/cd/F37128_01/English/User_Guides/p6_pro_user/activity_dates.htm>.
 - Oracle, Primavera P6 EPPM XER Import/Export Data Map Guide (Project), version 23, April 2023. It gives field names and their P6 column names (TASK, TASKPRED, CALENDAR day_hr_cnt, PROJECT last_recalc_date, RSRC, TASKRSRC), not value codes or the file layout: <https://docs.oracle.com/cd/F74771_01/English/Mapping_and_Schema/xer_import_export_data_map_project/xer_import_export_data_map_project.pdf>. The TASK table page: <https://docs.oracle.com/cd/F74773_01/English/Mapping_and_Schema/xer_import_export_data_map_project/97906.htm>.
 
 Check the pamphlet itself before you quote a goal in a formal review.

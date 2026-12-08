@@ -205,29 +205,32 @@ assert.deepEqual(Object.fromEntries(res.checks.map(k => [k.key, k.status])), wan
 assert.deepEqual([c.leads.value, c.hard.tasks.length, c.highfloat.tasks.length, c.negfloat.value, c.duration.tasks.length, c.dates.value, c.resources.value, c.cptest.value], [2, 3, 2, 2, 2, 1, 3, 600]);
 
 // ---- The same schedule as Microsoft Project XML and as Primavera P6 XER, written from the CSV rows so the three agree.
-// Both use 8-hour days. Project has no level-of-effort task type, so the XML leaves the two LOE rows out: they count toward no check.
+// Both use 8-hour days. The XER writes Planned Start and Finish as P6 would: the early dates of unstarted work, the actual dates once started.
+// Project has no level-of-effort task type, so the XML leaves the two LOE rows out: they count toward no check. Its task IDs are the CSV ids,
+// so they skip 9 and 10 where Project would renumber; its UIDs are different numbers, so the links show the page maps UIDs back to IDs.
 const cells = SH.table(text).slice(1).map(r => Object.fromEntries(HEAD.map((k, i) => [k, r.cells[i]])));
 const people = [...new Set(cells.map(r => r.resources).filter(Boolean))];
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const at = (iso, hh) => iso && `${iso}T${hh}:00:00`, PT = n => `PT${n * 8}H0M0S`, el = (tag, v) => v === '' || v == null ? '' : `<${tag}>${v}</${tag}>`;
 const MSCON = {'Must Finish On': 3, 'Start No Later Than': 5, 'Finish No Later Than': 7};
 const kept = cells.filter(r => r.type !== 'Level of effort');
+const uid = Object.fromEntries(kept.map((r, i) => [r.id, 100 + i]));
 const xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', '<Project xmlns="http://schemas.microsoft.com/project">',
   '<SaveVersion>14</SaveVersion>', '<Name>Dunlin-2 satellite bus (invented sample)</Name>', '<ScheduleFromStart>1</ScheduleFromStart>', '<StartDate>2026-01-02T08:00:00</StartDate>',
   '<CalendarUID>1</CalendarUID>', '<MinutesPerDay>480</MinutesPerDay>', '<MinutesPerWeek>2400</MinutesPerWeek>', '<DaysPerMonth>20</DaysPerMonth>', `<StatusDate>${at(SH.iso(STATUS), '17')}</StatusDate>`,
   '<Calendars>', '<Calendar><UID>1</UID><Name>Standard</Name><IsBaseCalendar>1</IsBaseCalendar></Calendar>', '</Calendars>',
   '<Tasks>', '<Task><UID>0</UID><ID>0</ID><Name>Dunlin-2 satellite bus</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>',
-  ...kept.map((r, i) => ['<Task>', el('UID', r.id), el('ID', i + 1), el('Name', esc(r.name)), el('Type', 1), el('IsNull', 0), el('OutlineLevel', r.type === 'Summary' ? 1 : 2),
+  ...kept.map((r, i) => ['<Task>', el('UID', 100 + i), el('ID', r.id), el('Name', esc(r.name)), el('Type', 1), el('IsNull', 0), el('OutlineLevel', r.type === 'Summary' ? 1 : 2),
     el('Start', at(r.start, '08')), el('Finish', at(r.finish, '17')), el('Duration', PT(+r.duration)), el('DurationFormat', 7),
     el('Milestone', +(r.type === 'Milestone')), el('Summary', +(r.type === 'Summary')), el('PercentComplete', r.percent_complete),
     el('ActualStart', at(r.actual_start, '08')), el('ActualFinish', at(r.actual_finish, '17')), el('RemainingDuration', r.remaining_duration && PT(+r.remaining_duration)),
     el('ConstraintType', MSCON[r.constraint_type] ?? 0), el('CalendarUID', -1), el('ConstraintDate', at(r.constraint_date, '17')), el('TotalSlack', r.total_float && +r.total_float * 4800),
-    ...SH.links(r.predecessors).map(p => `<PredecessorLink><PredecessorUID>${p.id}</PredecessorUID><Type>${['FF', 'FS', 'SF', 'SS'].indexOf(p.type)}</Type><CrossProject>0</CrossProject>`
+    ...SH.links(r.predecessors).map(p => `<PredecessorLink><PredecessorUID>${uid[p.id]}</PredecessorUID><Type>${['FF', 'FS', 'SF', 'SS'].indexOf(p.type)}</Type><CrossProject>0</CrossProject>`
       + `<LinkLag>${p.lag * 4800}</LinkLag><LagFormat>7</LagFormat></PredecessorLink>`),
     `<Baseline><Number>0</Number>${el('Start', at(r.baseline_start, '08'))}${el('Finish', at(r.baseline_finish, '17'))}${el('Duration', PT(+r.baseline_duration))}<DurationFormat>7</DurationFormat></Baseline>`,
     '</Task>'].filter(Boolean).join('')),
   '</Tasks>', '<Resources>', ...people.map((n, i) => `<Resource><UID>${i + 1}</UID><ID>${i + 1}</ID><Name>${esc(n)}</Name></Resource>`), '</Resources>',
-  '<Assignments>', ...kept.filter(r => r.resources && r.type !== 'Summary').map((r, i) => `<Assignment><UID>${i + 1}</UID><TaskUID>${r.id}</TaskUID><ResourceUID>${people.indexOf(r.resources) + 1}</ResourceUID></Assignment>`),
+  '<Assignments>', ...kept.filter(r => r.resources && r.type !== 'Summary').map((r, i) => `<Assignment><UID>${i + 1}</UID><TaskUID>${uid[r.id]}</TaskUID><ResourceUID>${people.indexOf(r.resources) + 1}</ResourceUID></Assignment>`),
   '</Assignments>', '</Project>', ''].join('\n');
 
 const hr = v => v === '' ? '' : String(+v * 8), stamp = (iso, hh) => iso && `${iso} ${hh}:00`;
@@ -243,18 +246,21 @@ const xer = ['ERMHDR\t20.12\t2026-11-30\tProject\tsample\tsample\tdbxDatabaseNoN
   ...table('TASK', ['task_id', 'proj_id', 'clndr_id', 'task_code', 'task_name', 'task_type', 'status_code', 'complete_pct_type', 'phys_complete_pct', 'target_drtn_hr_cnt', 'remain_drtn_hr_cnt',
     'total_float_hr_cnt', 'target_start_date', 'target_end_date', 'early_start_date', 'early_end_date', 'act_start_date', 'act_end_date', 'cstr_type', 'cstr_date'],
   cells.map(r => [tid(r), 1, 1, r.id, r.name, P6TYPE[r.type], r.actual_finish ? 'TK_Complete' : r.actual_start ? 'TK_Active' : 'TK_NotStart', 'CP_Drtn', r.percent_complete,
-    hr(r.duration), hr(r.remaining_duration), hr(r.total_float), stamp(r.baseline_start, '08'), stamp(r.baseline_finish, '17'), stamp(r.start, '08'), stamp(r.finish, '17'),
+    hr(r.duration), hr(r.remaining_duration), hr(r.total_float), stamp(r.actual_start || r.start, '08'), stamp(r.actual_finish || r.finish, '17'), stamp(r.start, '08'), stamp(r.finish, '17'),
     stamp(r.actual_start, '08'), stamp(r.actual_finish, '17'), P6CON[r.constraint_type] || '', stamp(r.constraint_date, '17')])),
   ...table('TASKPRED', ['task_pred_id', 'task_id', 'pred_task_id', 'proj_id', 'pred_proj_id', 'pred_type', 'lag_hr_cnt'],
     cells.flatMap(r => SH.links(r.predecessors).map(p => [++n, tid(r), tid({id: p.id}), 1, 1, `PR_${p.type}`, p.lag * 8]))),
   ...table('TASKRSRC', ['taskrsrc_id', 'task_id', 'proj_id', 'rsrc_id'], cells.filter(r => r.resources && r.type !== 'Summary').map((r, i) => [i + 1, tid(r), 1, 101 + people.indexOf(r.resources)])),
   '%E', ''].join('\n');
 
-// All three load to the same 14 results. The XER says so with its own constraint names, so findings are compared by task.
+// The XML loads to the same 14 results as the CSV. The XER holds no baseline, as P6 writes it (planned dates follow the early dates of
+// unstarted work), so it agrees on the ten checks that need none and says No data on 8, 11, 13 and 14. It names constraints its own way, so findings are compared by task.
 const same = d => SH.analyze(d).checks.map(k => ({...k, tasks: k.tasks.map(t => [t.id, t.name])}));
-const fromXml = SH.parse(xml), fromXer = SH.parse(xer);
+const fromXml = SH.parse(xml), fromXer = SH.parse(xer), BASE = ['duration', 'missed', 'cpli', 'bei'];
 assert.deepEqual([fromXml.errors, fromXml.warnings, fromXer.errors], [[], [], []]);
-assert.deepEqual([same(fromXml), same(fromXer)], [same(data), same(data)]);
+assert.deepEqual(same(fromXml), same(data));
+assert.deepEqual(same(fromXer).filter(k => !BASE.includes(k.key)), same(data).filter(k => !BASE.includes(k.key)));
+assert.deepEqual(same(fromXer).filter(k => BASE.includes(k.key)).map(k => k.status), ['na', 'na', 'na', 'na']);
 
 fs.writeFileSync(path.join(__dirname, 'schedule-dunlin.xml'), xml);
 fs.writeFileSync(path.join(__dirname, 'schedule-dunlin.xer'), xer);
