@@ -385,14 +385,40 @@ const RK = (() => {
     budget: ['budget', 'bac', 'budgetatcompletion'],
     eac: ['eac', 'reportedeac', 'estimateatcompletion'],
     predecessors: ['predecessordetails', 'predecessors', 'predecessor', 'preds'],
+    type: ['type', 'tasktype', 'activitytype'], summary: ['summary'], outline: ['outlinenumber', 'outline'],   // schedule.html's summary columns
   };
   // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses.
-  const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
-  const WORD = /\btotals?\b/i;   // "Program total", "Total program cost": a total only when its figures tie, so "Total station survey" stays an element
-  const ties = (a, s) => Math.abs(a - s) <= Math.max(1, 0.001 * Math.abs(s));   // within one dollar or 0.1%
+  const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?(?:totals?|sum)(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?(?:totals?|sum))\s*:?$/i;   // also "Sum" 
+  // A name holding a total word as a whole word: total, totals, subtotal, sub-total, sub total, grand total, sum.
+  const WORD = /\b(?:sub-?)?totals?\b/i;   // inside a longer name; Sum counts only as the whole name (TOTAL)
+  // A name that ends with total, totals, subtotal or sub-total: "Program total", "Air vehicle subtotal".
+  const END = /(?:\bsub[\s-]?|\bsub|\b)totals?\s*:?$/i;
+  const K = ['low', 'ml', 'high'], FIG = {low: 'low value', ml: 'most likely value', high: 'high value'};
   const sum = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
   const n2 = x => x.toLocaleString('en-US', {maximumFractionDigits: 2});
-  const under = (id, xs, k) => id ? xs.filter(o => o[k].startsWith(id + '.')) : [];   // rows whose id this id is the dotted start of: 1 of 1.1
+  // The rows under each row by id. Ids are trimmed and lose a trailing separator ("1." is "1"). Strictly, a row is over another when its
+  // id is the dotted start of the other's by whole segments: 1 over 1.1, not over 1.10. Loosely (cost only), "1.0" is over 1.1 and 1.2,
+  // and ids split by - or _ ("1-1", "1_1") work as dots. Each row looks up its own prefixes, so this is linear in rows times depth.
+  const idKey = s => String(s ?? '').trim().replace(/[.\-_]+$/, '');
+  function tree(keys, loose) {   // -> per row {under: [indices], strict: some row is strictly under it}
+    const at = new Map(), add = (k, i) => { if (!at.has(k)) at.set(k, []); at.get(k).push(i); };
+    const segs = keys.map(k => { const id = idKey(k); return id ? id.split(loose ? /[.\-_]/ : '.') : []; });
+    segs.forEach((g, i) => {
+      if (!g.length) return;
+      add(g.join('.'), i);
+      if (loose) { let z = g.length; while (z > 1 && g[z - 1] === '0') z--; if (z < g.length) add(g.slice(0, z).join('.'), i); }
+    });
+    const out = keys.map(() => ({under: [], strict: false}));
+    segs.forEach((g, j) => {
+      const seen = new Set(), kj = idKey(keys[j]);
+      for (let d = 1; d < g.length; d++) for (const i of at.get(g.slice(0, d).join('.')) || []) {
+        if (i === j || seen.has(i)) continue;
+        seen.add(i); out[i].under.push(j);
+        if (kj.startsWith(idKey(keys[i]) + '.')) out[i].strict = true;
+      }
+    });
+    return out;
+  }
   const rowsOf = xs => `row${xs.length > 1 ? 's' : ''} ${xs.map(x => x.row).join(', ')}`;
   const ids = (xs, k) => xs.slice(0, 5).map(x => x[k]).join(', ') + (xs.length > 5 ? ` and ${xs.length - 5} more` : '');
   const NEED = {cost: ['wbs', 'actual', 'low', 'ml', 'high'], schedule: ['id', 'low', 'ml', 'high']};
@@ -455,33 +481,89 @@ const RK = (() => {
     });
     const out = new Set(), notes = [], judged = !c.errors.length;   // rows with unreadable figures are not judged as rollups or totals
     if (judged) {
-      // A rollup: its WBS id is the dotted start of other ids, and its low, most likely and high each equal the sum of the lowest rows under it.
-      const rolled = [];
-      for (const e of all) {
-        const kids = under(e.wbs, all, 'wbs'), leaves = kids.filter(o => !under(o.wbs, all, 'wbs').length);
-        if (!kids.length) continue;
-        if (['low', 'ml', 'high'].every(k => ties(e[k], sum(leaves, k)))) { rolled.push(e); out.add(e); }
-        else out.add(e), c.bad(e.r, 'ml', `WBS ${e.wbs} has rows under it (${ids(kids, 'wbs')}) but is not their sum: its most likely value is ${n2(e.ml)}, the rows under it add up to ${n2(sum(leaves, 'ml'))}. If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.`);
-      }
-      if (rolled.length) notes.push(`Left out ${plural(rolled.length, 'rollup row')} (${rowsOf(rolled)}): each is the sum of the rows under it, so counted as an element it would double the figures.`);
-      // A total: its id or name reads as one, and its most likely value equals the sum of the other kept rows,
-      // or of the kept rows since the total before it (a subtotal).
-      const cand = all.filter(e => !out.has(e) && (c.strict(e.r) || WORD.test(e.name))), totals = [], plain = new Set();
-      const open = () => cand.filter(e => !out.has(e) && !plain.has(e));
-      const sums = e => {
-        const o = open(), kept = all.filter(x => !out.has(x) && !o.includes(x)), prev = Math.max(0, ...o.concat(totals).map(x => x.row).filter(n => n < e.row));
-        return {all: sum(kept, 'ml'), seg: kept.filter(x => x.row > prev && x.row < e.row), prev};
+      // A tie: within one dollar, 0.1% of the sum, or half the column's rounding unit per summed row, whichever is larger. The unit is
+      // the largest power of ten up to 1,000 dividing every non-zero figure in the column, so rounding allows at most 500 a row.
+      const unit = Object.fromEntries(K.map(k => {
+        const nz = all.map(e => e[k]).filter(x => x);
+        for (let p = 3; p >= 0; p--) if (nz.length && nz.every(x => x % 10 ** p === 0)) return [k, 10 ** p];
+        return [k, 0];
+      }));
+      const tie = (a, s, k, m) => Math.abs(a - s) <= Math.max(1, 0.001 * Math.abs(s), 0.5 * unit[k] * m) + 1e-9;
+      const offBy = [], inexact = (e, g, ks) => {   // a tie that is not exact states the difference
+        const k = ks.reduce((a, k) => Math.abs(e[k] - g[k]) > Math.abs(e[a] - g[a]) ? k : a);
+        if (Math.abs(e[k] - g[k]) > 1e-9) offBy.push(`row ${e.row} by ${n2(Math.abs(e[k] - g[k]))} on the ${FIG[k]}`);
       };
-      const tie = e => { const s = sums(e); return ties(e.ml, s.all) || (s.seg.length > 0 && ties(e.ml, sum(s.seg, 'ml'))); };
-      const pass = () => { for (let e; (e = open().find(tie));) { totals.push(e); out.add(e); } };
-      pass();
-      for (const e of open()) if (!c.strict(e.r)) plain.add(e);   // only contains the word and does not tie: an ordinary element
-      pass();
-      for (const e of open()) {
-        const s = sums(e), seg = s.prev && s.seg.length ? ` or of the rows since the total on row ${s.prev} (${n2(sum(s.seg, 'ml'))})` : '';
-        c.bad(e.r, 'ml', `This row reads as a total, but its most likely value ${n2(e.ml)} is not the sum of the other rows (${n2(s.all)})${seg}. If it is a total, remove the row. If it is an element of its own, rename it so it does not read as a total.`);
+      // 1. Rollup: a row over others by id whose low, most likely and high each equal the sum of the lowest rows under it.
+      // No tie: refused when a row is strictly under it, an ordinary row when the relation is only loose.
+      const tr = tree(all.map(e => e.wbs), true), rolled = [];
+      all.forEach((e, i) => {
+        const {under: u, strict} = tr[i];
+        if (!u.length) return;
+        const leaves = u.filter(j => !tr[j].under.length).map(j => all[j]), g = Object.fromEntries(K.map(k => [k, sum(leaves, k)]));
+        const miss = K.filter(k => !tie(e[k], g[k], k, leaves.length));
+        if (!miss.length) { rolled.push(e); out.add(e); inexact(e, g, K); return; }
+        if (!strict) return;
+        out.add(e);
+        c.bad(e.r, miss[0], `WBS ${e.wbs} has rows under it (${ids(u.map(j => all[j]), 'wbs')}) but is not their sum: ${miss.map(k => `its ${FIG[k]} is ${n2(e[k])}, the rows under it add up to ${n2(g[k])}`).join('; ')}. `
+          + 'If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.');
+      });
+      if (rolled.length) notes.push(`Left out ${plural(rolled.length, 'rollup row')} (${rowsOf(rolled)}): each is the sum of the rows under it, so counted as an element it would double the figures.`);
+      // 2. Total by name, in four classes. T1, the whole name is a total phrase (the earned value page's pattern, or Sum): it ties on
+      // most likely over one row or more, and is refused when it never ties. T2, the name ends with a total word: one row or more and a
+      // tie on all three figures. T3, the name holds a total word elsewhere: two rows or more and a tie on all three. T2 and T3 rows that
+      // never tie are kept with a note. T4, any other name, is never left out (see the note below).
+      // Sums run over plain rows, whose names hold no total word. A total may sum them back to the start or back to any earlier row
+      // holding a total word, forward to the end or to any later such row, or all of them. Every row holding a total word is a bound,
+      // whether it ties or not, and a plain row never is: one missed subtotal does not make the next one miss.
+      const rows = all.filter(e => !out.has(e)), n = rows.length;
+      const cls = rows.map(e => c.strict(e.r) ? 1 : END.test(e.name) ? 2 : WORD.test(e.name) ? 3 : 4);
+      const P = K.map(() => [0]), cnt = [0], W = [];   // running sums over plain rows; W: the rows holding a total word
+      rows.forEach((e, i) => { const plain = cls[i] === 4; K.forEach((k, m) => P[m].push(P[m][i] + (plain ? e[k] : 0))); cnt.push(cnt[i] + (plain ? 1 : 0)); if (!plain) W.push(i); });
+      const span = (a, b) => ({n: cnt[b] - cnt[a], ...Object.fromEntries(K.map((k, m) => [k, P[m][b] - P[m][a]]))});   // plain rows a to b - 1
+      const fits = (i, a, b) => { const m = cnt[b] - cnt[a];
+        return m >= (cls[i] === 3 ? 2 : 1) && (cls[i] === 1 ? [1] : [0, 1, 2]).every(x => tie(rows[i][K[x]], P[x][b] - P[x][a], K[x], m)); };
+      const total = new Set(), ks = i => cls[i] === 1 ? ['ml'] : K;
+      W.forEach((i, w) => {   // nearest bounds first, so a subtotal ties at once and the pass stays near linear
+        const bounds = [];
+        for (let v = w; v >= 0; v--) bounds.push([v ? W[v - 1] + 1 : 0, i]);
+        for (let v = w + 1; v <= W.length; v++) bounds.push([i + 1, v < W.length ? W[v] : n]);
+        bounds.push([0, n]);
+        const hit = bounds.find(([a, b]) => fits(i, a, b));
+        if (hit) { total.add(rows[i]); inexact(rows[i], span(...hit), ks(i)); }
+      });
+      // The set "every other row that is not a total" also holds the word rows kept as elements: "Total station survey" 40 counts
+      // toward "Program total" 340 = 100 + 40 + 200. One pass in row order; a row that ties leaves the running sum.
+      const kept0 = W.filter(i => !total.has(rows[i])), R = span(0, n);
+      for (const i of kept0) { R.n++; for (const k of K) R[k] += rows[i][k]; }
+      for (const i of kept0) {
+        const e = rows[i], g = {n: R.n - 1, ...Object.fromEntries(K.map(k => [k, R[k] - e[k]]))};
+        if (!(g.n >= (cls[i] === 3 ? 2 : 1) && ks(i).every(k => tie(e[k], g[k], k, g.n)))) continue;
+        total.add(e); inexact(e, g, ks(i)); R.n--; for (const k of K) R[k] -= e[k];
       }
-      if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals.sort((a, b) => a.row - b.row))}): counted as an element, a total would double the figures.`);
+      const totals = rows.filter(e => total.has(e)), kept = [];
+      W.forEach((i, w) => {
+        const e = rows[i];
+        if (total.has(e)) return;
+        if (cls[i] > 1) return void kept.push(e);
+        const all_ = span(0, n), back = w > 0 ? span(W[w - 1] + 1, i) : null, fwd = w + 1 < W.length ? span(i + 1, W[w + 1]) : null;
+        const list = all_.n ? [`the other rows (${n2(all_.ml)})`] : [];
+        if (back && back.n) list.push(`the rows since the total on row ${rows[W[w - 1]].row} (${n2(back.ml)})`);
+        if (fwd && fwd.n) list.push(`the rows down to the total on row ${rows[W[w + 1]].row} (${n2(fwd.ml)})`);
+        out.add(e);
+        c.bad(e.r, 'ml', `This row reads as a total, but ${list.length ? `its most likely value ${n2(e.ml)} is not the sum of ${list.slice(0, -1).join(', of ')}${list.length > 1 ? ' or of ' : ''}${list[list.length - 1]}` : 'no other rows are left for it to total'}. `
+          + 'If it is a total, remove the row. If it is an element of its own, rename it so it does not read as a total.');
+      });
+      for (const e of totals) out.add(e);
+      if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as an element, a total would double the figures.`);
+      if (offBy.length) notes.push(`Not exact, within rounding: ${offBy.join('; ')}.`);
+      // A kept row that holds a total word is never silent.
+      if (kept.length) notes.push(kept.length === 1 ? `Row ${kept[0].row} ("${kept[0].name}") holds a total word: counted as a cost element; remove it if it is a total.`
+        : `${rowsOf(kept).replace('rows', 'Rows')} hold a total word: counted as cost elements; remove any that is a total.`);
+      // T4: a row with any other name equal on all three figures to the sum of two or more other rows is kept, since round three-point
+      // estimates tie by chance (50, 100, 150 twice against 100, 200, 300), but it is named.
+      const left = rows.filter(e => !out.has(e)), tot = Object.fromEntries(K.map(k => [k, sum(left, k)]));
+      rows.forEach((e, i) => { if (!out.has(e) && cls[i] === 4 && left.length >= 3 && K.every(k => tie(e[k], tot[k] - e[k], k, left.length - 1)))
+        notes.push(`Row ${e.row} equals the sum of the other ${left.length - 1} rows and is counted as an element; remove it if it is a total.`); });
     }
     const seen = new Map(), items = all.filter(e => !out.has(e) && !(!judged && c.strict(e.r)) && c.unique(e.r, 'wbs', seen, 'WBS') != null);
     return c.done('items', items, notes);
@@ -490,11 +572,8 @@ const RK = (() => {
   function parseSchedule(text) {   // -> {tasks: [{row, id, name, low, ml, high, preds: [{id, type, lag}]}], errors}
     const c = reader(text, 'schedule');
     if (!c.rows) return {tasks: [], errors: c.errors, notes: []};
-    const all = c.rows.map(r => {
-      const t = {r, row: r.n, id: c.get(r, 'id'), name: c.get(r, 'name'), ...c.three(r, days, DURATION), preds: links(c.get(r, 'predecessors'))};
-      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
-      return t;
-    });
+    // Ids and links first: whether a row is a summary or a total depends on its links, not on its durations.
+    const all = c.rows.map(r => ({r, row: r.n, id: c.get(r, 'id'), name: c.get(r, 'name'), preds: links(c.get(r, 'predecessors'))}));
     const by = new Map(), raws = new Map();
     for (const t of all) if (t.id && !by.has(t.id)) by.set(t.id, t);
     for (const t of all) {
@@ -509,16 +588,25 @@ const RK = (() => {
     }
     // A row is linked when it has predecessors or another row names it as one. A linked row is a task, whatever it is called.
     const named = new Set(all.flatMap(t => t.preds.map(p => p.id))), linked = t => t.preds.length > 0 || named.has(t.id);
+    // A summary: a Type or Summary column says so, as schedule.html reads it, or an outline, WBS or id column makes it the dotted start of other rows.
+    const typed = t => /^(y|yes|true|1)$/i.test(c.get(t.r, 'summary')) || norm(c.get(t.r, 'type')).includes('summary');
+    const trees = ['outline', 'wbs', 'id'].filter(k => c.col[k] != null).map(k => tree(all.map(t => c.get(t.r, k)), false));
     const out = new Set(), summ = [], totals = [], notes = [];
-    for (const t of all) {
-      const kids = under(t.id, all, 'id');
-      if (kids.length && linked(t)) out.add(t), c.bad(t.r, 'id', `Task ${t.id} reads as a summary of the rows under it (${ids(kids, 'id')}), but it carries links. Move its links to the tasks under it, or remove the row.`);
-      else if (kids.length) out.add(t), summ.push(t);
+    all.forEach((t, i) => {
+      const kids = (trees.map(tr => tr[i].under).find(u => u.length) || []).map(j => all[j]), summary = kids.length > 0 || typed(t);
+      if (summary && linked(t)) out.add(t), c.bad(t.r, 'id', `Task ${t.id || t.name} ${kids.length ? `reads as a summary of the rows under it (${ids(kids, 'id')})` : 'is marked as a summary'}, but it carries links. Move its links to the tasks under it, or remove the row.`);
+      else if (summary) out.add(t), summ.push(t);
       else if (c.strict(t.r) && !linked(t)) out.add(t), totals.push(t);
-    }
-    if (summ.length) notes.push(`Left out ${plural(summ.length, 'summary row')} (${rowsOf(summ)}): each sums the rows under it, so counted as a task it would double the work.`);
+    });
+    if (summ.length) notes.push(`Left out ${plural(summ.length, 'summary row')} (${rowsOf(summ)}): each sums the rows under it, so counted as a task it would double the work. Their durations are not read.`);
     if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as a task, a total would double the figures.`);
-    const seen = new Map(), tasks = all.filter(t => !out.has(t) && c.unique(t.r, 'id', seen, 'id') != null);
+    const seen = new Map(), tasks = [];
+    for (const t of all) {   // durations are read for the rows that stay, so a summary row may leave them blank
+      if (out.has(t) || c.unique(t.r, 'id', seen, 'id') == null) continue;
+      Object.assign(t, c.three(t.r, days, DURATION));
+      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(t.r, 'predecessors', `A lag in "${c.get(t.r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
+      tasks.push(t);
+    }
     for (const t of tasks) {
       const raw = raws.get(t);
       t.preds.forEach((p, i) => {

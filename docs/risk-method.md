@@ -34,17 +34,38 @@ Amounts may carry a dollar sign and thousands separators. A comma or a space bet
 
 ### Rows that are sums of other rows
 
-Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes.
+Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes, or kept with a note. No such row is ever counted without a note.
+
+"Ties" means equal within the largest of three amounts: one dollar; 0.1% of the sum; or half the column's rounding unit for each summed row. The unit is the largest power of ten, up to 1,000, that divides every non-zero figure in the column, so rounding allows at most $500 a row. A tie that is not exact is named in a note with its difference.
 
 Cost estimates, judged after every figure has been read:
 
-1. **Rollup by WBS id.** A row whose WBS id is the dotted start of other ids, such as 1 above 1.1 and 1.2, is a rollup when its low, its most likely and its high each equal the sum of the lowest rows under it. "Equal" means within one dollar or 0.1% of the sum, whichever is larger. A rollup is left out. A row with rows under it that does not tie is refused. The message shows its most likely value against the sum of the rows under it. If the row is a rollup, remove it. If it is an element of its own, give it an id that does not start another id.
-2. **Total by name.** A row reads as a total when its WBS or name matches the pattern the earned value page uses (Total, Grand total, Sub-total, TOTAL:, Total 1.1, 1.1 Total), or when its name holds the whole word "total" anywhere, as in "Program total" or "Total program cost". It is a total when its most likely value equals, within the same tolerance, the sum of all the other kept rows, or the sum of the rows between it and the total row before it (a subtotal). A total is left out. A row that matches the strict pattern and does not tie is refused, with its value, the sums and both fixes: remove the row if it is a total, or rename it if it is an element. A row that only holds the word, such as "Total station survey", and does not tie is an ordinary element: kept, with no note.
+1. **Rollup by WBS id.** Ids are trimmed and lose a trailing separator first, so "1." is 1 and "1.1." is 1.1.
+   - *Strict:* a row whose id is the dotted start of other ids by whole segments, such as 1 above 1.1 and 1.2 (but not 1.1 above 1.10). It is a rollup when its low, most likely and high each tie the sum of the lowest rows under it. A rollup is left out. A strict parent that does not tie is refused. The message names each figure that misses, with its value and the sum of the rows under it, and gives both fixes: remove the row if it is a rollup, or give it an id that does not start another id.
+   - *Loose:* "1.0" above 1.1 and 1.2, and ids split by - or _, such as 1 above 1-1 and 1_1. A loose parent that ties on all three figures is left out. One that does not tie is an ordinary row, with no refusal.
+2. **Total by name.** Inside a longer name the total words are total, totals, subtotal and sub-total, as whole words. Sum counts only as the whole name (T1), so "Lump sum payment" is an ordinary element. A name falls in one of four classes:
+   - **T1**, the whole name is a total phrase: Total, Grand total, Subtotal, Sub-total, Sum, TOTAL:, Total 1.1, 1.1 Total. It is a total when its most likely value ties the sum of one row or more. A T1 row that never ties is refused, with its value, the sums it was tested against, and both fixes: remove the row if it is a total, or rename it if it is an element.
+   - **T2**, the name ends with total, totals, subtotal or sub-total: "Program total", "Air vehicle subtotal". It is a total over one row or more when its low, most likely and high all tie.
+   - **T3**, the name holds a total word elsewhere: "Total station survey", "Subtotal air vehicle". It is a total over two rows or more when all three figures tie.
+   - **T4**, any other name. Such a row is never left out. If its low, most likely and high all equal the sum of two or more other rows that are not totals, a note names it as counted as an element, and says to remove it if it is a total. Round three-point estimates tie by chance (50, 100, 150 twice against 100, 200, 300), so the figures alone are not enough to drop it.
+
+   A T2 or T3 row that never ties is kept as a cost element, with a note to remove it if it is a total.
+
+   Sums run over plain rows, whose names hold no total word. A total may sum them over any of these windows:
+   - back to the start of the file, or back to any earlier row that holds a total word, so nested totals tie at every level;
+   - forward to the end, or to any later such row, for a total placed above its group;
+   - the whole file.
+
+   Every row that holds a total word is a bound, whether it ties or not. A plain row never is one. So one missed subtotal does not make the next subtotal miss. The windows depend on names only, so one pass decides them, nearest bounds first. A last pass in row order tests what is left against every other row that is not a total, kept word rows included: "Program total" 340 = 100 + "Total station survey" 40 + 200.
 
 Schedule durations:
 
 1. **Total.** A row whose id or name matches the strict pattern is left out only when it has no predecessors and no other row names it as one. A row linked either way is a task, whatever it is called, so a real task with the id Total stays.
-2. **Summary by id.** A row whose id is the dotted start of other ids is a summary of them. With no links it is left out. With links it is refused: move its links to the tasks under it, or remove the row.
+2. **Summary.** A row is a summary when either of these holds:
+   - a Type column says Summary, or a Summary column says yes, as `schedule.html` reads its files;
+   - an outline number, WBS or id column makes it the dotted start of other rows, even when the ids are plain numbers.
+
+   With no links a summary is left out, and its durations are not read, so they may be blank. With links it is refused: move its links to the tasks under it, or remove the row.
 
 **Schedule durations**, one row per task still to do:
 
@@ -161,6 +182,9 @@ Also:
 - The schedule models remaining work only. Completed work and actual dates are not read.
 - A point is always a decimal point, as on the earned value page, so 1.234 is read as 1.234, not as one thousand two hundred and thirty-four.
 - Rollups and totals are judged only when every figure in the file can be read. If any figure is refused, no row is judged or left out until it is fixed.
+- A T3 subtotal over a single row, such as "Subtotal training" over one task, is kept with a note and counted. The grand total still ties, because its sum runs over plain rows only. Name such a row "Training subtotal" (T2) instead, or remove it.
+- An element whose name holds a total word, such as "Total station survey", is left out of every window sum. A subtotal over its group then misses, and is kept with a note or, if it is a bare total phrase, refused. Rename the element, for example "Station survey", to let the subtotal tie.
+- A subtotal under some groups but not others cannot tie the rows since the total before it, so the file may be refused. Subtotal every group, or none.
 - The cost and schedule streams come from the seed through mulberry32's own stepping. Two seeds that differ by a multiple of 0x6D2B79F5 (1,831,565,813), after the step that derives each stream, give the same stream shifted by one or more draws, so their results are nearly the same. Pick another seed if two runs agree more closely than chance would suggest.
 - Each run blocks the page for as long as it takes. On the sample, 10,000 iterations of both runs took about 100 ms in the self-check, measured on a heavily loaded machine. 100,000 iterations take about ten times as long.
 
@@ -174,7 +198,7 @@ Also:
 node samples/make-risk.js
 ```
 
-The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation (rank correlation at 0.3 and 0.8, each row's own mean and variance, and full correlation for same-shape and opposite-skew rows), a forward pass with every link type, criticality through SS, FF and SF links and on two parallel paths with known probabilities, the confidence figures on a case with known answers, total rows, rollup rows, totals by name and subtotals, schedule summary and total rows by their links, misread lags, decimal commas, spaces in durations, the kind choice, the exports with the sample, a weekend status date, separate streams, CSV cells made safe, and every refusal.
+The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation (rank correlation at 0.3 and 0.8, each row's own mean and variance, and full correlation for same-shape and opposite-skew rows), a forward pass with every link type, criticality through SS, FF and SF links and on two parallel paths with known probabilities, the confidence figures on a case with known answers, total rows, rollup rows by strict and loose ids, totals by name and subtotals (since the previous total, down to the next, total phrases against word-only names, notes on kept total words, and a CPU-time bound on 800 subtotals), schedule summary and total rows by their links, misread lags, decimal commas, spaces in durations, the kind choice, the exports with the sample, a weekend status date, separate streams, CSV cells made safe, and every refusal.
 
 ```bash
 node --test tests/risk.test.js
