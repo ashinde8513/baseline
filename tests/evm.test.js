@@ -69,6 +69,14 @@ test('every script block in the page compiles', () => {
   assert.match(coreSrc.trim(), /if \(typeof module !== 'undefined'\) module\.exports = Baseline;$/);
 });
 
+test('all three pages carry the same top bar, each marking itself as current', () => {
+  const links = [['index.html', 'Earned value'], ['schedule.html', 'Schedule health'], ['risk.html', 'Risk']];
+  for (const [file] of links) {
+    const nav = links.map(([f, label]) => `<a href="${f}"${f === file ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes(`<nav class="pages" aria-label="Baseline pages">${nav}</nav>`), file);
+  }
+});
+
 test('the page is self-contained: one-line CSP, shared nav, no network or storage code', () => {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">`;
   const lines = html.split('\n');
@@ -76,7 +84,7 @@ test('the page is self-contained: one-line CSP, shared nav, no network or storag
   assert.ok(at > 0, 'the CSP meta is on one line of its own');
   assert.match(lines[at - 1], /name="viewport"/);
   assert.match(lines[at - 2], /charset="utf-8"/);
-  assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a></nav>'));
+  assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a><a href="risk.html">Risk</a></nav>'));
   for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource', 'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', '<link', '@import', 'url(', ' src=', '<iframe', '<form'])
     assert.ok(!html.includes(banned), `the page must not contain ${banned}`);
   assert.ok(html.includes('Runs entirely in this browser tab. Nothing is uploaded.'));
