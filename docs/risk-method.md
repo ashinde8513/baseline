@@ -36,17 +36,17 @@ Amounts may carry a dollar sign and thousands separators. A comma or a space bet
 
 Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes, or kept with a note. No such row is ever counted without a note.
 
-"Ties" means equal within the largest of three amounts: one dollar; 0.1% of the sum; or half the column's rounding unit for each summed row. The unit is the largest power of ten that divides every non-zero figure in the column, so a file rounded to thousands allows 500 a row. A tie that is not exact is named in a note with its difference.
+"Ties" means equal within the largest of three amounts: one dollar; 0.1% of the sum; or half the column's rounding unit for each summed row. The unit is the largest power of ten, up to 1,000, that divides every non-zero figure in the column, so rounding allows at most $500 a row. A tie that is not exact is named in a note with its difference.
 
 Cost estimates, judged after every figure has been read:
 
 1. **Rollup by WBS id.** Ids are trimmed and lose a trailing separator first, so "1." is 1 and "1.1." is 1.1.
    - *Strict:* a row whose id is the dotted start of other ids by whole segments, such as 1 above 1.1 and 1.2 (but not 1.1 above 1.10). It is a rollup when its low, most likely and high each tie the sum of the lowest rows under it. A rollup is left out. A strict parent that does not tie is refused. The message names each figure that misses, with its value and the sum of the rows under it, and gives both fixes: remove the row if it is a rollup, or give it an id that does not start another id.
    - *Loose:* "1.0" above 1.1 and 1.2, and ids split by - or _, such as 1 above 1-1 and 1_1. A loose parent that ties on all three figures is left out. One that does not tie is an ordinary row, with no refusal.
-2. **Total by name.** The total words are total, totals, subtotal, sub-total, sub total, grand total and sum, as whole words. A name falls in one of four classes:
+2. **Total by name.** Inside a longer name the total words are total, totals, subtotal and sub-total, as whole words. Sum counts only as the whole name (T1), so "Lump sum payment" is an ordinary element. A name falls in one of four classes:
    - **T1**, the whole name is a total phrase: Total, Grand total, Subtotal, Sub-total, Sum, TOTAL:, Total 1.1, 1.1 Total. It is a total when its most likely value ties the sum of one row or more. A T1 row that never ties is refused, with its value, the sums it was tested against, and both fixes: remove the row if it is a total, or rename it if it is an element.
    - **T2**, the name ends with total, totals, subtotal or sub-total: "Program total", "Air vehicle subtotal". It is a total over one row or more when its low, most likely and high all tie.
-   - **T3**, the name holds a total word elsewhere: "Total station survey", "Subtotal air vehicle", "Lump sum award". It is a total over two rows or more when all three figures tie.
+   - **T3**, the name holds a total word elsewhere: "Total station survey", "Subtotal air vehicle". It is a total over two rows or more when all three figures tie.
    - **T4**, any other name. Such a row is never left out. If its low, most likely and high all equal the sum of two or more other rows that are not totals, a note names it as counted as an element, and says to remove it if it is a total. Round three-point estimates tie by chance (50, 100, 150 twice against 100, 200, 300), so the figures alone are not enough to drop it.
 
    A T2 or T3 row that never ties is kept as a cost element, with a note to remove it if it is a total.

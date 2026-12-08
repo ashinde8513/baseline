@@ -390,7 +390,7 @@ const RK = (() => {
   // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses.
   const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?(?:totals?|sum)(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?(?:totals?|sum))\s*:?$/i;   // also "Sum" 
   // A name holding a total word as a whole word: total, totals, subtotal, sub-total, sub total, grand total, sum.
-  const WORD = /\b(?:sub[\s-]?)?totals?\b|\bsum\b/i;
+  const WORD = /\b(?:sub-?)?totals?\b/i;   // inside a longer name; Sum counts only as the whole name (TOTAL)
   // A name that ends with total, totals, subtotal or sub-total: "Program total", "Air vehicle subtotal".
   const END = /(?:\bsub[\s-]?|\bsub|\b)totals?\s*:?$/i;
   const K = ['low', 'ml', 'high'], FIG = {low: 'low value', ml: 'most likely value', high: 'high value'};
@@ -482,10 +482,10 @@ const RK = (() => {
     const out = new Set(), notes = [], judged = !c.errors.length;   // rows with unreadable figures are not judged as rollups or totals
     if (judged) {
       // A tie: within one dollar, 0.1% of the sum, or half the column's rounding unit per summed row, whichever is larger. The unit is
-      // the largest power of ten dividing every non-zero figure in the column, so a file rounded to thousands allows 500 a row.
+      // the largest power of ten up to 1,000 dividing every non-zero figure in the column, so rounding allows at most 500 a row.
       const unit = Object.fromEntries(K.map(k => {
         const nz = all.map(e => e[k]).filter(x => x);
-        for (let p = 12; p >= 0; p--) if (nz.length && nz.every(x => x % 10 ** p === 0)) return [k, 10 ** p];
+        for (let p = 3; p >= 0; p--) if (nz.length && nz.every(x => x % 10 ** p === 0)) return [k, 10 ** p];
         return [k, 0];
       }));
       const tie = (a, s, k, m) => Math.abs(a - s) <= Math.max(1, 0.001 * Math.abs(s), 0.5 * unit[k] * m) + 1e-9;

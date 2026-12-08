@@ -644,7 +644,7 @@ test('a kept row with a total word always gets a note, and still counts when the
   assert.equal(point(both), 340);
   assert.deepEqual(both.notes, ['Left out 1 total row (row 5): counted as an element, a total would double the figures.',
     'Row 3 ("Total station survey") holds a total word: counted as a cost element; remove it if it is a total.']);
-  const two = RK.parseCost(CH + '1,a,0,1,2,3\n2,Total station survey,0,1,2,3\n3,Sum of parts,0,1,9,9');
+  const two = RK.parseCost(CH + '1,a,0,1,2,3\n2,Total station survey,0,1,2,3\n3,Parts total,0,1,9,9');
   assert.match(two.notes[0], /^Rows 3, 4 hold a total word: counted as cost elements; remove any that is a total\.$/);
 });
 
@@ -695,4 +695,17 @@ test('a file rounded to thousands allows half a unit per summed row, and says ho
     'Not exact, within rounding: row 5 by 1,000 on the most likely value.']);
   // 2,000 off is more than 1,500: kept, with a note.
   assert.equal(point(RK.parseCost(CH + '1,a,0,1000,2000,3000\n2,b,0,2000,3000,4000\n3,c,0,3000,4000,5000\nT,Program total,0,6000,11000,12000')), 20000);
+});
+
+test('the rounding unit is capped at 1,000, and Sum counts only as a whole name', () => {
+  // Figures in hundred-thousands: uncapped, the unit would be 100,000 and two rows would allow 100,000, so 700,000 would tie 600,000.
+  // Capped at 1,000, two rows allow 1,000: refused.
+  const res = RK.parseCost(CH + '1,Air vehicle,0,700000,700000,700000\n1.1,Frame,0,400000,400000,400000\n1.2,Engine,0,200000,200000,200000');
+  assert.deepEqual(errs(res), ['2|low']);
+  assert.match(res.errors[0].msg, /its most likely value is 700,000, the rows under it add up to 600,000/);
+  // "Lump sum payment" is an ordinary row: summed like any other, no note. 100 + 200 + 50 = 350 ties the grand total.
+  const lump = RK.parseCost(CH + '1,Design,0,80,100,150\n2,Build,0,150,200,300\n3,Lump sum payment,0,40,50,60\nG,Grand total,0,270,350,510');
+  assert.deepEqual(lump.items.map(e => e.wbs), ['1', '2', '3']);
+  assert.deepEqual(lump.notes, ['Left out 1 total row (row 5): counted as an element, a total would double the figures.']);
+  assert.equal(point(RK.parseCost(CH + '1,Design,0,80,100,150\n2,Build,0,150,200,300\nS,Sum,0,230,300,450')), 300, 'Sum alone is T1');
 });
