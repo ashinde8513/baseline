@@ -205,7 +205,7 @@ body.drag::after{content:"Drop the file to check it";position:fixed;inset:12px;b
   <div><h3>Constraints, float and duration</h3><p>5 Hard constraints: incomplete tasks set to Must Start On, Must Finish On, Start No Later Than or Finish No Later Than (or the Primavera P6 names for them) ÷ incomplete tasks. Goal 5% or less. 6 High float: incomplete tasks with total float above the limit ÷ incomplete tasks. Goal 5% or less. 7 Negative float: incomplete tasks with total float below zero. Goal none. 8 High duration: incomplete tasks with a baseline duration above the limit ÷ incomplete tasks. Goal 5% or less. The limit is 44 working days, two months, unless you change it above.</p></div>
   <div><h3>Dates and resources</h3><p>9 Invalid dates: tasks with a forecast start or finish before the status date and no actual, or an actual start or finish after it. Goal none. 10 Resources: incomplete tasks of a day or more with no resources, cost or hours. Goal none. The pamphlet sets no firm limit for resources, and the check only applies to a schedule that carries resources.</p></div>
   <div><h3>Execution against the baseline</h3><p>11 Missed tasks: of the tasks baselined to finish by the status date, those that finished late or have not finished ÷ those tasks. Goal 5% or less. 14 Baseline execution index (BEI): tasks complete ÷ (tasks baselined to finish by the status date + tasks with no baseline finish). Goal 0.95 or more. Some guides use 1.00 as the on-plan mark.</p></div>
-  <div><h3>Critical path</h3><p>12 Critical path test: 600 working days are added to the first incomplete task with the lowest total float that leads to the project finish. The dates are recalculated, and the finish of the last task should move by about 600 days: at least 95% of 600, less any float the task had. If it does not, logic is missing or a hard constraint is holding the dates. 13 Critical path length index (CPLI): (critical path length + total float) ÷ critical path length. Goal 0.95 or more. Length is the working days from the status date to the forecast finish of the last task. Float is the working days between that finish and its baseline finish, or the finish a hard constraint requires: a finish constraint's date, or a start constraint's date plus the task's duration if the task has not started.</p></div>
+  <div><h3>Critical path</h3><p>12 Critical path test: 600 working days are added to the first incomplete task with the lowest total float that leads to the project finish. The dates are recalculated, and the finish of the last task should move by about 600 days: at least 95% of 600, less any float the task had. If it does not, logic is missing or a hard constraint is holding the dates. 13 Critical path length index (CPLI): (critical path length + total float) ÷ critical path length. Goal 0.95 or more. Length is the working days from the status date to the forecast finish of the last task. Float is the working days from that finish to the required finish: a hard finish constraint's date if the task has one, else its baseline finish, else a hard start constraint's date plus the task's duration if the task has not started.</p></div>
   <div><h3>Calendar and dates</h3><p>The page reads dates and float from your file. It calculates dates itself only for the critical path test, and total float only when the file has no total_float column. Its calendar is Monday to Friday with no holidays, and it holds hard constraints the way Microsoft Project does by default. Expect small differences from a tool that uses your project calendars.</p></div>
   <div><h3>Sources</h3><p>The checks and goals follow the 14-point assessment of the Defense Contract Management Agency (DCMA), set out in <a href="https://www.dcma.mil/Portals/31/Documents/Policy/DCMA-PAM-200-1.pdf" rel="noopener noreferrer">DCMA-EA PAM 200.1</a>, its Earned Value Management System Program Analysis Pamphlet of October 2012. The <a href="https://www.gao.gov/products/gao-16-89g" rel="noopener noreferrer">Schedule Assessment Guide</a> of the U.S. Government Accountability Office (GAO-16-89G) describes the practices behind them. The goals are prompts for a closer look, not pass marks: a sound schedule can trip a check for a good reason. Check the pamphlet itself before you quote a goal in a formal review.</p></div>
   <div><h3>Privacy and work data</h3><p>Runs entirely in this browser tab. Nothing is uploaded. The page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests. To check, view the page source and find the Content-Security-Policy line near the top, or disconnect from the network and reload: it still works. Data is held in memory and is gone when the tab closes.</p><p>Program schedules are often proprietary, controlled unclassified or export-controlled. Your employer's rules decide where one may be loaded, so get approval before using real program data. The Dunlin-2 sample is invented.</p></div>
@@ -831,7 +831,8 @@ const SH = (() => {
 
   // ---- The 14 checks
   const latest = tasks => { const m = max(tasks.flatMap(t => [t.as, t.af]).filter(v => v != null)); return m === -Infinity ? null : m; };
-  const lagText = n => n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}d` : '';
+  const r1 = n => +n.toFixed(1) || +n.toPrecision(1);   // for text only, as the task table shows it; a value under 0.05 keeps one figure
+  const lagText = n => n ? `${n > 0 ? '+' : '−'}${r1(Math.abs(n))}d` : '';
   const TYPES = {SS: 'Start-to-start', FF: 'Finish-to-finish', SF: 'Start-to-finish'};
 
   function analyze(data, opt = {}) {
@@ -887,8 +888,8 @@ const SH = (() => {
     const noTf = fromFile ? open.filter(t => t.tf == null).length : 0;
     const floatNote = fromFile ? (noTf ? ` ${plural(noTf, 'incomplete task has', 'incomplete tasks have')} no total float in the file and could not be judged.` : '')
       : ' Float was computed with a 5-day calendar; it may differ from your scheduling tool.';
-    const high = open.filter(t => tfOf(t) > limit).map(t => hit(t, `${tfOf(t)} working days of float`));
-    const negative = open.filter(t => tfOf(t) < 0).map(t => hit(t, `${String(tfOf(t)).replace('-', '−')} working days of float`));
+    const high = open.filter(t => tfOf(t) > limit).map(t => hit(t, `${r1(tfOf(t))} working days of float`));
+    const negative = open.filter(t => tfOf(t) < 0).map(t => hit(t, `${String(r1(tfOf(t))).replace('-', '−')} working days of float`));
     put('highfloat', 'High float', `Incomplete tasks with more than ${limit} working days of total float, a sign of missing logic.`, '5% or less',
       floatNa ? {na: floatNa} : {...share(high, n, 0.05, '', `of incomplete tasks have more than ${limit} days of float`), note: `${high.length} of ${plural(n, 'incomplete task')}.${floatNote}`});
     put('negfloat', 'Negative float', 'Incomplete tasks already later than a date they must meet.', '0',
@@ -962,13 +963,14 @@ const SH = (() => {
     if (!ends.length) cpli = {na: miss('finish') || 'No task has a forecast finish.'};
     else {
       const last = lastBy(ends, t => t.f);
-      // A hard constraint on the last task is the deadline. A finish constraint gives the required finish; a start constraint on a task not yet
-      // started gives its date plus the task's duration. Soft constraints are not deadlines, so the baseline finish is used.
+      // The required finish, in order: a hard finish constraint; the baseline finish; a hard start constraint on a task not yet started, plus its duration.
+      // The start constraint comes last because it pins only the start: its date plus the current duration grows with the duration and hides a slip.
       const pin = last.hard && last.cdate != null, fromStart = pin && startSide(last), len = span(status, last.f);
-      const target = !pin ? last.bf : !fromStart ? last.cdate : last.as != null || last.af != null || last.dur == null ? null
-        : dayOf(Math.max(wi(last.cdate), Math.ceil(wi(last.cdate) + last.dur) - 1));
-      const how = fromStart && target != null ? `, worked out as its start constraint date of ${fmt(last.cdate)} plus ${plural(last.dur, 'working day')}` : '';
-      if (fromStart && target == null) cpli = {na: `The last task (${last.id}) has a start constraint, ${last.dur == null ? 'but no duration' : 'but it has started'}, so it gives no required finish to measure against.`};
+      const computed = fromStart && last.as == null && last.af == null && last.dur != null;
+      const basis = pin && !fromStart ? 'constraint date' : last.bf != null ? 'baseline finish' : computed ? 'required finish' : null;
+      const target = {'constraint date': last.cdate, 'baseline finish': last.bf, 'required finish': computed && dayOf(Math.max(wi(last.cdate), Math.ceil(wi(last.cdate) + last.dur) - 1))}[basis] ?? null;
+      const how = basis === 'required finish' ? `, worked out as its start constraint date of ${fmt(last.cdate)} plus ${plural(r1(last.dur), 'working day')}` : '';
+      if (target == null && fromStart) cpli = {na: `The last task (${last.id}) has no baseline finish, and its start constraint gives no required finish because ${last.dur == null ? 'the task has no duration' : 'the task has started'}.`};
       else if (target == null) cpli = {na: xerBase || `Needs a baseline finish on the last task (${last.id}).`};
       else if (len <= 0) cpli = {na: 'The forecast finish is not after the status date.'};
       else {
@@ -976,7 +978,7 @@ const SH = (() => {
         cpli = {ok: v >= 0.95, value: v, show: shown(v, v >= 0.95, 0.95), tasks: v >= 0.95 ? [] : [hit(last, `Forecast ${fmt(last.f)} against ${fmt(target)}`)],
           brief: `the forecast finish is ${plural(-tf, 'working day')} late (CPLI ${shown(v, v >= 0.95, 0.95)})`,
           note: `${plural(len, 'working day')} from the status date to the forecast finish of task ${last.id} on ${fmt(last.f)}, which is `
-            + `${tf ? `${plural(Math.abs(tf), 'working day')} ${tf < 0 ? 'after' : 'before'}` : 'on'} its ${fromStart ? 'required finish' : pin ? 'constraint date' : 'baseline finish'} of ${fmt(target)}${how}.`};
+            + `${tf ? `${plural(Math.abs(tf), 'working day')} ${tf < 0 ? 'after' : 'before'}` : 'on'} its ${basis} of ${fmt(target)}${how}.`};
       }
     }
     put('cpli', 'Critical path length index', 'Whether the time left can absorb the remaining critical path: (length + float) ÷ length.', '0.95 or more', cpli);

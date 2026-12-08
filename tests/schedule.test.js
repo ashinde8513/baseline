@@ -773,38 +773,55 @@ test('file bytes: UTF-8 when valid, Windows-1252 otherwise', () => {
 const R2 = '/private/tmp/claude-501/s/086835368185/scratchpad/rv-readers/r2/';
 const r2 = f => fs.existsSync(R2 + f) ? fs.readFileSync(R2 + f, 'utf8') : null;   // the review's repro files, when they are on this machine
 
-test('check 13: a start constraint on the last task gives a required finish of its date plus the task\'s duration', () => {
-  // A: 20 days, 2 to 27 Nov. B follows: 20 days, Tue 1 Dec to Mon 28 Dec, baseline finish 28 Dec. Status Tue 30 June.
+test('check 13: the required finish is a finish constraint, else the baseline finish, else a start constraint plus the duration', () => {
+  // A: 20 days, 2 to 27 Nov. B follows: 20 days, Tue 1 Dec to Mon 28 Dec. Status Tue 30 June.
   // From the status date to 28 Dec: July 23 + Aug 21 + Sep 22 + Oct 22 + Nov 21 + 1 to 28 Dec 20 = 129 working days.
-  const cpli = (con, cdate, started = '', dur = '20', start = '2026-12-01') => SH.analyze(SH.parse(
+  const cpli = (con, cdate, {bf = '', started = '', dur = '20', start = '2026-12-01'} = {}) => SH.analyze(SH.parse(
     'id,name,duration,start,finish,actual_start,baseline_finish,constraint_type,constraint_date,predecessors\n1,A,20,2026-11-02,2026-11-27,,2026-11-27,,,\n'
-    + `2,B,${dur},${start},2026-12-28,${started},2026-12-28,${con},${cdate},1`), {status: D('2026-06-30')}).checks.find(c => c.key === 'cpli');
+    + `2,B,${dur},${start},2026-12-28,${started},${bf},${con},${cdate},1`), {status: D('2026-06-30')}).checks.find(c => c.key === 'cpli');
+  const late = [ 'fail', 118 / 129 ];   // 14 to 28 Dec is 11 working days after 11 Dec: (129 − 11) ÷ 129
   for (const con of ['Must Start On', 'Start No Later Than', 'Mandatory Start', 'Start On', 'Start On or Before']) {
-    // On time: from Tue 1 Dec, 20 working days end Mon 28 Dec, the forecast finish.
-    assert.deepEqual([cpli(con, '2026-12-01').status, cpli(con, '2026-12-01').value], ['pass', 1], con);
-    // Late: from Mon 16 Nov, 20 working days end Fri 11 Dec; 14 to 28 Dec is 11 working days more. (129 − 11) ÷ 129.
-    const late = cpli(con, '2026-11-16');
-    assert.deepEqual([late.status, late.value], ['fail', 118 / 129], con);
-    assert.match(late.note, /which is 11 working days after its required finish of 11 Dec 2026, worked out as its start constraint date of 16 Nov 2026 plus 20 working days\.$/, con);
-    // Started, or no duration: no required finish, and the reason.
-    assert.deepEqual([cpli(con, '2026-11-16', '2026-06-29').status, cpli(con, '2026-11-16', '2026-06-29').note],
-      ['na', 'The last task (2) has a start constraint, but it has started, so it gives no required finish to measure against.'], con);
-    assert.deepEqual([cpli(con, '2026-11-16', '', '', '').status, cpli(con, '2026-11-16', '', '', '').note],
-      ['na', 'The last task (2) has a start constraint, but no duration, so it gives no required finish to measure against.'], con);
+    // No baseline finish: from Tue 1 Dec, 20 working days end Mon 28 Dec, the forecast finish.
+    const on = cpli(con, '2026-12-01');
+    assert.deepEqual([on.status, on.value], ['pass', 1], con);
+    assert.match(on.note, /on its required finish of 28 Dec 2026, worked out as its start constraint date of 1 Dec 2026 plus 20 working days\.$/, con);
+    // From Mon 16 Nov, 20 working days end Fri 11 Dec.
+    const c = cpli(con, '2026-11-16');
+    assert.deepEqual([c.status, c.value], late, con);
+    assert.match(c.note, /which is 11 working days after its required finish of 11 Dec 2026, worked out as its start constraint date of 16 Nov 2026 plus 20 working days\.$/, con);
+    // A baseline finish comes before the start constraint: 1 Dec plus 20 days would say on time, the baseline of 11 Dec says 11 days late.
+    for (const started of ['', '2026-06-29']) {
+      const b = cpli(con, '2026-12-01', {bf: '2026-12-11', started});
+      assert.deepEqual([b.status, b.value], late, `${con} ${started}`);
+      assert.match(b.note, /11 working days after its baseline finish of 11 Dec 2026\.$/, con);
+    }
+    // Neither: No data, and why.
+    const s = cpli(con, '2026-11-16', {started: '2026-06-29'}), n = cpli(con, '2026-11-16', {dur: '', start: ''});
+    assert.deepEqual([s.status, s.note], ['na', 'The last task (2) has no baseline finish, and its start constraint gives no required finish because the task has started.'], con);
+    assert.deepEqual([n.status, n.note], ['na', 'The last task (2) has no baseline finish, and its start constraint gives no required finish because the task has no duration.'], con);
   }
-  // A finish constraint is the required finish, as before: 11 Dec gives the same 11 days late.
+  // A finish constraint comes first, before a baseline finish of 28 Dec.
   for (const con of ['Must Finish On', 'Finish No Later Than', 'Mandatory Finish', 'Finish On', 'Finish On or Before']) {
-    const c = cpli(con, '2026-12-11');
-    assert.deepEqual([c.status, c.value], ['fail', 118 / 129], con);
+    const c = cpli(con, '2026-12-11', {bf: '2026-12-28'});
+    assert.deepEqual([c.status, c.value], late, con);
     assert.match(c.note, /11 working days after its constraint date of 11 Dec 2026\.$/, con);
   }
-  // A constraint that is not a deadline is never the basis: the baseline finish of 28 Dec is.
+  // A constraint that is not a deadline is never the basis.
   for (const con of ['Start No Earlier Than', 'Finish No Earlier Than', 'As Soon As Possible']) {
-    const c = cpli(con, '2026-11-16');
+    const c = cpli(con, '2026-11-16', {bf: '2026-12-28'});
     assert.deepEqual([c.status, c.value], ['pass', 1], con);
     assert.match(c.note, /on its baseline finish of 28 Dec 2026\.$/, con);
+    assert.equal(cpli(con, '2026-11-16').note, 'Needs a baseline finish on the last task (2).', con);
   }
-  // The review's XER: a 20-day last activity, Start On or Before 1 Dec, starting on time, is not late.
+  // The review's round-3 files. Status Mon 30 Nov, the latest actual. To Fri 29 Jan 2027: Dec 23 + Jan 21 = 44 working days.
+  const head = 'id,name,type,duration,start,finish,actual_start,baseline_finish,predecessors,constraint_type,constraint_date,total_float\n1,Prep,Task,5,2026-11-30,2026-12-04,2026-11-30,2026-12-04,,,,0\n';
+  // Grown from 20 to 40 days: the start constraint plus 40 days would say on time. Baseline Fri 1 Jan: 4 to 29 Jan is 20 days late, (44 − 20) ÷ 44.
+  const grown = SH.analyze(SH.parse(head + '2,Commission,Task,40,2026-12-07,2027-01-29,,2027-01-01,1,Start No Later Than,2026-12-07,0\n')).checks.find(c => c.key === 'cpli');
+  assert.deepEqual([grown.status, grown.value], ['fail', 24 / 44]);
+  // Started: baseline Fri 25 Dec; 28 to 31 Dec and 1 to 29 Jan are 4 + 21 = 25 days late, (44 − 25) ÷ 44.
+  const started = SH.analyze(SH.parse(head + '2,Commission,Task,20,2026-11-30,2027-01-29,2026-11-30,2026-12-25,1,Start No Later Than,2026-11-30,0\n')).checks.find(c => c.key === 'cpli');
+  assert.deepEqual([started.status, started.value], ['fail', 19 / 44]);
+  // The review's round-2 XER: no baseline in an XER file, so the start constraint is used, and the activity is not late.
   const repro = r2('xer-cpli-start-constraint.xer');
   if (repro) {
     const c = SH.analyze(SH.parse(repro)).checks.find(k => k.key === 'cpli');
@@ -812,6 +829,17 @@ test('check 13: a start constraint on the last task gives a required finish of i
     const fin = SH.analyze(SH.parse(r2('xer-cpli-mandatory-finish.xer'))).checks.find(k => k.key === 'cpli');
     assert.equal(fin.status, 'na', 'the activity that finishes last, A20, has no constraint, and an XER file has no baseline');
   }
+});
+
+test('check text rounds lags and float to one decimal, as the task table does; the arithmetic does not', () => {
+  // Cure ends Mon 30 Nov. Strip must start Tue 1 Dec after an elapsed lag of 2ed = 10/7 = 1.43 working days, so Cure's float is −10/7.
+  const d = SH.parse('id,name,duration,start,finish,actual_start,actual_finish,predecessors,constraint_type,constraint_date\n'
+    + '1,Pour,5,2026-11-23,2026-11-27,2026-11-23,2026-11-27,,,\n2,Cure,1,2026-11-30,2026-11-30,,,1,,\n3,Strip,5,2026-12-01,2026-12-07,,,"2FS+2ed",Must Start On,2026-12-01\n'
+    + '4,Frame,10,2026-12-08,2026-12-21,,,"3FS+1ed, 3SS+2ed",,\n5,Done,0,2026-12-21,2026-12-21,,,4FF+1ed,,\n');
+  assert.equal(d.tasks[2].preds[0].lag, 10 / 7, 'full precision is kept');
+  const r = SH.analyze(d), why = k => r.checks.find(c => c.key === k).tasks.map(t => t.why);
+  assert.deepEqual(why('lags'), ['Lag: 2 FS+1.4d', 'Lag: 3 FS+0.7d', 'Lag: 3 SS+1.4d']);   // 10/7, 5/7, 10/7
+  assert.deepEqual(why('negfloat'), ['−1.4 working days of float']);
 });
 
 test('Project XML after comments or processing instructions; CSV that starts with "<" stays CSV', () => {

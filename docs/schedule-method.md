@@ -52,11 +52,12 @@ Notes on the choices the page makes:
 - **Resources** has no firm limit in the DCMA pamphlet, and it only applies to a schedule that carries resources. The page shows a goal of 0 and says this beside the result. The check needs durations to tell which tasks last a day or more, so a file with no duration data gets "No data", never a pass.
 - **Missed tasks** counts a task as late when its actual finish is after its baseline finish, even by one day.
 - **Critical path test.** The page extends the first incomplete task with the lowest total float that leads to the project finish by logic. The project finish is the task or milestone that finishes last. The check passes when that finish moves by at least 95% of 600 days, less any float the extended task had. A smaller move means logic is missing on the way, or a hard constraint is holding the dates. The 600 days are the customary stress value: any number large enough to stand out would do.
-- **CPLI.** The critical path length is the working days from the status date to the forecast finish of the last task or milestone. Total float is the working days between that forecast finish and its baseline finish. If the last task has a hard constraint with a date, that constraint sets the required finish in place of the baseline finish:
-  - A finish constraint (Must Finish On, Finish No Later Than, and the P6 Mandatory Finish, Finish On and Finish On or Before) gives the required finish directly.
-  - A start constraint (Must Start On, Start No Later Than, and the P6 Mandatory Start, Start On and Start On or Before) on a task that has not started gives a required finish of the constraint date plus the task's duration, counted on the page's Monday-to-Friday calendar. A 20-day task that must start by Tuesday 1 December must finish by Monday 28 December. The check's text says the required finish was worked out this way.
-  - A start constraint on a task that has started, or on a task with no duration, gives no required finish, so the check says No data and gives that reason.
-  - A constraint that is not a deadline (Start No Earlier Than, Finish No Earlier Than, As Soon As Possible) is never the basis: the baseline finish is used.
+- **CPLI.** The critical path length is the working days from the status date to the forecast finish of the last task or milestone. Total float is the working days from that forecast finish to the last task's required finish. The page takes the required finish from the first of these that the task has:
+  1. A hard finish constraint with a date (Must Finish On, Finish No Later Than, and the P6 Mandatory Finish, Finish On and Finish On or Before): its date.
+  2. A baseline finish.
+  3. A hard start constraint with a date (Must Start On, Start No Later Than, and the P6 Mandatory Start, Start On and Start On or Before) on a task that has not started: the constraint date plus the task's duration, counted on the page's Monday-to-Friday calendar. A 20-day task that must start by Tuesday 1 December must finish by Monday 28 December. The check's text says the required finish was worked out this way.
+
+  A start constraint comes after the baseline because it pins only the start: its date plus the current duration moves when the duration grows, and would hide the slip. A task that grew from 20 to 40 days with a Start No Later Than date reads on time against the constraint, and 20 working days late against its baseline. When the task has none of the three, the check says No data and gives the reason. A constraint that is not a deadline (Start No Earlier Than, Finish No Earlier Than, As Soon As Possible) is never the basis.
 - **BEI.** The top line is the tasks with an actual finish on or before the status date. The bottom line is the tasks baselined to finish on or before the status date, plus the tasks that have no baseline finish at all. Some guides use 1.00, not 0.95, as the mark for a schedule that is on plan. The list under the check names the unfinished tasks that were due and the unfinished tasks with no baseline finish, because each of those counts as due. When the tasks that were due are 95% complete or better and the index still fails, the headline says so: "BEI is 0.33 because 4 tasks have no baseline finish".
 
 The goals are prompts for a closer look. They are not pass marks: a sound schedule can trip a check for a good reason.
@@ -67,7 +68,7 @@ A failing value never prints the same as its goal. When rounding would make it l
 
 The page reads dates and total float from your file. It calculates dates itself in one place only, the critical path test. It calculates total float only when the file has no total float column. When the file has that column and some incomplete tasks have no value in it, checks 6 and 7 say how many tasks could not be judged.
 
-Its own calendar is Monday to Friday with no holidays. It does not know your project calendars, resource calendars or shifts. Expect small differences from your scheduling tool wherever the page computes something itself, and prefer a file that carries the tool's own total float. When the page computes float, it says so beside checks 6 and 7.
+Its own calendar is Monday to Friday with no holidays. It does not know your project calendars, resource calendars or shifts. Expect small differences from your scheduling tool wherever the page computes something itself, and prefer a file that carries the tool's own total float. Elapsed lags are converted at an average of 5 working days for every 7 elapsed days, so when the page computes float itself a lag can leave a small negative float, a fraction of a day, that your scheduling tool would not show. The elapsed-lag note says the conversion is an average. When the page computes float, it says so beside checks 6 and 7.
 
 The dates engine works as follows:
 
@@ -306,6 +307,7 @@ node --test tests/schedule.test.js
 - **Round 2 of the reader review.** These change results for CSV files too:
   - Elapsed lags in a CSV are converted at 5 working days for every 7 elapsed days, with a note. Before, an elapsed unit counted as the same working unit: `3ed` was 3 working days, and is now 15/7. An elapsed week stays 5 working days. Project XML elapsed lags changed from 1 working day per elapsed day to the same 5/7.
   - Check 13 works out a required finish from a start constraint on the last task, as described under CPLI. Before, it compared the forecast finish with the start constraint date itself, so a task that started on time read as late.
+- **Round 3.** Check 13 now uses a baseline finish before a start constraint, so a grown or started last task with a baseline gives a figure. The text of checks 3, 4, 6 and 7 rounds lags and float to one decimal, as the task table does; the arithmetic keeps full precision.
   - Project XML is recognised after leading comments or processing instructions.
   - The inactive-task note names the tasks that lost links.
 
