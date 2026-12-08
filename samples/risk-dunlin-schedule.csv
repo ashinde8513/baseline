@@ -1,0 +1,38 @@
+id,name,low,most_likely,high,predecessors
+A10,Procure electronic parts,15,20,35,
+A11,Build the flight computer,35,40,55,A10
+A12,Build and test the power distribution unit,40,44,60,"A11SS+10d, A10"
+A13,Test the flight computer,18,20,30,A11FS-5d
+A15,Order harness connectors,8,10,15,
+A14,Fabricate the flight harness,35,40,50,A15FS+10d
+A16,Deliver avionics to integration,4,5,8,"A12, A13, A14"
+S20,Procure structure panels and fittings,10,14,25,
+S21,Machine and assemble the primary structure,35,40,55,S20
+S22,Static load test of the structure,12,15,22,S21FS-3d
+S23,Build the deployment mechanism,22,26,35,
+S24,Life test the deployment mechanism,25,30,45,S23FS+5d
+S25,Lay up the solar arrays,40,44,60,S24
+P30,Valve subcontract: finish building and qualifying the valves,25,29,60,
+P31,Assemble the propulsion module,26,30,40,P30
+P32,Proof and leak test the propulsion module,12,15,25,P31
+P33,Deliver the propulsion module to integration,4,5,7,P32
+F40,Build 3: fault protection and payload modes,35,39,60,
+F41,Hardware-in-the-loop testing,40,44,65,"F40, A13SS"
+F42,Software qualification test,35,40,55,F41
+F43,Write the software user manual,12,15,20,F40FF+5d
+I50,Write integration procedures,12,14,20,
+I51,Build and proof ground support equipment,40,44,55,I50
+I52,Integrate structure and propulsion,18,20,30,"S22, P33, I51"
+I53,Integrate avionics and harness,26,30,42,"I52, A16"
+I54,Install solar arrays and mechanisms,18,20,28,"I53, S25"
+I55,Load flight software and run the functional test,18,20,28,"I54, F42"
+I56,Vibration and shock test,13,15,25,I55
+I57,Thermal vacuum test,26,30,50,I56
+I58,Keep the clean room on standby for thermal vacuum,35,40,45,I57SF
+I59,Electromagnetic compatibility test,12,15,22,I57
+I60,Post-test functional check and mass properties,13,15,22,I59
+I61,Close out the verification matrix,12,15,20,I60FF
+I62,Prepare the shipping container and logistics,18,20,25,I57SS+25d
+I63,Pack the spacecraft for shipment,12,15,20,"I60, I62"
+I64,Transport to the launch site,9,10,14,I63
+M99,Ship to launch site,0,0,0,"I64, I61"
