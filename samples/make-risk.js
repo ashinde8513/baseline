@@ -112,6 +112,6 @@ for (const [key, body] of [['cost-sample', costText], ['schedule-sample', schedT
 }
 fs.writeFileSync(page, html);
 
-console.log(RK.summary(cv, sv, {label: 'Dunlin-2 satellite bus (sample data, invented)'}));
+console.log(RK.summary(cv, sv, {cost: {sample: true}, schedule: {sample: true}}));
 console.log(`\nTimes on this machine: cost ${(t1 - t0).toFixed(0)} ms, schedule ${(t2 - t1).toFixed(0)} ms for ${opt.n} iterations.`);
 if (process.argv.includes('--tasks')) for (const d of sv.crit) console.log(d.t.id.padEnd(4), (d.ci * 100).toFixed(1).padStart(6), d.sens.toFixed(2).padStart(6), d.t.name);

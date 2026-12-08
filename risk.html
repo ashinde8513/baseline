@@ -12,7 +12,7 @@
    COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind each verdict; plan blue for the runs; no status colours needed
    TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
    LAYOUT top bar; settings row; cost: verdict slab left + S-curve right, drivers; schedule: the same; summary; method. Stacks under 900px */[hidden]{display:none!important}
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--bar:light-dark(#b8d8ff,#2c4a6e);--grid:light-dark(#eceef1,#242a32)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--bar:light-dark(#4f93e3,#3d6797);--grid:light-dark(#eceef1,#242a32)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -64,6 +64,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .seg input:checked+span{background:var(--ink);color:var(--bg)}
 .seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
 .seg label:hover span{text-decoration:underline;text-underline-offset:3px}
+.ferr{font-size:13px;font-weight:700;color:var(--red);margin:0;max-width:24ch}
 .note{font-size:13px;color:var(--slate);margin:8px 0 0;max-width:100ch}
 .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:stretch}
 /* The slab stays light in both themes, so marks on it keep their light-theme inks. */
@@ -151,14 +152,15 @@ body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;bo
     <fieldset class="field"><legend>Distribution</legend><div class="seg"><label><input type="radio" name="dist" value="tri" checked><span>Triangular</span></label><label><input type="radio" name="dist" value="pert"><span>PERT</span></label></div></fieldset>
     <div class="field"><label for="rho">Correlation between estimates <output id="rho-out" for="rho"></output></label><input id="rho" type="range" min="0" max="1" step="0.05"></div>
     <div class="field"><label for="target">Confidence to plan for</label><select id="target"></select></div>
-    <div class="field"><label for="iters">Iterations</label><input id="iters" type="number" min="1000" max="100000" step="1000" inputmode="numeric" required></div>
-    <div class="field"><label for="seed">Seed</label><div class="pair"><input id="seed" type="number" min="1" max="4294967295" step="1" inputmode="numeric" required><button type="button" class="btn ghost" id="reseed">New seed</button></div></div>
+    <div class="field"><label for="iters">Iterations</label><input id="iters" type="number" min="1000" max="100000" step="1000" inputmode="numeric" required><p class="ferr" id="iters-err" hidden></p></div>
+    <div class="field"><label for="seed">Seed</label><div class="pair"><input id="seed" type="number" min="1" max="4294967295" step="1" inputmode="numeric" required><button type="button" class="btn ghost" id="reseed">New seed</button></div><p class="ferr" id="seed-err" hidden></p></div>
   </div>
   <p class="note" id="run-note"></p>
 </div></section>
 
 <section class="band tight" id="cost"><div class="wrap">
   <div class="head"><h2>Cost risk</h2></div>
+  <p class="note" id="cost-notes" role="status" hidden></p>
   <div class="hero">
     <div class="slab" id="cost-slab"><div class="sk line"></div><div class="sk big"></div><div class="sk line"></div><div class="sk tiles"></div></div>
     <div class="pane">
@@ -176,8 +178,9 @@ body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;bo
 <section class="band tight" id="schedule"><div class="wrap">
   <div class="head"><h2>Schedule risk</h2><div class="acts">
     <div class="field"><label for="status">Status date</label><input id="status" type="date" required></div>
-    <div class="field"><label for="planned">Planned finish</label><input id="planned" type="date" required></div>
+    <div class="field"><label for="planned">Planned finish</label><input id="planned" type="date"></div>
   </div></div>
+  <p class="note" id="sched-notes" role="status" hidden></p>
   <div class="hero">
     <div class="slab" id="sched-slab"><div class="sk line"></div><div class="sk big"></div><div class="sk line"></div><div class="sk tiles"></div></div>
     <div class="pane">
@@ -199,9 +202,9 @@ body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;bo
 </main>
 
 <footer class="band method" id="method"><div class="wrap">
-  <div><h3>What a run does</h3><p>Each iteration draws one value from every row's low, most likely and high estimate, then adds the costs up or runs the schedule logic forward. The page repeats this for every iteration and reads percentiles off the results. The seed starts the random number generator, so the same seed, settings and rows give the same numbers every time.</p></div>
+  <div><h3>What a run does</h3><p>Each iteration draws one value from every row's low, most likely and high estimate, then adds the costs up or runs the schedule logic forward. The page repeats this for every iteration and reads percentiles off the results. The seed starts the random number generator, and the cost and schedule runs each take their own stream from it. The same seed, settings and rows repeat a run exactly in the same browser. Another browser can differ in the last digits, because the language lets its maths functions round differently.</p></div>
   <div><h3>Distributions</h3><p>Triangular: the low, most likely and high are the corners of a triangle. PERT: a beta distribution with the same corners, shape parameters 1 + 4(most likely − low) ÷ (high − low) and 1 + 4(high − most likely) ÷ (high − low). PERT puts less weight in the tails, so its spread is narrower for the same three numbers.</p></div>
-  <div><h3>Correlation</h3><p>One common factor ties the rows together. Each draw mixes a shared normal value, weighted by the square root of the setting, with the row's own normal value, weighted by the square root of one minus the setting. At 0 the rows move independently. At 1 they all sit at the same percentile in every iteration. The GAO cost guide reports a default of 0.3 from the Joint Agency Cost and Schedule Risk Handbook, and the page starts there. The same setting applies to task durations.</p></div>
+  <div><h3>Correlation</h3><p>One common factor ties the rows together. Each draw mixes a shared normal value, weighted by the square root of the setting, with the row's own normal value, weighted by the square root of one minus the setting. The setting is the correlation of those normal values. The rank correlation of two rows comes out close to it whatever their shapes, but the correlation of the costs or durations themselves is lower for rows skewed in opposite directions. Each row keeps its own mean and spread. At 0 the rows move independently. At 1 they all sit at the same percentile in every iteration, and their spreads add up only when the rows have the same shape. The GAO cost guide reports a default of 0.3 from the Joint Agency Cost and Schedule Risk Handbook, and the page starts there. The same setting applies to task durations.</p></div>
   <div><h3>Percentiles and their error</h3><p>A percentile interpolates between the two nearest sorted results, as Excel's PERCENTILE.INC does. Confidence is the share of runs at or below a value. The ± beside a percentile is half the width of its 95% interval from the order statistics, which needs no assumption about the shape of the results. More iterations make it smaller.</p></div>
   <div><h3>Drivers</h3><p>Cost: each element's share of the variance of the total, its covariance with the total ÷ the variance of the total. The shares add up to 100%. Schedule: the criticality index is the share of iterations in which a task sits on the longest path to the finish. The correlation is between the task's sampled duration and the finish, the sensitivity measure the GAO schedule guide describes.</p></div>
   <div><h3>Limits</h3><p>Out of scope: the joint confidence of cost and schedule together, discrete risk events from a risk register, and resource calendars or resource levelling. The schedule calendar is Monday to Friday with no holidays. Durations are remaining working days from the status date, so finished work is not modelled. Contingency here is measured from the point estimate, the sum of the most likely values. The summary states only what the numbers show. It never names a cause.</p></div>
@@ -317,7 +320,8 @@ const RK = (() => {
   const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
   const date = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '').trim()); return m ? Date.UTC(+m[1], m[2] - 1, +m[3]) / DAY : null; };   // the date inputs give ISO text
   // A run's finish is a working-day count from the status date, exclusive: the morning after the last day of work.
-  const finishDay = (status, x) => dayOf(Math.ceil(wi(status + 1) + x - 1e-9) - 1);
+  // Work starts on the first working day after the status date, and no finish is earlier than the status date itself.
+  const finishDay = (status, x) => Math.max(status, dayOf(Math.ceil(wi(status + 1) + x - 1e-9) - 1));
   const offset = (status, day) => wi(day + 1) - wi(status + 1);   // finishing on this day = this many working days of work after the status date
 
   function table(text) {   // CSV or tab-separated -> [{n: record number (1 = header), cells}], blank records dropped
@@ -336,19 +340,25 @@ const RK = (() => {
     if (cell !== '' || cells.length) end();
     return out;
   }
+  // A comma only separates thousands, as index.html reads it: "1,500" is 1500, while "1,5", "1.234,50" and "1,0,0" are refused, not misread.
+  const thousands = s => !s.includes(',') || /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(s);
   function num(v) {   // "$1,234", "(12)" -> number; blank -> null; unreadable -> NaN
     let s = String(v ?? '').trim().replace(/−/g, '-');
     if (blank(s)) return null;
     const neg = /^\(.*\)$/.test(s);
-    s = s.replace(/[$,()\s]/g, '');
+    if (/\d\s+\d/.test(s) && !/^\D*\d{1,3}(\s+\d{3})+(\.\d*)?\D*$/.test(s)) return NaN;   // a space only separates thousands: "1 5" is two numbers
+    s = s.replace(/[$()\s]/g, '');
+    if (!thousands(s)) return NaN;
+    s = s.replace(/,/g, '');
     return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? (neg ? -1 : 1) * Number(s) : NaN;
   }
   const UNIT = {d: 1, w: 5, h: 1 / 8, m: 20};
   function days(v) {   // "12", "12d", "12 days", "3w", "40h" -> working days
     const s = String(v ?? '').trim().toLowerCase().replace(/−/g, '-');
     if (blank(s)) return null;
-    const m = s.match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*e?(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
-    return m ? Number(m[1].replace(/,/g, '')) * UNIT[(m[2] || 'd')[0]] : NaN;
+    // Elapsed units ("10ed") are refused: the calendar here counts working days only.
+    const m = s.match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
+    return m && thousands(m[1]) ? Number(m[1].replace(/,/g, '')) * UNIT[(m[2] || 'd')[0]] : NaN;
   }
   function links(v) {   // "12FS+5d, 14SS, 20FF-2d, 31" -> [{id, type, lag, raw}]; lag is NaN when unreadable. Same syntax as schedule.html.
     const s = String(v ?? '').trim();
@@ -371,6 +381,8 @@ const RK = (() => {
     eac: ['eac', 'reportedeac', 'estimateatcompletion'],
     predecessors: ['predecessordetails', 'predecessors', 'predecessor', 'preds'],
   };
+  // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses. A name such as "Total station survey" is kept.
+  const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
   const NEED = {cost: ['wbs', 'actual', 'low', 'ml', 'high'], schedule: ['id', 'low', 'ml', 'high']};
   const SHOW = {wbs: 'wbs', id: 'id', actual: 'actual', low: 'low', ml: 'most_likely', high: 'high'};
   const columns = rows => { const head = rows[0].cells.map(norm), col = {}; for (const k in ALIAS) { const i = ALIAS[k].map(a => head.indexOf(a)).find(i => i >= 0); if (i >= 0) col[k] = i; } return col; };
@@ -378,7 +390,8 @@ const RK = (() => {
     const rows = table(text);
     if (!rows.length) return null;
     const col = columns(rows);
-    return col.wbs != null || col.actual != null ? 'cost' : col.id != null || col.predecessors != null ? 'schedule' : null;
+    const full = k => NEED[k].every(c => col[c] != null);
+    return full('cost') ? 'cost' : full('schedule') ? 'schedule' : col.wbs != null || col.actual != null ? 'cost' : col.id != null || col.predecessors != null ? 'schedule' : null;
   }
 
   function reader(text, what) {   // shared start of both parsers: the header, and helpers that name row and column in every error
@@ -386,8 +399,15 @@ const RK = (() => {
     const stop = msg => ({errors: [{msg}]});
     if (rows.length < 2) return stop(rows.length ? 'Only a header row was found. Add at least one row under it.' : 'Nothing to read. Paste the header row and your rows, or choose a file.');
     const col = columns(rows), missing = NEED[what].filter(k => col[k] == null);
-    if (missing.length) return stop(`No ${missing.map(k => SHOW[k]).join(', ')} column found. The header row needs ${NEED[what].map(k => SHOW[k]).join(', ')}.`);
+    const other = what === 'cost' ? 'schedule' : 'cost', NOUN = {cost: 'Cost estimates', schedule: 'Schedule durations'};
+    if (missing.length) return stop(`No ${missing.map(k => SHOW[k]).join(', ')} column found. The header row needs ${NEED[what].map(k => SHOW[k]).join(', ')}.`
+      + (NEED[other].every(k => col[k] != null) ? ` These rows have the columns of ${NOUN[other].toLowerCase()}: choose "${NOUN[other]}" under "The rows hold" and run again.` : ''));
     const label = k => rows[0].cells[col[k]].trim(), get = (r, k) => col[k] == null ? '' : String(r.cells[col[k]] ?? '').trim();
+    // A total row goes, as on the earned value page: counted as one more element or task it would double the figures. The note names the rows.
+    const isTotal = r => TOTAL.test(get(r, what === 'cost' ? 'wbs' : 'id')) || TOTAL.test(get(r, 'name'));
+    const data = rows.slice(1).filter(r => !isTotal(r)), totals = rows.slice(1).filter(isTotal).map(r => r.n);
+    if (!data.length) return stop('Every row is a total row. Paste one row for each element or task.');
+    const notes = totals.length ? [`Left out ${plural(totals.length, 'total row')} (row${totals.length > 1 ? 's' : ''} ${totals.join(', ')}): counted as ${what === 'cost' ? 'an element' : 'a task'}, a total would double the figures.`] : [];
     const bad = (r, k, msg) => { errors.push({row: r.n, col: label(k), msg}); return NaN; };
     const value = (r, k, fn, hint, ifBlank) => {   // a number that must be there, readable and not negative
       const raw = get(r, k), v = fn(raw);
@@ -406,13 +426,14 @@ const RK = (() => {
       if (seen.has(v)) return bad(r, k, `${v} is already used on row ${seen.get(v)}. Each row needs its own ${noun}.`), null;
       seen.set(v, r.n); return v;
     };
-    return {rows: rows.slice(1), col, label, get, bad, value, three, unique, errors};
+    return {rows: data, col, label, get, bad, value, three, unique, errors, notes};
   }
 
-  const AMOUNT = 'an amount. Use a number such as 1250000 or $1,250,000.';
+  const AMOUNT = 'an amount. Use digits, with a point for decimals: for example 12500.50 or $1,250,000. A comma only separates thousands.';
+  const DURATION = 'a duration in working days. Use digits, with a point for decimals: for example 12, 2.5d or 3w. Elapsed units such as 10ed are not read.';
   function parseCost(text) {   // -> {items: [{row, wbs, name, actual, low, ml, high, budget?, eac?}], errors: [{row, col, msg}]}
     const c = reader(text, 'cost');
-    if (!c.rows) return {items: [], errors: c.errors};
+    if (!c.rows) return {items: [], errors: c.errors, notes: []};
     const items = [], seen = new Map();
     for (const r of c.rows) {
       const wbs = c.unique(r, 'wbs', seen, 'WBS');
@@ -421,18 +442,18 @@ const RK = (() => {
       for (const k of ['budget', 'eac']) if (c.col[k] != null) e[k] = c.value(r, k, num, AMOUNT);
       items.push(e);
     }
-    return {items, errors: c.errors};
+    return {items, errors: c.errors, notes: c.notes};
   }
 
   function parseSchedule(text) {   // -> {tasks: [{row, id, name, low, ml, high, preds: [{id, type, lag}]}], errors}
     const c = reader(text, 'schedule');
-    if (!c.rows) return {tasks: [], errors: c.errors};
+    if (!c.rows) return {tasks: [], errors: c.errors, notes: []};
     const tasks = [], seen = new Map();
     for (const r of c.rows) {
       const id = c.unique(r, 'id', seen, 'id');
       if (id == null) continue;
-      const t = {row: r.n, id, name: c.get(r, 'name'), ...c.three(r, days, 'a duration. Use working days such as 12, 12d or 3w.'), preds: links(c.get(r, 'predecessors'))};
-      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d.`);
+      const t = {row: r.n, id, name: c.get(r, 'name'), ...c.three(r, days, DURATION), preds: links(c.get(r, 'predecessors'))};
+      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days.`);
       tasks.push(t);
     }
     const by = new Map(tasks.map(t => [t.id, t]));
@@ -455,7 +476,7 @@ const RK = (() => {
       if (g.cycle) c.bad({n: g.cycle[0].row}, 'predecessors',
         `Tasks ${g.cycle.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop: each waits on another. Break the loop.`);
     }
-    return {tasks, errors: c.errors};
+    return {tasks, errors: c.errors, notes: c.notes};
   }
 
   // ---- Logic network: task indices in logic order, and each task's links as {j: predecessor index, s: from its start, f: to our finish, lag}
@@ -512,6 +533,8 @@ const RK = (() => {
     };
   }
   // One iteration's draws for every row, tied by one common normal factor: z = sqrt(rho) Z0 + sqrt(1 - rho) e, u = Phi(z).
+  // Each run draws from its own stream, derived from the seed, so the cost run and the schedule run each repeat on their own.
+  const stream = (seed, k) => Math.floor(rng((seed ^ Math.imul(k, 0x9E3779B9)) >>> 0)() * 4294967296);
   function correlated(rows, seed, rho, dist) {
     const g = normal(rng(seed)), inv = rows.map(r => quantile(r.low, r.ml, r.high, dist)), a = Math.sqrt(rho), b = Math.sqrt(1 - rho);
     return x => { const z0 = g(); for (let j = 0; j < inv.length; j++) x[j] = inv[j](Phi(a * z0 + b * g())); return x; };
@@ -529,7 +552,7 @@ const RK = (() => {
   const OPT = o => ({n: 1e4, seed: 20261, rho: 0.3, dist: 'tri', ...o});
   function simCost(items, opt) {   // -> {tot: sorted totals, mean, sd, point, base, items: [{e, mean, sd, share}]}
     const {n, seed, rho, dist} = OPT(opt), k = items.length, x = new Float64Array(k), tot = new Float64Array(n);
-    const sx = new Float64Array(k), sxx = new Float64Array(k), sxt = new Float64Array(k), fill = correlated(items, seed, rho, dist);
+    const sx = new Float64Array(k), sxx = new Float64Array(k), sxt = new Float64Array(k), fill = correlated(items, stream(seed, 1), rho, dist);
     const base = items.reduce((a, e) => a + e.actual, 0), ml = items.reduce((a, e) => a + e.ml, 0);
     let st = 0, stt = 0;
     for (let i = 0; i < n; i++) {
@@ -549,7 +572,7 @@ const RK = (() => {
   function simSchedule(tasks, opt) {   // -> {fin: sorted finishes (working days after the status date), mean, sd, det, tasks: [{t, ci, sens}]}
     const {n, seed, rho, dist} = OPT(opt), net = network(tasks), k = tasks.length;
     if (net.cycle) throw new Error('The logic loops.');
-    const d = new Float64Array(k), es = new Float64Array(k), ef = new Float64Array(k), fin = new Float64Array(n), fill = correlated(tasks, seed, rho, dist);
+    const d = new Float64Array(k), es = new Float64Array(k), ef = new Float64Array(k), fin = new Float64Array(n), fill = correlated(tasks, stream(seed, 2), rho, dist);
     const crit = new Float64Array(k), seen = new Int32Array(k), sd = new Float64Array(k), sdd = new Float64Array(k), sdf = new Float64Array(k), stack = [];
     let sf = 0, sff = 0;
     for (let it = 1; it <= n; it++) {
@@ -584,7 +607,7 @@ const RK = (() => {
     const q = p => { const v = pct(r.fin, p); return {p, v, day: finishDay(status, v), err: band(r.fin, p).half}; };
     const by = day => conf(r.fin, offset(status, day) + EPS), at = q(target), detDay = finishDay(status, r.det);
     return {r, target, status, at, ps: PS.map(q), err: Math.max(...PS.map(p => band(r.fin, p).half)), detDay, detConf: by(detDay),
-      planned, plannedConf: planned == null ? null : by(planned), contingency: wi(at.day) - wi(detDay),
+      planned, plannedPast: planned != null && planned < status, plannedConf: planned == null ? null : planned < status ? 0 : by(planned), contingency: wi(at.day) - wi(detDay),
       crit: [...r.tasks].sort((a, b) => b.ci - a.ci || b.sens - a.sens), drivers: [...r.tasks].sort((a, b) => b.sens - a.sens)};
   }
 
@@ -606,21 +629,30 @@ const RK = (() => {
   function scheduleRead(v) {
     const t = Math.round(v.target * 100);
     return [`${t}% of the runs finish by ${fmt(v.at.day)}.`,
-      v.planned != null && `The planned finish of ${fmt(v.planned)} is met in ${share(v.plannedConf)} of the runs.`,
+      v.planned != null && (v.plannedPast ? `The planned finish of ${fmt(v.planned)} is before the status date, so no run meets it.`
+        : `The planned finish of ${fmt(v.planned)} is met in ${share(v.plannedConf)} of the runs.`),
       `With every task at its most likely duration the finish is ${fmt(v.detDay)}, met in ${share(v.detConf)} of the runs.`].filter(Boolean).join(' ');
   }
-  function summary(cv, sv, o = {}) {   // plain text for an email or a review slide
-    const r = cv.r, t = Math.round(cv.target * 100), ALWAYS = 0.9995;
+  // What an export carries. A sample part goes out only when both parts are the sample, under a heading that says it is invented.
+  // When one part is the user's and the other is still the sample, the sample part is left out and one line says so.
+  const SAMPLE = 'Dunlin-2 satellite bus (sample data, invented)';
+  function parts(o = {}) {
+    const c = o.cost || {}, s = o.schedule || {}, mixed = !!c.sample !== !!s.sample, left = c.sample ? 'cost' : 'schedule';
+    return {cost: !(mixed && c.sample), schedule: !(mixed && s.sample), both: !!(c.sample && s.sample), costLabel: c.sample ? '' : c.label, schedLabel: s.sample ? '' : s.label,
+      note: mixed ? `Left out: the ${left} part on the page is still the invented Dunlin-2 sample. Load your ${left === 'cost' ? 'cost estimates' : 'schedule'} to include it.` : ''};
+  }
+  function summary(cv, sv, o) {   // plain text for an email or a review slide
+    const p = parts(o), r = cv.r, t = Math.round(cv.target * 100), ALWAYS = 0.9995;
     const cd = top(cv.drivers, d => d.share >= 0.005), always = sv.crit.filter(d => d.ci >= ALWAYS).length;
     const cc = top(sv.crit, d => d.ci < ALWAYS && d.ci >= 0.005), sd = top(sv.drivers, d => d.sens >= 0.05);
     return [
-      [`Risk analysis${o.label ? `: ${o.label}` : ''}`, `${plural(r.n, 'iteration')} per run, seed ${r.seed}, ${DIST[r.dist]} distributions, correlation ${r.rho.toFixed(2)}.`],
-      [`Cost${o.costLabel ? `: ${o.costLabel}` : ''}`,
+      [`Risk analysis${p.both ? `: ${SAMPLE}` : ''}`, `${plural(r.n, 'iteration')} per run, seed ${r.seed}, ${DIST[r.dist]} distributions, correlation ${r.rho.toFixed(2)}.`, p.note],
+      p.cost && [`Cost${p.costLabel ? `: ${p.costLabel}` : ''}`,
         `EAC: ${cv.ps.map(q => `${P(q.p)} ${money(q.v)}`).join(', ')}; mean ${money(r.mean)}.`,
         costRead(cv) + (cv.budget != null ? ` The budget of ${money(cv.budget)} sits at ${share(cv.budgetConf)} confidence.` : ''),
         cd.length ? `Largest shares of the cost variance: ${cd.map(d => `${elem(d)} ${share(d.share)}`).join(', ')}.` : 'No element has any spread.',
         `Each percentile above is within ±${money(cv.err)} at 95% confidence from the sampling.`],
-      [`Schedule${o.schedLabel ? `: ${o.schedLabel}` : ''}`,
+      p.schedule && [`Schedule${p.schedLabel ? `: ${p.schedLabel}` : ''}`,
         `Status date ${fmt(sv.status)}. Finish: ${sv.ps.map(q => `${P(q.p)} ${fmt(q.day)}`).join(', ')}.`,
         scheduleRead(sv) + (sv.contingency > 0 ? ` Reaching ${t}% takes ${plural(sv.contingency, 'working day')} past that finish.` : ''),
         always && `${plural(always, 'task is', 'tasks are')} on the longest path in every run.`,
@@ -628,25 +660,26 @@ const RK = (() => {
         sd.length && `Durations most correlated with the finish: ${sd.map(d => `${task(d)} ${d.sens.toFixed(2)}`).join(', ')}.`,
         `Each finish percentile is within ±${+sv.err.toFixed(1)} working days at 95% confidence from the sampling.`],
       ['Limits', 'Not modelled: joint cost and schedule confidence, discrete risk events from a register, resource calendars. Calendar: Monday to Friday, no holidays.'],
-    ].map(b => b.filter(Boolean).join('\n')).join('\n\n');
+    ].filter(Boolean).map(b => b.filter(Boolean).join('\n')).join('\n\n');
   }
 
   const csv = rows => rows.map(r => r.map(v => {   // cells that a spreadsheet would run as a formula get an apostrophe
     const s = String(v ?? ''), safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }).join(',')).join('\r\n');
-  function results(cv, sv) {   // one CSV of the numbers on the page
-    const r2 = x => Math.round(x), d1 = x => +x.toFixed(1);
+  function results(cv, sv, o) {   // one CSV of the numbers on the page, with the same parts as the summary
+    const p = parts(o), r2 = x => Math.round(x), d1 = x => +x.toFixed(1);
     return csv([['section', 'measure', 'value', 'detail'],
-      ...cv.ps.map(q => ['cost', P(q.p), r2(q.v), `±${r2(q.err)} at 95%`]), ['cost', 'mean', r2(cv.r.mean), ''], ['cost', 'point estimate', r2(cv.point), `${d1(cv.pointConf * 100)}% confidence`],
+      ...(p.both ? [['note', 'sample data', SAMPLE, '']] : []), ...(p.note ? [['note', 'left out', p.note, '']] : []),
+      ...(!p.cost ? [] : [...cv.ps.map(q => ['cost', P(q.p), r2(q.v), `±${r2(q.err)} at 95%`]), ['cost', 'mean', r2(cv.r.mean), ''], ['cost', 'point estimate', r2(cv.point), `${d1(cv.pointConf * 100)}% confidence`],
       ...(cv.eac != null ? [['cost', 'reported EAC', r2(cv.eac), `${d1(cv.eacConf * 100)}% confidence`]] : []),
       ...(cv.budget != null ? [['cost', 'budget', r2(cv.budget), `${d1(cv.budgetConf * 100)}% confidence`]] : []),
       ['cost', `contingency to ${P(cv.target)}`, r2(cv.contingency), 'over the point estimate'],
-      ...cv.drivers.map(d => ['cost driver', d.e.wbs, d1(d.share * 100), `${d.e.name}; share of variance, %`]),
-      ...sv.ps.map(q => ['schedule', P(q.p), iso(q.day), `±${d1(q.err)} working days at 95%`]), ['schedule', 'most likely finish', iso(sv.detDay), `${d1(sv.detConf * 100)}% confidence`],
+      ...cv.drivers.map(d => ['cost driver', d.e.wbs, d1(d.share * 100), `${d.e.name}; share of variance, %`])]),
+      ...(!p.schedule ? [] : [...sv.ps.map(q => ['schedule', P(q.p), iso(q.day), `±${d1(q.err)} working days at 95%`]), ['schedule', 'most likely finish', iso(sv.detDay), `${d1(sv.detConf * 100)}% confidence`],
       ...(sv.planned != null ? [['schedule', 'planned finish', iso(sv.planned), `${d1(sv.plannedConf * 100)}% confidence`]] : []),
       ['schedule', `contingency to ${P(sv.target)}`, sv.contingency, 'working days past the most likely finish'],
-      ...sv.crit.map(d => ['schedule driver', d.t.id, d1(d.ci * 100), `${d.t.name}; criticality index, %; correlation with finish ${d.sens.toFixed(2)}`])]);
+      ...sv.crit.map(d => ['schedule driver', d.t.id, d1(d.ci * 100), `${d.t.name}; criticality index, %; correlation with finish ${d.sens.toFixed(2)}`])])]);
   }
 
   return {parseCost, parseSchedule, kind, table, num, days, links, wi, dayOf, fmt, iso, date, finishDay, offset, network, forward,
@@ -707,7 +740,6 @@ function run(which = 'both') {   // which: 'cost', 'schedule' or 'both'
   const opt = {n: st.n, seed: st.seed, rho: st.rho, dist: st.dist};
   if (which !== 'schedule') { const t0 = performance.now(); st.cr = RK.simCost(st.cost.data.items, opt); ms.cost = performance.now() - t0; }
   if (which !== 'cost') { const t0 = performance.now(); st.sr = RK.simSchedule(st.schedule.data.tasks, opt); ms.schedule = performance.now() - t0; }
-  if (st.planned == null) st.planned = RK.finishDay(st.status, st.sr.det);   // a loaded schedule starts with its most likely finish as the plan
   st.cv = RK.costView(st.cr, st.target);
   st.sv = RK.scheduleView(st.sr, st.status, st.planned, st.target);
   render();
@@ -721,13 +753,16 @@ function render() {
   $('#rho-out').textContent = st.rho.toFixed(2);
   $('#iters').value = st.n; $('#seed').value = st.seed; $('#target').value = String(Math.round(st.target * 100));
   document.querySelector(`input[name=dist][value=${st.dist}]`).checked = true;
-  $('#status').value = RK.iso(st.status); $('#planned').value = RK.iso(st.planned);
+  $('#status').value = RK.iso(st.status); $('#planned').value = st.planned == null ? '' : RK.iso(st.planned);
+  for (const el of [$('#iters'), $('#seed')]) fieldError(el, '');
   $('#run-note').textContent = `Each run is ${st.n.toLocaleString('en-US')} iterations with seed ${st.seed}. In this browser the cost run took ${Math.max(1, Math.round(ms.cost))} ms and the schedule run ${Math.max(1, Math.round(ms.schedule))} ms. `
-    + 'The same seed, settings and rows give the same numbers every time.';
+    + 'The same seed, settings and rows repeat a run exactly in this browser.';
   renderCost(); renderSchedule(); renderSummary();
 }
 
-const who = x => x.sample ? 'Dunlin-2 satellite bus · sample data, invented' : x.label;
+const who = x => x.sample ? 'Sample, invented · Dunlin-2 satellite bus' : x.label;
+// What reading the rows set aside, such as total rows, shown under the section heading.
+const notes = (id, x) => { const el = $(id), t = x.data.notes.join(' '); el.textContent = t; el.hidden = !t; };
 const kpi = (label, value, sub, sm) => h('div', {class: 'kpi'}, h('span', {}, label), h('b', sm ? {class: 'sm'} : {}, value), sub && h('i', {}, sub));
 const slab = (el, label, big, tail, read, tiles) => el.replaceChildren(h('p', {class: 'who'}, label),
   h('p', {class: 'verdict'}, h('span', {class: 'n'}, big), h('span', {}, tail)), h('p', {class: 'read'}, read), h('div', {class: 'kpis'}, tiles));
@@ -740,6 +775,7 @@ function renderCost() {
   if (v.eac != null) tiles.push(kpi('Reported EAC', RK.share(v.eacConf), `${m(v.eac)} sits here`));
   if (v.budget != null) tiles.push(kpi('Budget', RK.share(v.budgetConf), `${m(v.budget)} sits here`));
   tiles.push(kpi(`Contingency to ${P(v.target)}`, v.contingency > 0 ? m(v.contingency) : 'None', `Over the point estimate of ${m(v.point)}`));
+  notes('#cost-notes', st.cost);
   slab($('#cost-slab'), who(st.cost), m(v.at.v), `at ${t}% confidence`, RK.costRead(v), tiles);
   $('#cost-fig-sub').textContent = `Bars: how often each total came up in ${r.n.toLocaleString('en-US')} runs. Line: the share of runs at or below a total. `
     + 'Point at the chart, or focus it and use the arrow keys, to read a percentile.';
@@ -762,17 +798,20 @@ const DIST = {tri: 'triangular', pert: 'PERT'};
 function renderSchedule() {
   const v = st.sv, r = v.r, f = RK.fmt, t = Math.round(v.target * 100), wd = x => `${trim(x)} working days`;
   const [p50, p80] = [0.5, 0.8].map(p => { const x = RK.pct(r.fin, p); return {p, day: RK.finishDay(st.status, x), err: RK.band(r.fin, p).half}; });
-  const lead = v.drivers[0];
+  const lead = v.drivers[0], set = v.planned != null;
+  notes('#sched-notes', st.schedule);
   slab($('#sched-slab'), who(st.schedule), f(v.at.day), `at ${t}% confidence`, RK.scheduleRead(v), [
     kpi('P50 finish', f(p50.day), pm(p50.err, wd), true), kpi('P80 finish', f(p80.day), pm(p80.err, wd), true),
-    kpi('Planned finish', RK.share(v.plannedConf), `${f(v.planned)} is met`),
+    set ? kpi('Planned finish', RK.share(v.plannedConf), v.plannedPast ? `${f(v.planned)} is before the status date` : `${f(v.planned)} is met`)
+      : kpi('Planned finish', 'Not set', 'Type a date in Planned finish above to see how often it is met'),
     kpi('Most likely durations', RK.share(v.detConf), `${f(v.detDay)} is met`),
     kpi(`Contingency to ${P(v.target)}`, v.contingency > 0 ? `${v.contingency} days` : 'None', 'Working days past the most likely finish'),
     kpi('Top driver', lead ? lead.sens.toFixed(2).replace('-', '−') : '', lead ? `Correlation with finish: ${lead.t.id}${lead.t.name ? ` ${lead.t.name}` : ''}` : '')]);
   $('#sched-fig-sub').textContent = `Bars: how often each finish date came up in ${r.n.toLocaleString('en-US')} runs. Line: the share of runs finished by a date. `
     + 'Point at the chart, or focus it and use the arrow keys, to read a percentile.';
   const day = x => f(RK.finishDay(st.status, x)), off = d => RK.offset(st.status, d);
-  const marks = [{v: v.at.v, label: P(v.target), strong: true}, {v: off(v.detDay), label: 'Most likely'}, {v: off(v.planned), label: 'Planned'}];
+  const marks = [{v: v.at.v, label: P(v.target), strong: true}, {v: off(v.detDay), label: 'Most likely'}];
+  if (set) marks.push({v: Math.max(0, off(v.planned)), label: 'Planned'});
   if (v.target !== 0.5) marks.push({v: v.ps[1].v, label: 'P50'});
   figs.set($('#sched-fig'), {s: r.fin, x: day, ticks: monthTicks, marks});
   pctTable($('#sched-table'), r.fin, day);
@@ -791,8 +830,9 @@ function renderSummary() {
   const text = summaryText();
   $('#sum').replaceChildren(...text.split('\n\n').map(block => { const [head, ...rest] = block.split('\n'); return h('div', {}, h('h3', {}, head), ...rest.map(l => h('p', {}, l))); }));
 }
-const summaryText = () => RK.summary(st.cv, st.sv, {label: st.cost.sample && st.schedule.sample ? 'Dunlin-2 satellite bus (sample data, invented)' : '',
-  costLabel: st.cost.sample ? '' : st.cost.label, schedLabel: st.schedule.sample ? '' : st.schedule.label});
+// Exports carry the sample only when both parts are the sample; the core decides and labels it.
+const parts = () => ({cost: {sample: st.cost.sample, label: st.cost.label}, schedule: {sample: st.schedule.sample, label: st.schedule.label}});
+const summaryText = () => RK.summary(st.cv, st.sv, parts()), resultsCsv = () => RK.results(st.cv, st.sv, parts());
 
 function pctTable(el, sorted, f) {
   const ps = Array.from({length: 19}, (_, i) => (i + 1) / 20);
@@ -829,8 +869,18 @@ function draw(fig) {
   for (const k of m.marks) { lo = Math.min(lo, k.v); hi = Math.max(hi, k.v); }
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
   const pad = (hi - lo) * 0.03; lo -= pad; hi += pad;
-  const L = 46, R = 14, T = 52, B = 26, pw = W - L - R, ph = H - T - B, hh = Math.round(ph * 0.32), gap = 12, y0 = T + hh + gap, sh = ph - hh - gap;
-  const x = v => L + pw * (v - lo) / (hi - lo), y = p => y0 + sh * (1 - p);
+  const L = 46, R = 14, pw = W - L - R, x = v => L + pw * (v - lo) / (hi - lo);
+  // Mark labels sit above the plot, each over its own rule. A label that would touch the one before it moves up a row,
+  // and the plot starts below the last row, so no rule runs through a label.
+  const rows = [], labs = [...m.marks].sort((a, b) => a.v - b.v).map(k => {
+    const w = k.label.length * 7.5 + 10, cx = Math.max(L + w / 2, Math.min(W - R - w / 2, x(k.v)));
+    let row = 0;
+    while (rows[row] != null && rows[row] > cx - w / 2) row++;
+    rows[row] = cx + w / 2;
+    return {k, cx, row};
+  });
+  const T = 18 + 16 * rows.length, B = 26, ph = H - T - B, hh = Math.round(ph * 0.32), gap = 12, y0 = T + hh + gap, sh = ph - hh - gap;
+  const y = p => y0 + sh * (1 - p);
 
   // Histogram: about one bar per 14px, the tallest bar fills its panel. A 2px surface gap between bars.
   const nb = Math.max(12, Math.min(60, Math.floor(pw / 14))), bw = (hi - lo) / nb, counts = new Array(nb).fill(0);
@@ -845,15 +895,10 @@ function draw(fig) {
   const curve = [[x(lo), y(0)], [x(S[0]), y(0)], ...Array.from({length: 201}, (_, i) => [x(RK.pct(S, i / 200)), y(i / 200)]), [x(hi), y(1)]];
   fig.append(s('path', {d: 'M' + curve.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L'), fill: 'none', stroke: 'var(--plan)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
 
-  // Marks: a rule through both panels and a short label above; labels step down a row when they would touch.
-  const rows = [], ord = [...m.marks].sort((a, b) => a.v - b.v);
-  for (const k of ord) {
-    const w = k.label.length * 7.5 + 10, cx = Math.max(L + w / 2, Math.min(W - R - w / 2, x(k.v)));
-    let row = 0;
-    while (rows[row] != null && rows[row] > cx - w / 2) row++;
-    rows[row] = cx + w / 2;
-    const ty = T - 8 - 16 * Math.min(row, 2);
-    fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: ty + 4, y2: y(0), stroke: k.strong ? 'var(--ink)' : 'var(--slate)', 'stroke-width': k.strong ? 1.5 : 1, 'stroke-dasharray': k.strong ? null : '3 4'}),
+  // Marks: a rule through both panels and a short label above it.
+  for (const {k, cx, row} of labs) {
+    const ty = T - 10 - 16 * row;
+    fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: T - 4, y2: y(0), stroke: k.strong ? 'var(--ink)' : 'var(--slate)', 'stroke-width': k.strong ? 1.5 : 1, 'stroke-dasharray': k.strong ? null : '3 4'}),
       s('text', {x: cx, y: ty, 'text-anchor': 'middle', class: k.strong ? 'lab' : null}, k.label),
       s('circle', {cx: x(k.v), cy: y(RK.conf(S, k.v + 1e-9)), r: 4.5, fill: k.strong ? 'var(--ink)' : 'var(--bg)', stroke: k.strong ? 'var(--bg)' : 'var(--slate)', 'stroke-width': 2}));
   }
@@ -922,6 +967,8 @@ function download(name, text) {
 
 // ---- Loading
 const kindNow = () => document.querySelector('input[name=kind]:checked').value;
+let chosen = false;   // once the user picks a kind, header detection no longer overrides it
+const kindFor = text => chosen ? kindNow() : RK.kind(text) || kindNow();
 function setKind(k) {
   document.querySelector(`input[name=kind][value=${k}]`).checked = true;
   $('#load-help').textContent = HELP[k];
@@ -930,25 +977,25 @@ function setKind(k) {
 async function readFile(f) {
   if (!/\.(csv|tsv|txt)$/i.test(f.name) && !/^text\//.test(f.type))
     return showErrors([{msg: `"${f.name}" is not a text file. Save the rows as CSV, or copy them from Excel and paste them in the box.`}]);
-  const text = await f.text(), k = RK.kind(text) || kindNow();
+  const text = await f.text(), k = kindFor(text);
   setKind(k);
   if (load(text, k, f.name)) { paste.value = ''; if (dlg.open) dlg.close(); }
   else if (text.length <= 2e5) paste.value = text;   // small enough to fix in the box
 }
-const openLoad = () => { $('#load-err').hidden = true; paste.removeAttribute('aria-invalid'); paste.removeAttribute('aria-describedby'); dlg.showModal(); };
+const openLoad = () => { chosen = false; $('#load-err').hidden = true; paste.removeAttribute('aria-invalid'); paste.removeAttribute('aria-describedby'); dlg.showModal(); };
 
 // ---- Wiring
 $('#open-load').addEventListener('click', openLoad);
 dlg.addEventListener('close', () => $('#open-load').focus());
 $('#cancel').addEventListener('click', () => dlg.close());
-$('#run').addEventListener('click', () => { const k = RK.kind(paste.value) || kindNow(); setKind(k); if (load(paste.value, k, k === 'cost' ? 'Pasted cost estimates' : 'Pasted schedule')) dlg.close(); });
+$('#run').addEventListener('click', () => { const k = kindFor(paste.value); setKind(k); if (load(paste.value, k, k === 'cost' ? 'Pasted cost estimates' : 'Pasted schedule')) dlg.close(); });
 $('#use-sample').addEventListener('click', () => { load(SAMPLE.cost, 'cost', '', true); load(SAMPLE.schedule, 'schedule', '', true); dlg.close(); });
 $('#tpl').addEventListener('click', () => { paste.value = TEMPLATE[kindNow()]; $('#load-err').hidden = true; paste.focus(); });
 $('#dl-tpl').addEventListener('click', () => download(`risk-${kindNow()}-template.csv`, TEMPLATE[kindNow()]));
 $('#pick').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f); });
-document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => setKind(kindNow())));
-paste.addEventListener('input', () => { const k = RK.kind(paste.value); if (k && k !== kindNow()) setKind(k); });
+document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => { chosen = true; setKind(kindNow()); }));
+paste.addEventListener('input', () => { const k = RK.kind(paste.value); if (!chosen && k && k !== kindNow()) setKind(k); });
 $('#out-close').addEventListener('click', () => $('#out').close());
 
 const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -964,15 +1011,27 @@ $('#target').replaceChildren(...[50, 55, 60, 65, 70, 75, 80, 85, 90, 95].map(v =
 document.querySelectorAll('input[name=dist]').forEach(r => r.addEventListener('change', e => { st.dist = e.target.value; run(); }));
 $('#rho').addEventListener('input', e => { st.rho = Math.min(1, Math.max(0, +e.target.value)); $('#rho-out').textContent = st.rho.toFixed(2); soon(); });
 $('#target').addEventListener('change', e => { st.target = +e.target.value / 100; run(); });
-$('#iters').addEventListener('change', e => { const v = Math.round(+e.target.value); st.n = v >= 1000 && v <= 100000 ? v : st.n; run(); });
-$('#seed').addEventListener('change', e => { const v = Math.round(+e.target.value); st.seed = v >= 1 && v <= 4294967295 ? v : st.seed; run(); });
+// A value out of range is not used: the field says so, and the run keeps the last good value.
+function fieldError(el, msg) {
+  const box = $(`#${el.id}-err`);
+  box.textContent = msg; box.hidden = !msg;
+  if (msg) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', box.id); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+}
+function setting(el, key, lo, hi, what) {
+  const v = +el.value;
+  if (el.value.trim() === '' || !Number.isInteger(v) || v < lo || v > hi)
+    return fieldError(el, `Use a whole number from ${lo.toLocaleString('en-US')} to ${hi.toLocaleString('en-US')}. The ${what} stays ${st[key].toLocaleString('en-US')}.`);
+  st[key] = v; run();
+}
+$('#iters').addEventListener('change', e => setting(e.target, 'n', 1000, 100000, 'number of iterations'));
+$('#seed').addEventListener('change', e => setting(e.target, 'seed', 1, 4294967295, 'seed'));
 $('#reseed').addEventListener('click', () => { st.seed = 1 + Math.floor(Math.random() * 999999999); run(); say(`New seed ${st.seed}.`); });
 $('#status').addEventListener('change', e => { const v = RK.date(e.target.value); if (v != null) st.status = v; run('schedule'); });
-$('#planned').addEventListener('change', e => { const v = RK.date(e.target.value); if (v != null) st.planned = v; run('schedule'); });
+$('#planned').addEventListener('change', e => { st.planned = RK.date(e.target.value); run('schedule'); });   // cleared: no planned finish
 $('#rho').value = st.rho;
 
 $('#copy-summary').addEventListener('click', e => copy(summaryText(), e.currentTarget));
-$('#results').addEventListener('click', e => framed ? copy(RK.results(st.cv, st.sv), e.currentTarget) : download('risk-results.csv', RK.results(st.cv, st.sv)));
+$('#results').addEventListener('click', e => framed ? copy(resultsCsv(), e.currentTarget) : download('risk-results.csv', resultsCsv()));
 $('#print').addEventListener('click', () => print());
 if (framed) $('#results').textContent = 'Copy results as CSV';
 else document.querySelectorAll('.method a[href^="http"]').forEach(a => { a.target = '_blank'; });   // keep the loaded data when a source is opened

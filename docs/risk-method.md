@@ -7,8 +7,8 @@ The page is one HTML file with no dependencies. It works when opened from disk a
 ## What you do with it
 
 1. Put your estimates in a spreadsheet, one row per cost element or per task, with a low, a most likely and a high value.
-2. Choose **Load your data**, say whether the rows are cost estimates or schedule durations, then paste the rows, pick the file, or drop the file on the page. The page reads the header and picks the kind for you when it can.
-3. Set the distribution, the correlation, the confidence to plan for, the number of iterations and the seed. For the schedule, set the status date and the planned finish.
+2. Choose **Load your data**, say whether the rows are cost estimates or schedule durations, then paste the rows, pick the file, or drop the file on the page. Until you choose, the page reads the header and picks the kind for you: a header with every column one kind needs picks that kind. Once you choose, your choice stands. If the chosen kind's columns are missing and the other kind's are there, the refusal says to switch.
+3. Set the distribution, the correlation, the confidence to plan for, the number of iterations and the seed. An iteration count or seed out of range is refused at its field, and the run keeps the last good value. For the schedule, set the status date and the planned finish. A pasted schedule has no planned finish until you type one: the page never labels the most likely finish as planned.
 4. Read the verdicts, the S-curves and the driver tables. Copy the summary, download the results as a CSV file, or print the page.
 
 Every change reruns the simulation at once. The page states how long each run took in your browser.
@@ -30,7 +30,9 @@ Headers are matched without regard to case, spaces or punctuation, so "Most Like
 | budget | Budget, BAC, Budget at Completion | Optional. When present, every row needs one |
 | eac | EAC, Reported EAC, Estimate at Completion | Optional. When present, every row needs one |
 
-Amounts may carry a dollar sign and thousands separators. The page shows every amount in dollars and converts nothing.
+Amounts may carry a dollar sign and thousands separators. A comma is read only as a thousands separator, in groups of three such as 1,250,000. A decimal comma such as 1,5 or 1.234,50 is refused with its row and column, because reading it either way could be wrong by a factor of a thousand. The page shows every amount in dollars and converts nothing.
+
+A row whose WBS, id or name is a total, such as Total, Grand total, Sub-total or 1.1 Total, is left out, and a note names its row number. Counted as an element or a task, a total would double the figures. A name that only starts with the word, such as "Total station survey", is kept.
 
 **Schedule durations**, one row per task still to do:
 
@@ -38,7 +40,7 @@ Amounts may carry a dollar sign and thousands separators. The page shows every a
 |---|---|---|
 | id | ID, Task ID, Activity ID, Unique ID, UID | Required and unique |
 | name | Name, Task Name, Activity Name, Description, Title | |
-| low, most_likely, high | as above | Remaining working days, such as 12, 12d or 3w |
+| low, most_likely, high | as above | Remaining working days, such as 12, 12d or 3w. Elapsed units such as 10ed are refused: the page counts working days only |
 | predecessors | Predecessor Details, Predecessors, Predecessor, Preds | Optional |
 
 Predecessors use the syntax `schedule.html` reads: `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id is finish-to-start with no lag. `1+3d` is finish-to-start with a 3-day lag when 1 is a task in the file. A minus is a lead.
@@ -51,7 +53,7 @@ If any row cannot be read, nothing is loaded. The page lists each problem with i
 - a most likely value above the high value (named in the most likely column);
 - a negative amount, duration or actual cost;
 - a blank low, most likely or high, and a blank budget or EAC when that column is present;
-- text that is not a number or a duration;
+- text that is not a number or a duration, including a decimal comma and an elapsed duration or lag such as 10ed;
 - a missing or repeated WBS or id;
 - a predecessor that is not a task in the file, and a task that lists itself;
 - a lag it cannot read, such as a percent;
@@ -76,7 +78,7 @@ Its mean is (a + m + b) ÷ 3 and its variance is (a² + b² + m² − ab − am 
 
 A row whose low equals its high is a fixed value.
 
-The random numbers come from mulberry32, a small 32-bit generator. The seed starts it, so the same seed, settings and rows give the same numbers in every browser. **New seed** picks another one.
+The random numbers come from mulberry32, a small 32-bit generator. The cost run and the schedule run each start their own stream, derived from the seed, so they never reuse the same draws. The same seed, settings and rows repeat a run exactly in the same browser. Another browser can differ in the last digits, because the math functions it uses are not required to round the same way. **New seed** picks another one.
 
 ### Correlation
 
@@ -86,7 +88,9 @@ One setting, ρ from 0 to 1, ties all the rows together through one common facto
 - uᵢ = Φ(zᵢ), where Φ is the standard normal cumulative distribution
 - xᵢ = the row's inverse distribution at uᵢ
 
-Any two rows' z values then have correlation ρ. The correlation of the sampled values themselves is close to ρ, a little lower for skewed rows. At 0 the rows move independently. At 1 every row sits at the same percentile in every iteration, so the standard deviations add up. The same setting applies to the task durations.
+The setting ρ is the correlation of the normal scores zᵢ, not of the costs or durations. The rank correlation of any two rows is (6 ÷ π) · arcsin(ρ ÷ 2), close to ρ: 0.29 at 0.3 and 0.79 at 0.8, whatever the rows' shapes. The correlation of the values themselves depends on the shapes. For two rows of the same shape it stays close to ρ. For rows skewed in opposite directions it is lower, and it stays below 1 even at ρ = 1. Each row keeps its own mean and variance at every setting.
+
+At 0 the rows move independently. At 1 every row sits at the same percentile in every iteration. The standard deviations then add up only for rows of the same shape. For example, Tri(0, 0, 10) and Tri(0, 10, 10) each have a standard deviation of 2.36, but at ρ = 1 their total's is 4.63, not 4.71. The same setting applies to the task durations.
 
 The page starts at 0.3. Chapter 12 of the GAO cost guide reports that the Joint Agency Cost and Schedule Risk Handbook recommends 0.3 as a default, and that it is better to put in a nominal correlation than none.
 
@@ -111,7 +115,7 @@ Durations are working days still to go after the status date, on a Monday-to-Fri
 | FF | finish ≥ predecessor finish + lag | predecessor finish + lag − duration |
 | SF | finish ≥ predecessor start + lag | predecessor start + lag − duration |
 
-The finish of the iteration is the latest finish of any task. A finish of x working days after the status date is the working day on which the x-th day of work ends, rounded up to a whole day.
+The finish of the iteration is the latest finish of any task. Work starts on the first working day after the status date. A finish of x working days after the status date is the working day on which the x-th day of work ends, rounded up to a whole day. No finish is earlier than the status date: with nothing left to do on a Saturday status date, the finish is that Saturday, not the Friday before. A planned finish before the status date has a confidence of 0%, and the page says no run meets it.
 
 The page reports the P50 and P80 finish dates, the finish at the chosen confidence, the confidence of the planned finish, the finish with every task at its most likely duration and that date's confidence, and the schedule contingency: the working days between that most likely finish and the finish at the chosen confidence.
 
@@ -129,6 +133,8 @@ The ± beside a percentile is half the width of its 95% interval from the order 
 
 The verdicts and the summary are drafted from the numbers only. They say where a value sits on the S-curve and which rows carry the spread. They never give a reason or name a cause, because the page has none to give.
 
+The copied summary, the CSV file and the printed page carry the invented sample only when the export says it is the invented sample. On the page the sample keeps a visible "Sample, invented" label. When you load your own data for one part only, the exports leave out the other part, which is still the sample, and say so in one line.
+
 ## Limits
 
 These are out of scope, and the page says so in its method notes and in the summary:
@@ -140,6 +146,7 @@ These are out of scope, and the page says so in its method notes and in the summ
 Also:
 
 - The schedule models remaining work only. Completed work and actual dates are not read.
+- The cost and schedule streams come from the seed through mulberry32's own stepping. Two seeds that differ by a multiple of 0x6D2B79F5 (1,831,565,813), after the step that derives each stream, give the same stream shifted by one or more draws, so their results are nearly the same. Pick another seed if two runs agree more closely than chance would suggest.
 - Each run blocks the page for as long as it takes. On the sample, 10,000 iterations of both runs took about 100 ms in the self-check, measured on a heavily loaded machine. 100,000 iterations take about ten times as long.
 
 ## The sample and the tests
@@ -152,7 +159,7 @@ Also:
 node samples/make-risk.js
 ```
 
-The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation, a forward pass with every link type, a two-path criticality index with a known probability, and every refusal.
+The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation (rank correlation at 0.3 and 0.8, each row's own mean and variance, and full correlation for same-shape and opposite-skew rows), a forward pass with every link type, criticality through SS, FF and SF links and on two parallel paths with known probabilities, the confidence figures on a case with known answers, total rows, decimal commas, the kind choice, the exports with the sample, a weekend status date, separate streams, CSV cells made safe, and every refusal.
 
 ```bash
 node --test tests/risk.test.js
