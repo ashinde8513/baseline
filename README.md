@@ -6,12 +6,13 @@ It is one HTML file with no dependencies. Open `index.html` and it runs. Nothing
 
 **Who it is for:** a program finance or cost analyst on a cost-reporting program, a control account manager who has to explain a variance, or a small contractor doing earned value in Excel. It mirrors public standards only (EIA-748 as read by the DoD interpretation guide, the DCMA program analysis pamphlet and the GAO cost guide).
 
-The repository holds two pages that share a top bar:
+The repository holds three pages that share a top bar:
 
 | Page | File | What it does |
 | --- | --- | --- |
 | Earned value | `index.html` | Cost and schedule performance, variance drafts, estimates at completion, data checks. This README covers it. |
-| Schedule health | `schedule.html` | The DCMA 14-point check on a schedule export. Its notes are in `docs/schedule-method.md`. |
+| Schedule health | `schedule.html` | The DCMA 14-point check on a schedule export: CSV, Microsoft Project XML or Primavera P6 XER. Its notes are in `docs/schedule-method.md`. |
+| Risk | `risk.html` | A Monte Carlo simulation on three-point estimates: the chance of finishing within a cost and by a date, the contingency a confidence level needs, and the estimates that drive the spread. Its notes are in `docs/risk-method.md`. |
 
 ## What the earned value page shows
 
@@ -30,7 +31,7 @@ Copy any draft, copy all drafts, copy the table for Excel, download the table as
 
 ## Run it
 
-To try it without installing anything, open the hosted [earned value page](https://ashinde8513.github.io/baseline/) or the hosted [schedule health page](https://ashinde8513.github.io/baseline/schedule.html). GitHub Pages serves them from this repository's `main` branch, and both open with the invented sample program. Read [Using this with work data](#using-this-with-work-data) before you load anything of your own.
+To try it without installing anything, open the hosted [earned value page](https://ashinde8513.github.io/baseline/), [schedule health page](https://ashinde8513.github.io/baseline/schedule.html) or [risk page](https://ashinde8513.github.io/baseline/risk.html). GitHub Pages serves them from this repository's `main` branch, and each opens with the invented sample program. Read [Using this with work data](#using-this-with-work-data) before you load anything of your own.
 
 To run your own copy, open `index.html` in a browser. That is the whole install. It works offline, from a file share or from any static host.
 
@@ -234,7 +235,7 @@ It is built to give the page something to say:
 node --test
 ```
 
-No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<script id="core">` block and checks every formula against numbers worked out by hand, with the arithmetic written beside each expected value. It also covers the edge cases: zero denominators give no value rather than NaN or infinity, blank cells, negatives, both input shapes, cumulative detection, and bad rows reported with their row number. It compiles every script block as a syntax check, confirms the page holds no network or storage calls, and confirms the embedded sample and templates match the files in `samples/`. The same command runs in GitHub Actions on every push.
+No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<script id="core">` block and checks every formula against numbers worked out by hand, with the arithmetic written beside each expected value. It also covers the edge cases: zero denominators give no value rather than NaN or infinity, blank cells, negatives, both input shapes, cumulative detection, and bad rows reported with their row number. It compiles every script block as a syntax check, confirms the page holds no network or storage calls, and confirms the embedded sample and templates match the files in `samples/`. `tests/schedule.test.js` and `tests/risk.test.js` do the same for the schedule health and risk pages. The same command runs in GitHub Actions on every push.
 
 ## Limitations
 
@@ -274,7 +275,10 @@ The samples in this repository are invented. No real program, company or person 
 | `samples/make-dunlin.js` | Generator for the sample |
 | `samples/evm-template.csv` | Blank layout for time-phased data |
 | `samples/evm-snapshot-template.csv` | Blank layout for a snapshot |
+| `samples/evm-wide-template.csv` | Blank layout for a wide export, one column per month |
 | `PROJECT_STATE.md` | Current status and the exact next step |
+
+The schedule health and risk pages keep their own files: `schedule.html` and `risk.html`, their tests in `tests/`, their samples in `samples/` and their notes in `docs/`.
 
 ## License
 
