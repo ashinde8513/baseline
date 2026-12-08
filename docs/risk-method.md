@@ -30,9 +30,21 @@ Headers are matched without regard to case, spaces or punctuation, so "Most Like
 | budget | Budget, BAC, Budget at Completion | Optional. When present, every row needs one |
 | eac | EAC, Reported EAC, Estimate at Completion | Optional. When present, every row needs one |
 
-Amounts may carry a dollar sign and thousands separators. A comma is read only as a thousands separator, in groups of three such as 1,250,000. A decimal comma such as 1,5 or 1.234,50 is refused with its row and column, because reading it either way could be wrong by a factor of a thousand. The page shows every amount in dollars and converts nothing.
+Amounts may carry a dollar sign and thousands separators. A comma or a space between digits is read only as a thousands separator, in groups of three such as 1,250,000 or 1 250 000. Durations follow the same rule, so 1,000 and 1 000 are both a thousand days, and 1 5 is refused as two numbers. A decimal comma such as 1,5 or 1.234,50 is refused with its row and column, because reading it either way could be wrong by a factor of a thousand. The page shows every amount in dollars and converts nothing.
 
-A row whose WBS, id or name is a total, such as Total, Grand total, Sub-total or 1.1 Total, is left out, and a note names its row number. Counted as an element or a task, a total would double the figures. A name that only starts with the word, such as "Total station survey", is kept.
+### Rows that are sums of other rows
+
+Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes.
+
+Cost estimates, judged after every figure has been read:
+
+1. **Rollup by WBS id.** A row whose WBS id is the dotted start of other ids, such as 1 above 1.1 and 1.2, is a rollup when its low, its most likely and its high each equal the sum of the lowest rows under it. "Equal" means within one dollar or 0.1% of the sum, whichever is larger. A rollup is left out. A row with rows under it that does not tie is refused. The message shows its most likely value against the sum of the rows under it. If the row is a rollup, remove it. If it is an element of its own, give it an id that does not start another id.
+2. **Total by name.** A row reads as a total when its WBS or name matches the pattern the earned value page uses (Total, Grand total, Sub-total, TOTAL:, Total 1.1, 1.1 Total), or when its name holds the whole word "total" anywhere, as in "Program total" or "Total program cost". It is a total when its most likely value equals, within the same tolerance, the sum of all the other kept rows, or the sum of the rows between it and the total row before it (a subtotal). A total is left out. A row that matches the strict pattern and does not tie is refused, with its value, the sums and both fixes: remove the row if it is a total, or rename it if it is an element. A row that only holds the word, such as "Total station survey", and does not tie is an ordinary element: kept, with no note.
+
+Schedule durations:
+
+1. **Total.** A row whose id or name matches the strict pattern is left out only when it has no predecessors and no other row names it as one. A row linked either way is a task, whatever it is called, so a real task with the id Total stays.
+2. **Summary by id.** A row whose id is the dotted start of other ids is a summary of them. With no links it is left out. With links it is refused: move its links to the tasks under it, or remove the row.
 
 **Schedule durations**, one row per task still to do:
 
@@ -43,7 +55,7 @@ A row whose WBS, id or name is a total, such as Total, Grand total, Sub-total or
 | low, most_likely, high | as above | Remaining working days, such as 12, 12d or 3w. Elapsed units such as 10ed are refused: the page counts working days only |
 | predecessors | Predecessor Details, Predecessors, Predecessor, Preds | Optional |
 
-Predecessors use the syntax `schedule.html` reads: `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id is finish-to-start with no lag. `1+3d` is finish-to-start with a 3-day lag when 1 is a task in the file. A minus is a lead.
+Predecessors use the syntax `schedule.html` reads: `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id is finish-to-start with no lag. `1+3d` is finish-to-start with a 3-day lag when 1 is a task in the file. A minus is a lead. Because a comma separates links, `1FS+1,5` is two links, 1FS+1d and 5, when 5 is a task in the file. When the piece after the comma is not a task and reads as the decimal part of the lag before it, as in `1FS+1,5d`, or when a lag carries an elapsed unit, as in `1+2ed`, the refusal says so: a decimal lag takes a point, such as 1.5d, and elapsed units are not read.
 
 ### What the page refuses
 
@@ -55,6 +67,7 @@ If any row cannot be read, nothing is loaded. The page lists each problem with i
 - a blank low, most likely or high, and a blank budget or EAC when that column is present;
 - text that is not a number or a duration, including a decimal comma and an elapsed duration or lag such as 10ed;
 - a missing or repeated WBS or id;
+- a cost row with rows under it that is not their sum, a cost row that reads as a total and does not tie, and a schedule summary row that carries links;
 - a predecessor that is not a task in the file, and a task that lists itself;
 - a lag it cannot read, such as a percent;
 - circular logic. The error names the tasks in the loop, not the tasks that only follow it.
@@ -133,7 +146,7 @@ The ± beside a percentile is half the width of its 95% interval from the order 
 
 The verdicts and the summary are drafted from the numbers only. They say where a value sits on the S-curve and which rows carry the spread. They never give a reason or name a cause, because the page has none to give.
 
-The copied summary, the CSV file and the printed page carry the invented sample only when the export says it is the invented sample. On the page the sample keeps a visible "Sample, invented" label. When you load your own data for one part only, the exports leave out the other part, which is still the sample, and say so in one line.
+The copied summary, the CSV file and the printed page carry the invented sample only when the export says it is the invented sample. In a mixed load the printed page leaves the sample section out and prints the same "Left out" line. On the page the sample keeps a visible "Sample, invented" label. When you load your own data for one part only, the exports leave out the other part, which is still the sample, and say so in one line.
 
 ## Limits
 
@@ -146,6 +159,8 @@ These are out of scope, and the page says so in its method notes and in the summ
 Also:
 
 - The schedule models remaining work only. Completed work and actual dates are not read.
+- A point is always a decimal point, as on the earned value page, so 1.234 is read as 1.234, not as one thousand two hundred and thirty-four.
+- Rollups and totals are judged only when every figure in the file can be read. If any figure is refused, no row is judged or left out until it is fixed.
 - The cost and schedule streams come from the seed through mulberry32's own stepping. Two seeds that differ by a multiple of 0x6D2B79F5 (1,831,565,813), after the step that derives each stream, give the same stream shifted by one or more draws, so their results are nearly the same. Pick another seed if two runs agree more closely than chance would suggest.
 - Each run blocks the page for as long as it takes. On the sample, 10,000 iterations of both runs took about 100 ms in the self-check, measured on a heavily loaded machine. 100,000 iterations take about ten times as long.
 
@@ -159,7 +174,7 @@ Also:
 node samples/make-risk.js
 ```
 
-The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation (rank correlation at 0.3 and 0.8, each row's own mean and variance, and full correlation for same-shape and opposite-skew rows), a forward pass with every link type, criticality through SS, FF and SF links and on two parallel paths with known probabilities, the confidence figures on a case with known answers, total rows, decimal commas, the kind choice, the exports with the sample, a weekend status date, separate streams, CSV cells made safe, and every refusal.
+The tests pull the core script out of the page and check every formula against closed forms or numbers worked out by hand: the sampler means and variances, the percentile and its error, repeatability from a seed, the sum of independent elements, the effect of correlation (rank correlation at 0.3 and 0.8, each row's own mean and variance, and full correlation for same-shape and opposite-skew rows), a forward pass with every link type, criticality through SS, FF and SF links and on two parallel paths with known probabilities, the confidence figures on a case with known answers, total rows, rollup rows, totals by name and subtotals, schedule summary and total rows by their links, misread lags, decimal commas, spaces in durations, the kind choice, the exports with the sample, a weekend status date, separate streams, CSV cells made safe, and every refusal.
 
 ```bash
 node --test tests/risk.test.js

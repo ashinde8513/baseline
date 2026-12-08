@@ -322,13 +322,14 @@ test('total rows are left out and named, so no figure doubles', () => {
   assert.deepEqual(withTotal.items.map(e => e.wbs), ['1.1', '1.2', '1.3'], 'the total goes; a name that only starts with Total stays');
   assert.deepEqual(withTotal.notes, ['Left out 1 total row (row 4): counted as an element, a total would double the figures.']);
   assert.deepEqual(RK.simCost(withTotal.items.slice(0, 2), {n: 500, seed: 4}).tot, RK.simCost(plain.items, {n: 500, seed: 4}).tot);
-  for (const label of ['Grand total', 'Sub-total', 'TOTAL:', 'Total 1.1', '1.1 Total']) assert.equal(RK.parseCost(C + `${label},,1,1,1,1,1`).items.length, 2, label);
+  // Each label ties: its most likely value 30 is the sum of the two elements, 20 + 10.
+  for (const label of ['Grand total', 'Sub-total', 'TOTAL:', 'Total 1.1', '1.1 Total']) assert.equal(RK.parseCost(C + `${label},,150,15,30,50,187`).items.length, 2, label);
   const S = 'id,name,low,most_likely,high,predecessors\nA,,10,20,30,\nB,,5,10,20,A\n';
   const st = RK.parseSchedule(S + 'Total,,15,30,50,\n7,Grand total,15,30,50,');
   assert.deepEqual(st.tasks.map(t => t.id), ['A', 'B']);
   assert.deepEqual(st.notes, ['Left out 2 total rows (rows 4, 5): counted as a task, a total would double the figures.']);
   assert.deepEqual(RK.simSchedule(st.tasks, {n: 500, seed: 4}).tasks.map(d => d.ci), [1, 1], 'A and B stay on the longest path in every run');
-  assert.match(RK.parseCost('wbs,actual,low,most_likely,high\nTotal,1,1,2,3').errors[0].msg, /Every row is a total row/);
+  assert.match(RK.parseCost('wbs,actual,low,most_likely,high\nTotal,0,0,0,0').errors[0].msg, /Every row is a total or a rollup/);
 });
 
 test('a comma only separates thousands; decimal commas are refused with row and column', () => {
@@ -427,4 +428,116 @@ test('file text never reaches the page as markup', () => {
   assert.match(ui, /el\.append\(\.\.\.kids\.flat\(\)/, 'children are appended, so strings become text nodes');
   const res = RK.parseCost('wbs,name,actual,low,most_likely,high\n<b>1</b>,<img src=x onerror=alert(1)>,0,1,2,3');
   assert.equal(res.items[0].name, '<img src=x onerror=alert(1)>', 'the name is kept as plain text for the page to append');
+});
+
+// ---- Fix round 2: rows that are sums of other rows
+
+test('a cost rollup row that ties is left out and named, so the point estimate is not doubled', () => {
+  // WBS 1 (most likely 180) over 1.1 and 1.2 (90 each): counted, the point estimate is 360. Left out: 180.
+  const H = 'wbs,name,actual,low,most_likely,high\n', LEAVES = '1.1,a,0,80,90,110\n1.2,b,0,80,90,110\n';
+  const res = RK.parseCost(H + '1,Bus,0,160,180,220\n' + LEAVES);
+  assert.deepEqual(res.errors, []);
+  assert.deepEqual(res.items.map(e => e.wbs), ['1.1', '1.2']);
+  assert.deepEqual(res.notes, ['Left out 1 rollup row (row 2): each is the sum of the rows under it, so counted as an element it would double the figures.']);
+  assert.equal(RK.simCost(res.items, {n: 10}).point, 180);
+  assert.deepEqual(RK.simCost(res.items, {n: 2000, seed: 3}).tot, RK.simCost(RK.parseCost(H + LEAVES).items, {n: 2000, seed: 3}).tot);
+  // Two levels: 1 = 1.1.1 + 1.1.2 + 1.2 and 1.1 = 1.1.1 + 1.1.2. Both go; the sums use the lowest rows only.
+  const nested = RK.parseCost(H + '1,Bus,0,30,60,90\n1.1,Structure,0,20,40,60\n1.1.1,a,0,10,20,30\n1.1.2,b,0,10,20,30\n1.2,c,0,10,20,30');
+  assert.deepEqual(nested.items.map(e => e.wbs), ['1.1.1', '1.1.2', '1.2']);
+  assert.match(nested.notes[0], /^Left out 2 rollup rows \(rows 2, 3\)/);
+  // Tolerance: one dollar, or 0.1% of the sum. 180.9 against 180 ties; 1,000,500 against 1,000,000 ties (0.05%); 1,002,000 does not (0.2%).
+  assert.equal(RK.parseCost(H + '1,Bus,0,160,180.9,220\n' + LEAVES).items.length, 2);
+  const big = '1.1,a,0,500000,500000,500000\n1.2,b,0,500000,500000,500000\n';
+  assert.equal(RK.parseCost(H + '1,Bus,0,1000500,1000500,1000500\n' + big).items.length, 2);
+  assert.deepEqual(errs(RK.parseCost(H + '1,Bus,0,1002000,1002000,1002000\n' + big)), ['2|most_likely']);
+});
+
+test('a row with rows under it that does not tie is refused with both figures and both fixes', () => {
+  const H = 'wbs,name,actual,low,most_likely,high\n', LEAVES = '1.1,a,0,80,90,110\n1.2,b,0,80,90,110\n';
+  const res = RK.parseCost(H + '1,Bus,0,100,150,200\n' + LEAVES);
+  assert.deepEqual(errs(res), ['2|most_likely']);
+  assert.equal(res.errors[0].msg, 'WBS 1 has rows under it (1.1, 1.2) but is not their sum: its most likely value is 150, the rows under it add up to 180. '
+    + 'If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.');
+  // Most likely ties, high does not (230 against 220): still refused, since all three must tie.
+  assert.deepEqual(errs(RK.parseCost(H + '1,Bus,0,160,180,230\n' + LEAVES)), ['2|most_likely']);
+});
+
+test('a total by name goes when it ties the other rows or the rows since the total before it', () => {
+  const H = 'wbs,name,actual,low,most_likely,high\n', TWO = '1.1,a,10,15,20,30\n1.2,b,5,5,10,20\n';   // most likely 20 + 10 = 30
+  for (const name of ['Program total', 'Total program cost']) {
+    const res = RK.parseCost(H + TWO + `P,${name},15,20,30,50`);
+    assert.deepEqual(res.items.map(e => e.wbs), ['1.1', '1.2'], name);
+    assert.deepEqual(res.notes, ['Left out 1 total row (row 4): counted as an element, a total would double the figures.'], name);
+  }
+  // Subtotals: Section A total (row 4) = 20 + 10 = 30; Section B total (row 7) = 5 + 7 = 12; Grand total (row 8) = 30 + 12 = 42.
+  const sub = RK.parseCost(H + TWO + 'SA,Section A total,15,20,30,50\n2.1,c,0,1,5,9\n2.2,d,0,2,7,9\nSB,Section B total,0,3,12,18\nGrand total,,15,23,42,68');
+  assert.deepEqual(sub.errors, []);
+  assert.deepEqual(sub.items.map(e => e.wbs), ['1.1', '1.2', '2.1', '2.2']);
+  assert.deepEqual(sub.notes, ['Left out 3 total rows (rows 4, 7, 8): counted as an element, a total would double the figures.']);
+  // Only contains the word and does not tie (most likely 3 against 30): an ordinary element, kept, no note.
+  const survey = RK.parseCost(H + TWO + '1.3,Total station survey,0,1,3,5');
+  assert.deepEqual(survey.items.map(e => e.wbs), ['1.1', '1.2', '1.3']); assert.deepEqual(survey.notes, []);
+});
+
+test('a real WBS 9 named exactly Total that does not tie is refused, not dropped', () => {
+  const H = 'wbs,name,actual,low,most_likely,high\n', TWO = '1.1,a,10,15,20,30\n1.2,b,5,5,10,20\n';
+  const res = RK.parseCost(H + TWO + '9,Total,0,1,2,3');
+  assert.deepEqual(errs(res), ['4|most_likely']);
+  assert.equal(res.errors[0].msg, 'This row reads as a total, but its most likely value 2 is not the sum of the other rows (30). '
+    + 'If it is a total, remove the row. If it is an element of its own, rename it so it does not read as a total.');
+  // After a subtotal the refusal also gives the rows since it: Subtotal (row 4) ties 30; Total (row 6) is 99 against 35 and 5.
+  const after = RK.parseCost(H + TWO + 'Subtotal,,15,20,30,50\n2.1,c,0,1,5,9\nTotal,,0,50,99,120');
+  assert.deepEqual(errs(after), ['6|most_likely']);
+  assert.match(after.errors[0].msg, /most likely value 99 is not the sum of the other rows \(35\) or of the rows since the total on row 4 \(5\)\./);
+  assert.deepEqual(after.notes, ['Left out 1 total row (row 4): counted as an element, a total would double the figures.'], 'the note stands beside the refusal');
+});
+
+test('schedule: a total row goes only when unlinked; a real task called Total stays', () => {
+  const S = 'id,name,low,most_likely,high,predecessors\n';
+  // Named by another task: a task. The old reading dropped it and blamed the link.
+  const named = RK.parseSchedule(S + 'Total,Total system test,1,2,3,\n2,Ship,1,2,3,Total');
+  assert.deepEqual(named.errors, []); assert.deepEqual(named.tasks.map(t => t.id), ['Total', '2']); assert.deepEqual(named.notes, []);
+  // Has a predecessor: a task.
+  assert.deepEqual(RK.parseSchedule(S + '1,a,1,2,3,\n2,Total,0,0,0,1').tasks.map(t => t.id), ['1', '2']);
+  // No links either way: left out, named.
+  const loose = RK.parseSchedule(S + '1,a,1,2,3,\n2,b,1,2,3,1\nST,Subtotal,2,4,6,');
+  assert.deepEqual(loose.tasks.map(t => t.id), ['1', '2']);
+  assert.deepEqual(loose.notes, ['Left out 1 total row (row 4): counted as a task, a total would double the figures.']);
+});
+
+test('schedule: a summary row by dotted id goes when unlinked and is refused when linked', () => {
+  const S = 'id,name,low,most_likely,high,predecessors\n', KIDS = '1.1,a,1,2,3,\n1.2,b,1,2,3,1.1\n';
+  const res = RK.parseSchedule(S + '1,Phase,2,4,6,\n' + KIDS);
+  assert.deepEqual(res.errors, []); assert.deepEqual(res.tasks.map(t => t.id), ['1.1', '1.2']);
+  assert.deepEqual(res.notes, ['Left out 1 summary row (row 2): each sums the rows under it, so counted as a task it would double the work.']);
+  const fix = /^Task 1 reads as a summary of the rows under it \(1\.1, 1\.2\), but it carries links\. Move its links to the tasks under it, or remove the row\.$/;
+  const own = RK.parseSchedule(S + '0,Start,0,0,0,\n1,Phase,2,4,6,0\n' + KIDS);   // has a predecessor
+  assert.deepEqual(errs(own), ['3|id']); assert.match(own.errors[0].msg, fix);
+  const target = RK.parseSchedule(S + '1,Phase,2,4,6,\n' + KIDS + '9,End,0,0,0,1');   // named as a predecessor
+  assert.deepEqual(errs(target), ['2|id']); assert.match(target.errors[0].msg, fix);
+  // The note for a dropped row stands beside a refusal elsewhere in the file.
+  const mixed = RK.parseSchedule(S + '1,a,1,2,3,\n2,b,1,2,3,7\nTotal,,1,2,3,');
+  assert.deepEqual(errs(mixed), ['3|predecessors']);
+  assert.deepEqual(mixed.notes, ['Left out 1 total row (row 4): counted as a task, a total would double the figures.']);
+});
+
+test('lags: a comma splits links, and a misread lag says why', () => {
+  const S = 'id,low,most_likely,high,predecessors\n1,1,2,3,\n';
+  // With a task 5 in the file, "1FS+1,5" is the standard reading: 1FS+1d and 5.
+  assert.deepEqual(RK.parseSchedule(S + '5,1,2,3,\n2,1,2,3,"1FS+1,5"').tasks[2].preds, [{id: '1', type: 'FS', lag: 1}, {id: '5', type: 'FS', lag: 0}]);
+  const why = /is not a link the page can read\. Links are separated by commas, a decimal lag takes a point, such as 1FS\+1\.5d, and elapsed units such as 2ed are not read\./;
+  for (const [cell, shown] of [['"1FS+1,5d"', '1FS+1,5d'], ['"1FS+1,5"', '1FS+1,5'], ['1+2ed', '1+2ed']]) {
+    const res = RK.parseSchedule(S + `2,1,2,3,${cell}`);
+    assert.deepEqual(errs(res), ['3|predecessors'], cell);
+    assert.equal(res.errors[0].msg.split(' is not')[0], `"${shown}"`, cell); assert.match(res.errors[0].msg, why, cell);
+  }
+  assert.match(RK.parseSchedule(S + '2,1,2,3,9').errors[0].msg, /^Predecessor 9 is not a task in the file\./, 'a plain missing task keeps its message');
+});
+
+test('a space separates thousands in durations as in amounts; a point is always a decimal point', () => {
+  for (const f of [RK.num, RK.days]) {
+    assert.equal(f('1 000'), 1000); assert.equal(f('12 500'), 12500); assert.ok(Number.isNaN(f('1 5')), '1 5 is two numbers');
+  }
+  assert.equal(RK.days('2 d'), 2); assert.equal(RK.days('1 000 d'), 1000);
+  assert.equal(RK.num('1.234'), 1.234, 'read as on the earned value page: 1.234, not 1234');
 });

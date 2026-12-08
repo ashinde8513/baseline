@@ -135,7 +135,8 @@ body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;bo
 @media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 7px}.drivers tbody th{min-width:150px}.share{grid-template-columns:40px 4.6em}.cta{position:fixed;left:16px;right:16px;bottom:12px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25)}body{padding-bottom:72px}.acts .field{flex:1 1 100%}html{scroll-padding-bottom:72px}.fig{min-height:300px}}
 @media(max-width:360px){.kpi b.sm{font-size:14px;white-space:nowrap}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-@media print{.cta,.jump,.acts,.btn,dialog,.tip,.pages,.twin summary,.controls .bar{display:none!important}.band{padding-block:10px}.scroll{overflow:visible;border:0;max-height:none!important}table{font-size:10px}th,td{padding:3px 4px;white-space:normal}.pane,.slab,.sum{break-inside:avoid}body{padding:0}.slab,.kpi,.share b{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+.print-only{display:none}
+@media print{.noprint{display:none!important}.print-only:not([hidden]){display:block;margin:12px 16px;font-weight:600}.cta,.jump,.acts,.btn,dialog,.tip,.pages,.twin summary,.controls .bar{display:none!important}.band{padding-block:10px}.scroll{overflow:visible;border:0;max-height:none!important}table{font-size:10px}th,td{padding:3px 4px;white-space:normal}.pane,.slab,.sum{break-inside:avoid}body{padding:0}.slab,.kpi,.share b{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -158,6 +159,7 @@ body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;bo
   <p class="note" id="run-note"></p>
 </div></section>
 
+<p class="print-only" id="print-note" hidden></p>
 <section class="band tight" id="cost"><div class="wrap">
   <div class="head"><h2>Cost risk</h2></div>
   <p class="note" id="cost-notes" role="status" hidden></p>
@@ -342,11 +344,13 @@ const RK = (() => {
   }
   // A comma only separates thousands, as index.html reads it: "1,500" is 1500, while "1,5", "1.234,50" and "1,0,0" are refused, not misread.
   const thousands = s => !s.includes(',') || /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(s);
+  // A space between digits also only separates thousands, in amounts and durations alike: "1 250 000" is read, "1 5" is two numbers and is refused.
+  const spaced = s => !/\d\s+\d/.test(s) || /^\D*\d{1,3}(\s+\d{3})+(\.\d*)?\D*$/.test(s);
   function num(v) {   // "$1,234", "(12)" -> number; blank -> null; unreadable -> NaN
     let s = String(v ?? '').trim().replace(/−/g, '-');
     if (blank(s)) return null;
     const neg = /^\(.*\)$/.test(s);
-    if (/\d\s+\d/.test(s) && !/^\D*\d{1,3}(\s+\d{3})+(\.\d*)?\D*$/.test(s)) return NaN;   // a space only separates thousands: "1 5" is two numbers
+    if (!spaced(s)) return NaN;
     s = s.replace(/[$()\s]/g, '');
     if (!thousands(s)) return NaN;
     s = s.replace(/,/g, '');
@@ -356,8 +360,9 @@ const RK = (() => {
   function days(v) {   // "12", "12d", "12 days", "3w", "40h" -> working days
     const s = String(v ?? '').trim().toLowerCase().replace(/−/g, '-');
     if (blank(s)) return null;
+    if (!spaced(s)) return NaN;
     // Elapsed units ("10ed") are refused: the calendar here counts working days only.
-    const m = s.match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
+    const m = s.replace(/(\d)\s+(?=\d)/g, '$1').match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
     return m && thousands(m[1]) ? Number(m[1].replace(/,/g, '')) * UNIT[(m[2] || 'd')[0]] : NaN;
   }
   function links(v) {   // "12FS+5d, 14SS, 20FF-2d, 31" -> [{id, type, lag, raw}]; lag is NaN when unreadable. Same syntax as schedule.html.
@@ -381,8 +386,15 @@ const RK = (() => {
     eac: ['eac', 'reportedeac', 'estimateatcompletion'],
     predecessors: ['predecessordetails', 'predecessors', 'predecessor', 'preds'],
   };
-  // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses. A name such as "Total station survey" is kept.
+  // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses.
   const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
+  const WORD = /\btotals?\b/i;   // "Program total", "Total program cost": a total only when its figures tie, so "Total station survey" stays an element
+  const ties = (a, s) => Math.abs(a - s) <= Math.max(1, 0.001 * Math.abs(s));   // within one dollar or 0.1%
+  const sum = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
+  const n2 = x => x.toLocaleString('en-US', {maximumFractionDigits: 2});
+  const under = (id, xs, k) => id ? xs.filter(o => o[k].startsWith(id + '.')) : [];   // rows whose id this id is the dotted start of: 1 of 1.1
+  const rowsOf = xs => `row${xs.length > 1 ? 's' : ''} ${xs.map(x => x.row).join(', ')}`;
+  const ids = (xs, k) => xs.slice(0, 5).map(x => x[k]).join(', ') + (xs.length > 5 ? ` and ${xs.length - 5} more` : '');
   const NEED = {cost: ['wbs', 'actual', 'low', 'ml', 'high'], schedule: ['id', 'low', 'ml', 'high']};
   const SHOW = {wbs: 'wbs', id: 'id', actual: 'actual', low: 'low', ml: 'most_likely', high: 'high'};
   const columns = rows => { const head = rows[0].cells.map(norm), col = {}; for (const k in ALIAS) { const i = ALIAS[k].map(a => head.indexOf(a)).find(i => i >= 0); if (i >= 0) col[k] = i; } return col; };
@@ -403,11 +415,8 @@ const RK = (() => {
     if (missing.length) return stop(`No ${missing.map(k => SHOW[k]).join(', ')} column found. The header row needs ${NEED[what].map(k => SHOW[k]).join(', ')}.`
       + (NEED[other].every(k => col[k] != null) ? ` These rows have the columns of ${NOUN[other].toLowerCase()}: choose "${NOUN[other]}" under "The rows hold" and run again.` : ''));
     const label = k => rows[0].cells[col[k]].trim(), get = (r, k) => col[k] == null ? '' : String(r.cells[col[k]] ?? '').trim();
-    // A total row goes, as on the earned value page: counted as one more element or task it would double the figures. The note names the rows.
-    const isTotal = r => TOTAL.test(get(r, what === 'cost' ? 'wbs' : 'id')) || TOTAL.test(get(r, 'name'));
-    const data = rows.slice(1).filter(r => !isTotal(r)), totals = rows.slice(1).filter(isTotal).map(r => r.n);
-    if (!data.length) return stop('Every row is a total row. Paste one row for each element or task.');
-    const notes = totals.length ? [`Left out ${plural(totals.length, 'total row')} (row${totals.length > 1 ? 's' : ''} ${totals.join(', ')}): counted as ${what === 'cost' ? 'an element' : 'a task'}, a total would double the figures.`] : [];
+    // A row whose id or name reads as a total, by the earned value page's pattern. The parsers decide on its figures or links whether it goes.
+    const strict = r => TOTAL.test(get(r, what === 'cost' ? 'wbs' : 'id')) || TOTAL.test(get(r, 'name'));
     const bad = (r, k, msg) => { errors.push({row: r.n, col: label(k), msg}); return NaN; };
     const value = (r, k, fn, hint, ifBlank) => {   // a number that must be there, readable and not negative
       const raw = get(r, k), v = fn(raw);
@@ -426,7 +435,12 @@ const RK = (() => {
       if (seen.has(v)) return bad(r, k, `${v} is already used on row ${seen.get(v)}. Each row needs its own ${noun}.`), null;
       seen.set(v, r.n); return v;
     };
-    return {rows: data, col, label, get, bad, value, three, unique, errors, notes};
+    const done = (key, list, notes) => {   // errors in row order, and the notes beside them, so a refusal also says which rows were set aside
+      if (!errors.length && !list.length) errors.push({msg: 'Every row is a total or a rollup of other rows. Paste one row for each element or task.'});
+      errors.sort((a, b) => (a.row ?? 0) - (b.row ?? 0));
+      return {[key]: list.map(({r, ...x}) => x), errors, notes};
+    };
+    return {rows: rows.slice(1), col, label, get, bad, value, three, unique, errors, strict, done};
   }
 
   const AMOUNT = 'an amount. Use digits, with a point for decimals: for example 12500.50 or $1,250,000. A comma only separates thousands.';
@@ -434,30 +448,57 @@ const RK = (() => {
   function parseCost(text) {   // -> {items: [{row, wbs, name, actual, low, ml, high, budget?, eac?}], errors: [{row, col, msg}]}
     const c = reader(text, 'cost');
     if (!c.rows) return {items: [], errors: c.errors, notes: []};
-    const items = [], seen = new Map();
-    for (const r of c.rows) {
-      const wbs = c.unique(r, 'wbs', seen, 'WBS');
-      if (wbs == null) continue;
-      const e = {row: r.n, wbs, name: c.get(r, 'name'), actual: c.value(r, 'actual', num, AMOUNT, 0), ...c.three(r, num, AMOUNT)};   // a blank actual is a new element: 0
+    const all = c.rows.map(r => {
+      const e = {r, row: r.n, wbs: c.get(r, 'wbs'), name: c.get(r, 'name'), actual: c.value(r, 'actual', num, AMOUNT, 0), ...c.three(r, num, AMOUNT)};   // a blank actual is a new element: 0
       for (const k of ['budget', 'eac']) if (c.col[k] != null) e[k] = c.value(r, k, num, AMOUNT);
-      items.push(e);
+      return e;
+    });
+    const out = new Set(), notes = [], judged = !c.errors.length;   // rows with unreadable figures are not judged as rollups or totals
+    if (judged) {
+      // A rollup: its WBS id is the dotted start of other ids, and its low, most likely and high each equal the sum of the lowest rows under it.
+      const rolled = [];
+      for (const e of all) {
+        const kids = under(e.wbs, all, 'wbs'), leaves = kids.filter(o => !under(o.wbs, all, 'wbs').length);
+        if (!kids.length) continue;
+        if (['low', 'ml', 'high'].every(k => ties(e[k], sum(leaves, k)))) { rolled.push(e); out.add(e); }
+        else out.add(e), c.bad(e.r, 'ml', `WBS ${e.wbs} has rows under it (${ids(kids, 'wbs')}) but is not their sum: its most likely value is ${n2(e.ml)}, the rows under it add up to ${n2(sum(leaves, 'ml'))}. If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.`);
+      }
+      if (rolled.length) notes.push(`Left out ${plural(rolled.length, 'rollup row')} (${rowsOf(rolled)}): each is the sum of the rows under it, so counted as an element it would double the figures.`);
+      // A total: its id or name reads as one, and its most likely value equals the sum of the other kept rows,
+      // or of the kept rows since the total before it (a subtotal).
+      const cand = all.filter(e => !out.has(e) && (c.strict(e.r) || WORD.test(e.name))), totals = [], plain = new Set();
+      const open = () => cand.filter(e => !out.has(e) && !plain.has(e));
+      const sums = e => {
+        const o = open(), kept = all.filter(x => !out.has(x) && !o.includes(x)), prev = Math.max(0, ...o.concat(totals).map(x => x.row).filter(n => n < e.row));
+        return {all: sum(kept, 'ml'), seg: kept.filter(x => x.row > prev && x.row < e.row), prev};
+      };
+      const tie = e => { const s = sums(e); return ties(e.ml, s.all) || (s.seg.length > 0 && ties(e.ml, sum(s.seg, 'ml'))); };
+      const pass = () => { for (let e; (e = open().find(tie));) { totals.push(e); out.add(e); } };
+      pass();
+      for (const e of open()) if (!c.strict(e.r)) plain.add(e);   // only contains the word and does not tie: an ordinary element
+      pass();
+      for (const e of open()) {
+        const s = sums(e), seg = s.prev && s.seg.length ? ` or of the rows since the total on row ${s.prev} (${n2(sum(s.seg, 'ml'))})` : '';
+        c.bad(e.r, 'ml', `This row reads as a total, but its most likely value ${n2(e.ml)} is not the sum of the other rows (${n2(s.all)})${seg}. If it is a total, remove the row. If it is an element of its own, rename it so it does not read as a total.`);
+      }
+      if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals.sort((a, b) => a.row - b.row))}): counted as an element, a total would double the figures.`);
     }
-    return {items, errors: c.errors, notes: c.notes};
+    const seen = new Map(), items = all.filter(e => !out.has(e) && !(!judged && c.strict(e.r)) && c.unique(e.r, 'wbs', seen, 'WBS') != null);
+    return c.done('items', items, notes);
   }
 
   function parseSchedule(text) {   // -> {tasks: [{row, id, name, low, ml, high, preds: [{id, type, lag}]}], errors}
     const c = reader(text, 'schedule');
     if (!c.rows) return {tasks: [], errors: c.errors, notes: []};
-    const tasks = [], seen = new Map();
-    for (const r of c.rows) {
-      const id = c.unique(r, 'id', seen, 'id');
-      if (id == null) continue;
-      const t = {row: r.n, id, name: c.get(r, 'name'), ...c.three(r, days, DURATION), preds: links(c.get(r, 'predecessors'))};
-      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days.`);
-      tasks.push(t);
-    }
-    const by = new Map(tasks.map(t => [t.id, t]));
-    for (const t of tasks) {
+    const all = c.rows.map(r => {
+      const t = {r, row: r.n, id: c.get(r, 'id'), name: c.get(r, 'name'), ...c.three(r, days, DURATION), preds: links(c.get(r, 'predecessors'))};
+      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
+      return t;
+    });
+    const by = new Map(), raws = new Map();
+    for (const t of all) if (t.id && !by.has(t.id)) by.set(t.id, t);
+    for (const t of all) {
+      raws.set(t, t.preds.map(p => p.raw));
       // As in schedule.html: an id that itself ends in FS or SS wins, and "1+3d" is finish-to-start with a lag when 1 is a task.
       t.preds = t.preds.map(p => {
         if (by.has(p.raw)) return {id: p.raw, type: 'FS', lag: 0};
@@ -465,18 +506,37 @@ const RK = (() => {
         const lag = m && by.has(m[1]) && (m[2] === '+' || /[a-z]/i.test(m[3])) ? days(m[3]) : NaN;
         return Number.isNaN(lag) ? {id: p.id, type: p.type, lag: p.lag} : {id: m[1], type: 'FS', lag: m[2] === '+' ? lag : -lag};
       });
-      const r = {n: t.row};
-      for (const p of t.preds) {
-        if (p.id === t.id) c.bad(r, 'predecessors', `Task ${t.id} lists itself as a predecessor.`);
-        else if (!by.has(p.id)) c.bad(r, 'predecessors', `Predecessor ${p.id} is not a task in the file. Add it or remove the link.`);
-      }
+    }
+    // A row is linked when it has predecessors or another row names it as one. A linked row is a task, whatever it is called.
+    const named = new Set(all.flatMap(t => t.preds.map(p => p.id))), linked = t => t.preds.length > 0 || named.has(t.id);
+    const out = new Set(), summ = [], totals = [], notes = [];
+    for (const t of all) {
+      const kids = under(t.id, all, 'id');
+      if (kids.length && linked(t)) out.add(t), c.bad(t.r, 'id', `Task ${t.id} reads as a summary of the rows under it (${ids(kids, 'id')}), but it carries links. Move its links to the tasks under it, or remove the row.`);
+      else if (kids.length) out.add(t), summ.push(t);
+      else if (c.strict(t.r) && !linked(t)) out.add(t), totals.push(t);
+    }
+    if (summ.length) notes.push(`Left out ${plural(summ.length, 'summary row')} (${rowsOf(summ)}): each sums the rows under it, so counted as a task it would double the work.`);
+    if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as a task, a total would double the figures.`);
+    const seen = new Map(), tasks = all.filter(t => !out.has(t) && c.unique(t.r, 'id', seen, 'id') != null);
+    for (const t of tasks) {
+      const raw = raws.get(t);
+      t.preds.forEach((p, i) => {
+        if (p.id === t.id) return c.bad(t.r, 'predecessors', `Task ${t.id} lists itself as a predecessor.`);
+        if (by.has(p.id)) return;   // rows left out are unlinked, so a named row is in the file: kept, or refused on its own row
+        // "1FS+1,5d" splits into 1FS+1 and 5d; "1+2ed" carries an elapsed unit. Say so, rather than call the piece a missing task.
+        const comma = i > 0 && /[-+−]\s*\d+$/.test(raw[i - 1]) && /^\d+\s*[a-z]*$/i.test(raw[i]), elapsed = /[-+−]\s*\d[\d.,]*\s*e[a-z]*\s*\??$/i.test(raw[i]);
+        c.bad(t.r, 'predecessors', comma || elapsed
+          ? `"${comma ? `${raw[i - 1]},${raw[i]}` : raw[i]}" is not a link the page can read. Links are separated by commas, a decimal lag takes a point, such as 1FS+1.5d, and elapsed units such as 2ed are not read.`
+          : `Predecessor ${p.id} is not a task in the file. Add it or remove the link.`);
+      });
     }
     if (!c.errors.length && tasks.length) {
       const g = network(tasks);
       if (g.cycle) c.bad({n: g.cycle[0].row}, 'predecessors',
         `Tasks ${g.cycle.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop: each waits on another. Break the loop.`);
     }
-    return {tasks, errors: c.errors, notes: c.notes};
+    return c.done('tasks', tasks, notes);
   }
 
   // ---- Logic network: task indices in logic order, and each task's links as {j: predecessor index, s: from its start, f: to our finish, lag}
@@ -683,7 +743,7 @@ const RK = (() => {
   }
 
   return {parseCost, parseSchedule, kind, table, num, days, links, wi, dayOf, fmt, iso, date, finishDay, offset, network, forward,
-    rng, normal, Phi, quantile, correlated, pct, conf, band, simCost, simSchedule, costView, scheduleView, costRead, scheduleRead, summary, results, money, share, csv};
+    rng, normal, Phi, quantile, correlated, pct, conf, band, simCost, simSchedule, costView, scheduleView, costRead, scheduleRead, parts, summary, results, money, share, csv};
 })();
 if (typeof module !== 'undefined') module.exports = RK;
 </script>
@@ -718,7 +778,7 @@ const st = {dist: 'tri', rho: 0.3, target: 0.8, n: 10000, seed: 20261};   // set
 
 function load(text, what, label, sample = false) {
   const data = what === 'cost' ? RK.parseCost(text) : RK.parseSchedule(text);
-  if (data.errors.length) { showErrors(data.errors); return false; }
+  if (data.errors.length) { showErrors(data.errors, data.notes); return false; }
   st[what] = {data, label, sample};
   if (what === 'schedule') { st.status = sample ? SAMPLE_STATUS : today(); st.planned = sample ? SAMPLE_PLANNED : null; }
   run(what);
@@ -726,10 +786,10 @@ function load(text, what, label, sample = false) {
   return true;
 }
 
-function showErrors(errors) {
+function showErrors(errors, notes = []) {
   const box = $('#load-err');
   box.replaceChildren(h('b', {}, 'Not loaded. '), `Fix ${errors.length === 1 ? 'this' : `these ${errors.length} problems`}, then run again. Rows are counted with the header as row 1.`,
-    h('ul', {}, errors.slice(0, 20).map(e => h('li', {}, e.row ? `Row ${e.row}, column ${e.col}: ${e.msg}` : e.msg)), errors.length > 20 && h('li', {}, `And ${errors.length - 20} more.`)));
+    h('ul', {}, errors.slice(0, 20).map(e => h('li', {}, e.row ? `Row ${e.row}, column ${e.col}: ${e.msg}` : e.msg)), errors.length > 20 && h('li', {}, `And ${errors.length - 20} more.`)), notes.length > 0 && h('p', {}, notes.join(' ')));
   box.hidden = false;
   paste.setAttribute('aria-invalid', 'true'); paste.setAttribute('aria-describedby', 'load-err');
   if (!dlg.open) dlg.showModal();
@@ -827,7 +887,10 @@ function renderSchedule() {
 }
 
 function renderSummary() {
-  const text = summaryText();
+  const text = summaryText(), p = RK.parts(parts());
+  // Printing follows the exports: a mixed load prints only the user's part, and the line that says the sample part is left out.
+  $('#cost').classList.toggle('noprint', !p.cost); $('#schedule').classList.toggle('noprint', !p.schedule);
+  $('#print-note').textContent = p.note; $('#print-note').hidden = !p.note;
   $('#sum').replaceChildren(...text.split('\n\n').map(block => { const [head, ...rest] = block.split('\n'); return h('div', {}, h('h3', {}, head), ...rest.map(l => h('p', {}, l))); }));
 }
 // Exports carry the sample only when both parts are the sample; the core decides and labels it.
@@ -854,6 +917,11 @@ function monthTicks(lo, hi, px) {   // month starts, every 1, 2, 3, 6 or 12 mont
     const first = Date.UTC(Math.floor(k / 12), k % 12, 1) / 864e5, v = RK.offset(st.status, first - 1);   // the morning of the 1st
     if (first > b + 1) break;
     if (v >= lo && v <= hi) all.push({v, k, first});
+  }
+  if (all.length < 2) {   // a short range, such as milestones only: label working days instead of month starts
+    const step = Math.max(1, Math.floor((hi - lo) / Math.max(2, Math.floor(px / 80)))), out = [];
+    for (let v = Math.max(0, Math.ceil(lo)); v <= hi; v += step) { const [d, mon] = RK.fmt(RK.finishDay(st.status, v)).split(' '); out.push({v, label: `${d} ${mon}`}); }
+    return out;
   }
   const every = [1, 2, 3, 6, 12, 24].find(e => all.length / e <= Math.max(1, Math.floor(px / 64))) || 48;
   return all.filter(t => t.k % every === 0).map(t => { const [, mon, yr] = RK.fmt(t.first).split(' '); return {v: t.v, label: t.k % 12 && every < 12 ? mon : yr}; });
@@ -891,7 +959,7 @@ function draw(fig) {
 
   // S-curve frame: recessive hairlines at quarter steps, labels on the left.
   for (const p of [0, 0.25, 0.5, 0.75, 1]) fig.append(s('line', {x1: L, x2: W - R, y1: y(p), y2: y(p), stroke: p ? 'var(--grid)' : 'var(--rule)'}), s('text', {x: L - 8, y: y(p) + 4.5, 'text-anchor': 'end'}, `${p * 100}%`));
-  for (const k of m.ticks(lo, hi, pw)) fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: y(0), y2: y(0) + 5, stroke: 'var(--rule)'}), s('text', {x: x(k.v), y: H - 6, 'text-anchor': 'middle'}, k.label));
+  for (const k of m.ticks(lo, hi, pw)) fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: y(0), y2: y(0) + 5, stroke: 'var(--rule)'}), s('text', {x: x(k.v), y: H - 4, 'text-anchor': 'middle'}, k.label));
   const curve = [[x(lo), y(0)], [x(S[0]), y(0)], ...Array.from({length: 201}, (_, i) => [x(RK.pct(S, i / 200)), y(i / 200)]), [x(hi), y(1)]];
   fig.append(s('path', {d: 'M' + curve.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L'), fill: 'none', stroke: 'var(--plan)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
 
