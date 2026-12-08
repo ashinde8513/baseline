@@ -34,7 +34,7 @@ Amounts may carry a dollar sign and thousands separators. A comma or a space bet
 
 ### Rows that are sums of other rows
 
-Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes, or kept with a note. No such row is ever counted without a note.
+Counted as one more element or task, a rollup, total or summary row would double the figures. The page judges such rows on their figures or their links, never on the name alone. A row it leaves out is named, with its row number, in a note under the section heading. The note also appears beside any refusal on the same file. A row it cannot settle is refused with the figures and the fixes, or kept with a note. A row named with a total word, or over other rows by its WBS id, is never counted without a note. A row with any other name is named only when its most likely value equals the sum of the rows beside it or of all the other rows (see T4); an ordinary-named subtotal over rows that are not next to it, or that ties only within rounding, is counted with no note.
 
 "Ties" means equal within the largest of three amounts: one dollar; 0.1% of the sum; or half the column's rounding unit for each summed row. The unit is the largest power of ten, up to 1,000, that divides every non-zero figure in the column, so rounding allows at most $500 a row. A tie that is not exact is named in a note with its difference.
 
@@ -42,30 +42,31 @@ Cost estimates, judged after every figure has been read:
 
 1. **Rollup by WBS id.** Ids are trimmed and lose a trailing separator first, so "1." is 1 and "1.1." is 1.1.
    - *Strict:* a row whose id is the dotted start of other ids by whole segments, such as 1 above 1.1 and 1.2 (but not 1.1 above 1.10). It is a rollup when its low, most likely and high each tie the sum of the lowest rows under it. A rollup is left out. A strict parent that does not tie is refused. The message names each figure that misses, with its value and the sum of the rows under it, and gives both fixes: remove the row if it is a rollup, or give it an id that does not start another id.
-   - *Loose:* "1.0" above 1.1 and 1.2, and ids split by - or _, such as 1 above 1-1 and 1_1. A loose parent that ties on all three figures is left out. One that does not tie is an ordinary row, with no refusal.
+   - *Loose:* "1.0" above 1.1 and 1.2; ids split by - or _, such as 1 above 1-1 and 1_1; and zero-padded codes of three digits or more and the same length, such as 1000 above 1100 and 1200, and 1100 above 1110. A loose parent that ties on all three figures is left out. One that does not tie is an ordinary row, with no refusal.
 2. **Total by name.** Inside a longer name the total words are total, totals, subtotal and sub-total, as whole words. Sum counts only as the whole name (T1), so "Lump sum payment" is an ordinary element. A name falls in one of four classes:
    - **T1**, the whole name is a total phrase: Total, Grand total, Subtotal, Sub-total, Sum, TOTAL:, Total 1.1, 1.1 Total. It is a total when its most likely value ties the sum of one row or more. A T1 row that never ties is refused, with its value, the sums it was tested against, and both fixes: remove the row if it is a total, or rename it if it is an element.
    - **T2**, the name ends with total, totals, subtotal or sub-total: "Program total", "Air vehicle subtotal". It is a total over one row or more when its low, most likely and high all tie.
-   - **T3**, the name holds a total word elsewhere: "Total station survey", "Subtotal air vehicle". It is a total over two rows or more when all three figures tie.
-   - **T4**, any other name. Such a row is never left out. If its low, most likely and high all equal the sum of two or more other rows that are not totals, a note names it as counted as an element, and says to remove it if it is a total. Round three-point estimates tie by chance (50, 100, 150 twice against 100, 200, 300), so the figures alone are not enough to drop it.
+   - **T3**, the name holds a total word elsewhere: "Total station survey", "Subtotal air vehicle". It is a total over two rows or more when all three figures tie. It is also a total over the one row directly beside it when all three figures tie and the rest of its name is that row's name: "Total training" beside "Training".
+   - **T4**, any other name. Such a row is never left out on its figures alone; see the note rule below.
 
    A T2 or T3 row that never ties is kept as a cost element, with a note to remove it if it is a total.
 
-   Sums run over plain rows, whose names hold no total word. A total may sum them over any of these windows:
-   - back to the start of the file, or back to any earlier row that holds a total word, so nested totals tie at every level;
-   - forward to the end, or to any later such row, for a total placed above its group;
-   - the whole file.
+   A total may sum any run of rows directly above it or directly below it, of any length, or all the other rows. Rows already left out, such as rollups, are not counted. The sums run first over plain rows only, whose names hold no total word. So removing a word row that was kept with a note never changes how other rows are read: following a note's advice moves the point only toward the true value. Then, until nothing more ties, the sums run over plain rows and the word rows still kept as elements. "Subtotal" over "Totals reconciliation tool" and four other rows ties only with the word row counted. The total is left out, and the word row is kept and named. A refusal states its sums the same way, with kept word rows counted, between the rows left out as totals.
 
-   Every row that holds a total word is a bound, whether it ties or not. A plain row never is one. So one missed subtotal does not make the next subtotal miss. The windows depend on names only, so one pass decides them, nearest bounds first. A last pass in row order tests what is left against every other row that is not a total, kept word rows included: "Program total" 340 = 100 + "Total station survey" 40 + 200.
+   **Ordinary names that equal a sum.** A T4 row whose most likely value equals, within $1, the sum of two or more rows directly above or below it, or of all the other rows, is kept and named in a note. The note gives the rows, both figures and the fix: remove it if it is a subtotal. A header row "Air vehicle" over its two elements, or a "Program" row at the foot, gets this note. Round estimates tie by chance (50, 100, 150 twice against 100, 200, 300), so the figures alone never drop such a row. A WBS relation plus a tie on all three figures does: that is a rollup (rule 1).
 
 Schedule durations:
 
 1. **Total.** A row whose id or name matches the strict pattern is left out only when it has no predecessors and no other row names it as one. A row linked either way is a task, whatever it is called, so a real task with the id Total stays.
-2. **Summary.** A row is a summary when either of these holds:
-   - a Type column says Summary, or a Summary column says yes, as `schedule.html` reads its files;
-   - an outline number, WBS or id column makes it the dotted start of other rows, even when the ids are plain numbers.
+2. **Summary.** The first of these that applies decides:
+   1. A Type or Summary cell, as `schedule.html` reads it. Type Summary (or WBS Summary) or Summary yes makes the row a summary. Any other filled cell makes it a task, whatever its codes.
+   2. Else an outline level or outline number column. A row directly followed by a deeper row is a summary.
+   3. Else WBS codes or dotted ids, when no two rows share a code. A row whose code is above another row's code is a summary, even when the ids are plain numbers.
 
-   With no links a summary is left out, and its durations are not read, so they may be blank. With links it is refused: move its links to the tasks under it, or remove the row.
+   When WBS codes repeat, as in a P6 export where each activity carries its WBS node, they decide nothing, and one note says so.
+
+   With no links a summary is left out, and its durations are not read, so they may be blank. With links it is refused. Each fix it offers clears the refusal: move the links to and from it onto the tasks under it, or mark it as a task in a Type column.
+3. **Level of effort.** A Type of Level of effort, LOE or Hammock, as `schedule.html` reads it, is left out with a note, linked or not. Level of effort runs beside the work and does not drive it.
 
 **Schedule durations**, one row per task still to do:
 
@@ -182,9 +183,10 @@ Also:
 - The schedule models remaining work only. Completed work and actual dates are not read.
 - A point is always a decimal point, as on the earned value page, so 1.234 is read as 1.234, not as one thousand two hundred and thirty-four.
 - Rollups and totals are judged only when every figure in the file can be read. If any figure is refused, no row is judged or left out until it is fixed.
-- A T3 subtotal over a single row, such as "Subtotal training" over one task, is kept with a note and counted. The grand total still ties, because its sum runs over plain rows only. Name such a row "Training subtotal" (T2) instead, or remove it.
-- An element whose name holds a total word, such as "Total station survey", is left out of every window sum. A subtotal over its group then misses, and is kept with a note or, if it is a bare total phrase, refused. Rename the element, for example "Station survey", to let the subtotal tie.
-- A subtotal under some groups but not others cannot tie the rows since the total before it, so the file may be refused. Subtotal every group, or none.
+- A T3 subtotal over a single row whose name differs, such as "Total training" over one task called "Integration", is kept with a note and counted. The grand total still ties, because its first sum runs over plain rows only. Name such a row "Training total" (T2) instead, or remove it.
+- Chance ties. In files of 3 to 22 rows with round values, an element named with a total word, such as "Total station survey", is left out as a total, with a note, in about 1.9% of files in $1,000 steps and 0.24% in $10,000 or $50,000 steps. Most of the $1,000 figure comes from the rounding allowance, which such files earn because every figure is a multiple of 1,000. In the same files an ordinary-named row is named in an "equals the sum" note in about 40% of files. It is never left out on figures alone, so the point does not move.
+- An unlinked activity on a parent WBS node, where every WBS code is used once, reads as a summary and is left out with a note. Add a Type column that marks it as a task.
+- The rounding allowance is capped at $500 a row. Totals computed from figures rounded to $10,000 or more can miss by more, and are then kept with a note or, for a bare total phrase, refused.
 - The cost and schedule streams come from the seed through mulberry32's own stepping. Two seeds that differ by a multiple of 0x6D2B79F5 (1,831,565,813), after the step that derives each stream, give the same stream shifted by one or more draws, so their results are nearly the same. Pick another seed if two runs agree more closely than chance would suggest.
 - Each run blocks the page for as long as it takes. On the sample, 10,000 iterations of both runs took about 100 ms in the self-check, measured on a heavily loaded machine. 100,000 iterations take about ten times as long.
 
