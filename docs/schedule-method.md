@@ -52,7 +52,11 @@ Notes on the choices the page makes:
 - **Resources** has no firm limit in the DCMA pamphlet, and it only applies to a schedule that carries resources. The page shows a goal of 0 and says this beside the result. The check needs durations to tell which tasks last a day or more, so a file with no duration data gets "No data", never a pass.
 - **Missed tasks** counts a task as late when its actual finish is after its baseline finish, even by one day.
 - **Critical path test.** The page extends the first incomplete task with the lowest total float that leads to the project finish by logic. The project finish is the task or milestone that finishes last. The check passes when that finish moves by at least 95% of 600 days, less any float the extended task had. A smaller move means logic is missing on the way, or a hard constraint is holding the dates. The 600 days are the customary stress value: any number large enough to stand out would do.
-- **CPLI.** The critical path length is the working days from the status date to the forecast finish of the last task or milestone. Total float is the working days between that forecast finish and its baseline finish. If the last task has a hard constraint with a date, the constraint date is used in place of the baseline finish.
+- **CPLI.** The critical path length is the working days from the status date to the forecast finish of the last task or milestone. Total float is the working days between that forecast finish and its baseline finish. If the last task has a hard constraint with a date, that constraint sets the required finish in place of the baseline finish:
+  - A finish constraint (Must Finish On, Finish No Later Than, and the P6 Mandatory Finish, Finish On and Finish On or Before) gives the required finish directly.
+  - A start constraint (Must Start On, Start No Later Than, and the P6 Mandatory Start, Start On and Start On or Before) on a task that has not started gives a required finish of the constraint date plus the task's duration, counted on the page's Monday-to-Friday calendar. A 20-day task that must start by Tuesday 1 December must finish by Monday 28 December. The check's text says the required finish was worked out this way.
+  - A start constraint on a task that has started, or on a task with no duration, gives no required finish, so the check says No data and gives that reason.
+  - A constraint that is not a deadline (Start No Earlier Than, Finish No Earlier Than, As Soon As Possible) is never the basis: the baseline finish is used.
 - **BEI.** The top line is the tasks with an actual finish on or before the status date. The bottom line is the tasks baselined to finish on or before the status date, plus the tasks that have no baseline finish at all. Some guides use 1.00, not 0.95, as the mark for a schedule that is on plan. The list under the check names the unfinished tasks that were due and the unfinished tasks with no baseline finish, because each of those counts as due. When the tasks that were due are 95% complete or better and the index still fails, the headline says so: "BEI is 0.33 because 4 tasks have no baseline finish".
 
 The goals are prompts for a closer look. They are not pass marks: a sound schedule can trip a check for a good reason.
@@ -108,10 +112,11 @@ Use one row per task, with the header row first. Only the id column is required.
 Formats the page reads:
 
 - **Dates:** 2026-11-30, 11/30/2026, 30-Nov-26, 30 Nov 2026 and Nov 30, 2026. A leading weekday such as "Mon 11/30/26" is fine. A time of day is dropped. 2026/11/30, 11-30-2026 and 11.30.2026 are read as well. In a date written with slashes, dots or dashes the month comes first, unless the first number is above 12, so 3.4.2026 is 4 March. A two-digit year is read as 20xx, and a date written with dashes needs a four-digit year. Blank, NA, N/A, none, null and a dash all mean no date.
-- **Durations and float:** 12, 12d, 12 days, 3w, 40h and 2mo. A week is 5 working days, a day is 8 hours and a month is 20 working days. The question mark that Microsoft Project adds to an estimated duration is ignored. Elapsed units such as "5 edays" are treated as working units.
+- **Durations and float:** 12, 12d, 12 days, 3w, 40h and 2mo. A week is 5 working days, a day is 8 hours and a month is 20 working days. The question mark that Microsoft Project adds to an estimated duration is ignored. An elapsed duration such as "5 edays" is treated as working units. Elapsed lags are converted, as described under Predecessors.
 - **Percent:** 45, 45% or 0.45. A value with a decimal point that is 1 or less is read as a fraction, so 0.45 means 45%.
 - **Numbers:** a dollar sign, thousands separators, a percent sign and negatives in brackets such as (1,234) are all accepted.
 - **Predecessors:** a list such as `12FS+5d, 14SS, 20FF-2d, 31`, separated by commas or semicolons. A bare id means finish-to-start with no lag. A lag with no link type, such as `1+3d` or `7-2d`, is read as finish-to-start with that lag when the text before the sign is an id in the file. A minus with no unit, such as `1-20`, is not read as a lag, because it is more likely the id of a task outside the file; it is reported as an unknown predecessor. The form `A1000: SS 5d` is also read. A lag written as a percent is not supported, and the page reports it as an error.
+- **Elapsed lags:** an elapsed lag counts calendar time, so the page converts it at 5 working days for every 7 elapsed days: `1ew` (7 elapsed days) is 5 working days, `1ed` is 5/7 of a working day, `1eh` is 1/24 of an elapsed day and so 5/168 of a working day, and `1emo` is 30 elapsed days and so 21.43 working days. That 5/7 is an average: the exact figure depends on which weekdays the lag crosses. A note says how many elapsed lags were converted and on which tasks. That an elapsed month is 30 days is from memory, unchecked.
 
 If any row cannot be read, nothing is loaded. The page lists each problem with its row number, its column and how to fix it. Row 1 is the header row.
 
@@ -134,7 +139,7 @@ One trap: Microsoft Project writes the Predecessors column with ID numbers and t
 
 Project XML is the Microsoft Project Data Interchange format (MSPDI) that Project writes with **File > Save As**, file type **XML**; the menu names are from memory, unchecked. Load the whole file: no columns to pick. Untried: these steps were not run in Project for this page, and no file written by Project itself has been tested. The sample `samples/schedule-dunlin.xml` was written by `samples/make-schedule.js` from the schema documentation.
 
-The page reads a file as Project XML when, after any byte order mark and white space, it starts with `<?xml` or `<Project` (a namespace prefix such as `<ms:Project` is fine). Anything else that is not an XER file is read as CSV, so a CSV whose first cell starts with `<` stays a CSV.
+The page reads a file as Project XML when, after any byte order mark and white space, it starts with `<?xml`, or its first element is `<Project` (a namespace prefix such as `<ms:Project` is fine), with only comments and processing instructions before it. Anything else that is not an XER file is read as CSV, so a CSV whose first cell starts with `<` stays a CSV.
 
 What the page reads, and from where:
 
@@ -157,7 +162,7 @@ Left out:
 
 - Null rows (`IsNull`).
 - The project summary task: `OutlineLevel` 0, or UID 0.
-- Inactive tasks (`Active` 0 or false), with every link to them. A note names them. A file whose tasks are all inactive is refused.
+- Inactive tasks (`Active` 0 or false), with every link to or from them. A note names them. Links through an inactive task are not carried: with A linked to an inactive X linked to B, the page does not join A to B, because how Project treats such links is unchecked. The note names the tasks that lost a predecessor or successor this way, and says check 1 counts any of them left with none. A file whose tasks are all inactive is refused.
 
 Not confirmed in the Microsoft pages opened for this page, so from memory, unchecked:
 
@@ -172,7 +177,7 @@ What the page cannot represent, it names in a note above the checks, task by tas
 - **Elapsed durations** (DurationFormat em, eh, ed, ew, emo, e%): the duration is taken as the working days from start to finish. An elapsed baseline duration is not read either, so check 8 uses the baseline dates.
 - **Links with no `Type`**: read as finish-to-start, the most common type.
 - **Lags written as a percent** (LagFormat % or e%): the link is read with no lag.
-- **Elapsed lags**: each elapsed day of 24 hours counts as one working day. This differs from the CSV reader: in Project XML one elapsed week is 7 elapsed days and so 7 working days, while a CSV lag of "1ew" is read as 1 week, 5 working days.
+- **Elapsed lags** (LagFormat em, eh, ed, ew, emo): `LinkLag` ÷ 14,400 gives elapsed days of 24 hours, and the page converts them at 5 working days for every 7 elapsed days, as the CSV reader does. One elapsed week, 100,800 tenths of a minute, is 5 working days. The note says how many lags were converted and that the figure is an average.
 - **Link types other than 0 to 3**: read as finish-to-start.
 - **Links to another project** (`CrossProject`): left out.
 - **Constraint types other than 0 to 7**: left out.
@@ -222,7 +227,7 @@ What each check can do with an XER file:
 | 10 | Resources | Runs |
 | 11 | Missed tasks | No data: it needs baseline finishes |
 | 12 | Critical path test | Runs |
-| 13 | CPLI | Runs only when the last activity has a hard constraint with a date, which stands in for the baseline finish; otherwise No data |
+| 13 | CPLI | Runs only when the last activity has a hard constraint with a date that gives a required finish (see CPLI under "The 14 checks"); otherwise No data |
 | 14 | BEI | No data: it needs baseline finishes |
 
 The page refuses, with the line number, an XER file that holds more than one project, a `%T` line with no table name, a `%F` line before any `%T`, and a `%R` line before its field names. It also refuses a file with no TASK table, one whose TASK table is empty, and a lag that is not a number. It notes, by activity: more than one calendar, a calendar with no hours a day (8 is used), unknown activity types (counted as tasks), unknown relationship types (read as finish-to-start), predecessors in another project (left out), unknown constraint types (left out), secondary constraints, which it does not read, and units percent complete.
@@ -295,6 +300,14 @@ The tests pull the core script out of the page and check every formula against n
 ```bash
 node --test tests/schedule.test.js
 ```
+
+## Changes to how files are read
+
+- **Round 2 of the reader review.** These change results for CSV files too:
+  - Elapsed lags in a CSV are converted at 5 working days for every 7 elapsed days, with a note. Before, an elapsed unit counted as the same working unit: `3ed` was 3 working days, and is now 15/7. An elapsed week stays 5 working days. Project XML elapsed lags changed from 1 working day per elapsed day to the same 5/7.
+  - Check 13 works out a required finish from a start constraint on the last task, as described under CPLI. Before, it compared the forecast finish with the start constraint date itself, so a task that started on time read as late.
+  - Project XML is recognised after leading comments or processing instructions.
+  - The inactive-task note names the tasks that lost links.
 
 ## Sources
 

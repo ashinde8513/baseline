@@ -553,7 +553,7 @@ test('Project XML: what the page cannot represent is named, task by task', () =>
     'Elapsed durations, which the page cannot count in working days. It uses the working days from start to finish instead: Task 2 (Cure).',
     'Links with no relationship type in the file. The page reads them as finish-to-start: Task 4 (Seal).',
     'Lags written as a percent, which the page cannot convert. It reads those links with no lag: Task 3 (Strip).',
-    'Elapsed lags. The page counts each elapsed day of 24 hours as a working day: Task 3 (Strip), Task 4 (Seal).',
+    '2 elapsed lags were converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: Task 3 (Strip), Task 4 (Seal).',
     'Relationship types the page does not know. It reads those links as finish-to-start: Task 3 (Strip).',
     'Predecessors in another project. The page leaves those links out: Task 3 (Strip).',
     'Constraint types the page does not know. It leaves those constraints out: Task 3 (Strip).']);
@@ -563,9 +563,9 @@ test('Project XML: what the page cannot represent is named, task by task', () =>
   assert.equal(by[2].dur, 5, 'Wednesday 1 to Tuesday 7 July is 5 working days, not the 5 elapsed days of 24 hours');
   assert.equal(by[2].bdur, null, 'an elapsed baseline duration is not read either: check 8 uses the baseline dates, Wednesday 1 to Friday 3 July');
   assert.equal(by[1].dur, 5, 'no MinutesPerDay: 480 minutes a day, so 40 hours is 5 days');
-  // 28800 ÷ 14400 tenths in an elapsed day = 2. One elapsed week, 100800 tenths, is 7 elapsed days, so 7 working days (a CSV "1ew" is 5).
-  assert.deepEqual(by[3].preds, [{id: '2', type: 'FS', lag: 0}, {id: '1', type: 'FS', lag: 2}, {id: '1', type: 'FS', lag: 0}]);
-  assert.deepEqual(by[4].preds, [{id: '3', type: 'FS', lag: 0}, {id: '2', type: 'FS', lag: 7}]);
+  // 28800 ÷ 14400 tenths in an elapsed day = 2 elapsed days, × 5/7 = 1.4286 working days. One elapsed week, 100800 tenths, is 7 elapsed days, so 5 working days.
+  assert.deepEqual(by[3].preds, [{id: '2', type: 'FS', lag: 0}, {id: '1', type: 'FS', lag: 1.4286}, {id: '1', type: 'FS', lag: 0}]);
+  assert.deepEqual(by[4].preds, [{id: '3', type: 'FS', lag: 0}, {id: '2', type: 'FS', lag: 5}]);
   assert.equal(by[3].con, null);
 });
 
@@ -588,7 +588,8 @@ test('Project XML: inactive tasks are left out and named', () => {
     + '<Task><UID>2</UID><ID>2</ID><Name>Cancelled scope</Name><Active>0</Active><Duration>PT400H0M0S</Duration><PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type></PredecessorLink></Task>'
     + '<Task><UID>3</UID><ID>3</ID><Name>Next</Name><Duration>PT8H0M0S</Duration><PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type></PredecessorLink></Task></Tasks></Project>');
   assert.deepEqual(d.tasks.map(t => [t.id, t.preds]), [['1', []], ['3', []]], 'the link to the inactive task goes with it');
-  assert.deepEqual(d.warnings, ['Inactive tasks, left out with their links: Task 2 (Cancelled scope).']);
+  assert.deepEqual(d.warnings, ['Inactive tasks, left out with their links: Task 2 (Cancelled scope). Links through inactive tasks are not carried, '
+    + 'so these tasks lost a predecessor or successor, and check 1 counts any of them left with none: Task 1 (Live), Task 3 (Next).']);
   assert.match(stopMsg('<Project><Tasks><Task><UID>1</UID><ID>1</ID><Active>false</Active></Task></Tasks></Project>'), /Every task in this Project XML file is inactive/);
 });
 
@@ -767,6 +768,90 @@ test('P6 XER: refusals', () => {
 test('file bytes: UTF-8 when valid, Windows-1252 otherwise', () => {
   assert.equal(SH.decodeFile(new Uint8Array([0x41, 0xc3, 0xa9]).buffer), 'Aé');
   assert.equal(SH.decodeFile(new Uint8Array([0x41, 0xe9, 0x96]).buffer), 'Aé–', 'é and an en dash in Windows-1252');
+});
+
+const R2 = '/private/tmp/claude-501/s/086835368185/scratchpad/rv-readers/r2/';
+const r2 = f => fs.existsSync(R2 + f) ? fs.readFileSync(R2 + f, 'utf8') : null;   // the review's repro files, when they are on this machine
+
+test('check 13: a start constraint on the last task gives a required finish of its date plus the task\'s duration', () => {
+  // A: 20 days, 2 to 27 Nov. B follows: 20 days, Tue 1 Dec to Mon 28 Dec, baseline finish 28 Dec. Status Tue 30 June.
+  // From the status date to 28 Dec: July 23 + Aug 21 + Sep 22 + Oct 22 + Nov 21 + 1 to 28 Dec 20 = 129 working days.
+  const cpli = (con, cdate, started = '', dur = '20', start = '2026-12-01') => SH.analyze(SH.parse(
+    'id,name,duration,start,finish,actual_start,baseline_finish,constraint_type,constraint_date,predecessors\n1,A,20,2026-11-02,2026-11-27,,2026-11-27,,,\n'
+    + `2,B,${dur},${start},2026-12-28,${started},2026-12-28,${con},${cdate},1`), {status: D('2026-06-30')}).checks.find(c => c.key === 'cpli');
+  for (const con of ['Must Start On', 'Start No Later Than', 'Mandatory Start', 'Start On', 'Start On or Before']) {
+    // On time: from Tue 1 Dec, 20 working days end Mon 28 Dec, the forecast finish.
+    assert.deepEqual([cpli(con, '2026-12-01').status, cpli(con, '2026-12-01').value], ['pass', 1], con);
+    // Late: from Mon 16 Nov, 20 working days end Fri 11 Dec; 14 to 28 Dec is 11 working days more. (129 − 11) ÷ 129.
+    const late = cpli(con, '2026-11-16');
+    assert.deepEqual([late.status, late.value], ['fail', 118 / 129], con);
+    assert.match(late.note, /which is 11 working days after its required finish of 11 Dec 2026, worked out as its start constraint date of 16 Nov 2026 plus 20 working days\.$/, con);
+    // Started, or no duration: no required finish, and the reason.
+    assert.deepEqual([cpli(con, '2026-11-16', '2026-06-29').status, cpli(con, '2026-11-16', '2026-06-29').note],
+      ['na', 'The last task (2) has a start constraint, but it has started, so it gives no required finish to measure against.'], con);
+    assert.deepEqual([cpli(con, '2026-11-16', '', '', '').status, cpli(con, '2026-11-16', '', '', '').note],
+      ['na', 'The last task (2) has a start constraint, but no duration, so it gives no required finish to measure against.'], con);
+  }
+  // A finish constraint is the required finish, as before: 11 Dec gives the same 11 days late.
+  for (const con of ['Must Finish On', 'Finish No Later Than', 'Mandatory Finish', 'Finish On', 'Finish On or Before']) {
+    const c = cpli(con, '2026-12-11');
+    assert.deepEqual([c.status, c.value], ['fail', 118 / 129], con);
+    assert.match(c.note, /11 working days after its constraint date of 11 Dec 2026\.$/, con);
+  }
+  // A constraint that is not a deadline is never the basis: the baseline finish of 28 Dec is.
+  for (const con of ['Start No Earlier Than', 'Finish No Earlier Than', 'As Soon As Possible']) {
+    const c = cpli(con, '2026-11-16');
+    assert.deepEqual([c.status, c.value], ['pass', 1], con);
+    assert.match(c.note, /on its baseline finish of 28 Dec 2026\.$/, con);
+  }
+  // The review's XER: a 20-day last activity, Start On or Before 1 Dec, starting on time, is not late.
+  const repro = r2('xer-cpli-start-constraint.xer');
+  if (repro) {
+    const c = SH.analyze(SH.parse(repro)).checks.find(k => k.key === 'cpli');
+    assert.deepEqual([c.status, c.value], ['pass', 1]);
+    const fin = SH.analyze(SH.parse(r2('xer-cpli-mandatory-finish.xer'))).checks.find(k => k.key === 'cpli');
+    assert.equal(fin.status, 'na', 'the activity that finishes last, A20, has no constraint, and an XER file has no baseline');
+  }
+});
+
+test('Project XML after comments or processing instructions; CSV that starts with "<" stays CSV', () => {
+  const tasks = '<Tasks><Task><UID>1</UID><ID>1</ID><Name>A</Name></Task></Tasks>';
+  for (const head of ['<!-- saved by a script -->', '﻿ \r\n<?mso-application progid="MSProject.Project"?>\n<!-- a -->\n<!-- b -->'])
+    assert.deepEqual([SH.parse(`${head}<Project>${tasks}</Project>`).format, SH.parse(`${head}<ms:Project xmlns:ms="x">${tasks}</ms:Project>`).errors], ['mspdi', []], head);
+  if (r2('xml-leading-comment.xml')) assert.deepEqual(SH.parse(r2('xml-leading-comment.xml')).tasks.map(t => t.id), ['1']);
+  for (const csv of ['<!-- note -->,id\n1,A\n', '<!-- never closed,id\n1,A\n', '<?x?>,id\n1,A\n', '<Projects>,id\n1,A\n'])
+    assert.equal(SH.parse(csv).format, 'csv', csv);
+});
+
+test('Project XML: links through an inactive task are not carried, and the tasks that lost one are named', () => {
+  // A to X (inactive) to B; C follows B and a task that is not in the file.
+  const text = r2('xml-inactive-bridge.xml');
+  if (!text) return;
+  const d = SH.parse(text);
+  assert.deepEqual(d.tasks.map(t => [t.id, t.preds.map(p => p.id)]), [['1', []], ['3', []], ['4', ['3', 'UID 99']]], 'no link from A to B is invented');
+  assert.equal(d.warnings[0], 'Inactive tasks, left out with their links: Task 2 (X dropped scope). Links through inactive tasks are not carried, '
+    + 'so these tasks lost a predecessor or successor, and check 1 counts any of them left with none: Task 1 (A), Task 3 (B).');
+  // Check 1: A has neither, B has no predecessor, C has no successor.
+  assert.deepEqual(SH.analyze(d).checks.find(c => c.key === 'logic').tasks.map(t => t.id), ['1', '3', '4']);
+});
+
+test('elapsed lags: 7 elapsed days are 5 working days, in every reader, with a note', () => {
+  const lagOf = p => SH.parse(`id,predecessors\n1,\n2,${p}\n`);
+  // 1ew = 7 elapsed days = 5; 3ed = 15/7; 12eh = half a day = 5/14; 1emo = 30 days = 150/7; a 2-day elapsed lead = -10/7. Plain units are unchanged.
+  const cases = [['"1FS+1ew"', 5], ['"1SS+3ed"', 15 / 7], ['"1FF+12eh"', 5 / 14], ['"1FS+1emo"', 150 / 7], ['"1FS-2 edays"', -10 / 7], ['1+7ed', 5], ['"1FS+1w"', 5], ['"1FS+3d"', 3]];
+  for (const [p, lag] of cases) {
+    const d = lagOf(p), e = !/\+\d[dw]"/.test(p) && /e/.test(p);
+    assert.ok(Math.abs(d.tasks[1].preds[0].lag - lag) < 1e-12, `${p}: ${d.tasks[1].preds[0].lag}`);
+    assert.equal(d.warnings.some(w => w === '1 elapsed lag was converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: Task 2.'), e, p);
+  }
+  assert.equal(SH.parse('id,duration\n1,5ed\n').tasks[0].dur, 5, 'an elapsed duration in a CSV is unchanged: read as working days');
+  for (const [f, note] of [['csv-elapsed-week-lag.csv', 'Task 2'], ['xml-elapsed-week-lag.xml', 'Task 2 (Strip)']]) {
+    const text = r2(f);
+    if (!text) continue;
+    const d = SH.parse(text);
+    assert.deepEqual([d.tasks[1].preds, d.warnings.filter(w => /elapsed lag/.test(w))], [[{id: '1', type: 'FS', lag: 5}],
+      [`1 elapsed lag was converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: ${note}.`]], f);
+  }
 });
 
 test('format is judged on the content, and CSV is unchanged', () => {
