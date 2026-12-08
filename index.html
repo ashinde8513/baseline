@@ -564,6 +564,7 @@ const ALIASES = {
   obs: ['obs', 'organization', 'org', 'ipt', 'team', 'department', 'performing org', 'performing organization'],
   element: ['element', 'element of cost', 'eoc', 'cost element', 'cost type', 'resource type'],
   evt: ['evt', 'earned value technique', 'ev technique', 'ev method'],
+  level: ['level', 'wbs level', 'outline level', 'outline', 'indent', 'indent level'],
   period: ['period', 'date', 'month', 'period end', 'fiscal period', 'status date'],
   bac: ['bac', 'budget at completion'],
   eac: ['eac', 'lre', 'estimate at completion', 'latest revised estimate'],
@@ -599,7 +600,7 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
 }
 // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total". A name such as "Total station survey" is kept.
 const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
-const LABEL = {wbs: 'WBS', name: 'name', ca: 'control account', caName: 'control account name', cam: 'CAM', obs: 'organization', element: 'element of cost', evt: 'earned value technique', period: 'period', bac: 'BAC', eac: 'EAC', etc: 'ETC'};
+const LABEL = {wbs: 'WBS', name: 'name', ca: 'control account', caName: 'control account name', cam: 'CAM', obs: 'organization', element: 'element of cost', evt: 'earned value technique', level: 'level', period: 'period', bac: 'BAC', eac: 'EAC', etc: 'ETC'};
 const fieldName = f => LABEL[f] || f.replace(/^cum_/, 'cumulative ').replace(/^cur_/, 'current ').replace(/_hours$/, ' hours').replace(/bcws|bcwp|acwp/, m => m.toUpperCase());
 const EXTRA = {msg: 'Row has a value beyond the last named column.', fix: 'An unquoted comma inside a name shifts every column after it: put the name in quotes or remove the comma. If the value belongs to a column, give that column a header.'};
 const NUMFIX = 'Use digits, with a point for decimals: for example 12500.50, or (1,250) for a negative. Leave the cell blank when there is no value.';
@@ -738,16 +739,18 @@ function sumRows(leaves, rowsOf, A, b1) {
   if (U.length < 2) return {notes: []};
   // The rounding unit of each measure: the largest power of ten that divides every non-zero figure (cents when one has a fraction),
   // at most 1,000, so round figures such as 600,000 never allow more than $500 a row.
-  const unit = {}, mOf = k => k.split(' ').pop();
+  const unit = {}, mm = new Map(), mOf = k => mm.get(k) ?? mm.set(k, k.split(' ').pop()).get(k);
   for (const u of U) for (const [k, x] of u.v) { if (!x) continue; let d = Number.isInteger(x) ? 1 : 0.01; while (d < 1000 && Number.isInteger(x) && x % (d * 10) === 0) d *= 10; unit[mOf(k)] = Math.min(unit[mOf(k)] ?? Infinity, d); }
   const T = new Map(), sumOf = us => { const t = new Map(); for (const u of us) for (const [k, x] of u.v) t.set(k, (t.get(k) || 0) + x); return t; };
   // -> null, or the largest difference: every figure the row states against the sum, over n rows (at least one figure must be stated)
-  const tie = (v, get, n) => {
+  const near = (k, a, b, n) => Math.abs(a - b) <= Math.max(1, 0.001 * Math.max(Math.abs(a), Math.abs(b)), 0.5 * (unit[mOf(k)] || 1) * n);
+  const tie = (v, get, n, r = n) => {   // r: the rows allowed half a rounding unit each
     if (!v.size || n < 1) return null;
     let worst = {d: 0};
-    for (const [k, a] of v) { const b = get(k) || 0, d = Math.abs(a - b); if (d > Math.max(1, 0.001 * Math.max(Math.abs(a), Math.abs(b)), 0.5 * (unit[mOf(k)] || 1) * n)) return null; if (d > worst.d) worst = {d, k}; }
+    for (const [k, a] of v) { const b = get(k) || 0, d = Math.abs(a - b); if (!near(k, a, b, r)) return null; if (d > worst.d) worst = {d, k}; }
     return worst;
   };
+  for (const u of U) u.k0 = [...u.v].find(([, x]) => x) || [];   // the first non-zero figure: a zero one would match every boundary
   const label = k => { const [p, m] = A ? k.split(' ') : [null, k]; return (m === 'bac' ? 'bac' : {s: 'BCWS', p: 'BCWP', a: 'ACWP'}[m]) + (p ? ' in ' + periodLabel(p) : ''); };
   // Ids. "1." is "1". A dotted parent sits at a dot (1 over 1.1); a loose one at "-", "_" or "/" (1 over 1-1), or is "1.0" over 1.1.
   const groups = new Map();
@@ -770,6 +773,11 @@ function sumRows(leaves, rowsOf, A, b1) {
   let nLive = U.length;
   const decide = (us, why, w) => { if (nLive - us.length < 1) return false; for (const u of us) T.set(u, {why, w, us}); nLive -= us.length; return true; };
   const bounds = new Set(b1);   // rows already left out by name are boundaries too
+  // A level column: a row directly followed by deeper rows is a parent of the rows after it, down to the next row at its level or above.
+  const lv = U.map(u => u.l.level === '' || u.l.level == null ? NaN : +u.l.level), byLevel = [];
+  for (let i = 0; i < U.length; i++) if (lv[i + 1] > lv[i]) { let j = i + 1; while (j < U.length && lv[j] > lv[i]) j++; byLevel.push([U[i], U.slice(i + 1, j), lv[i]]); }
+  byLevel.sort((a, b) => b[2] - a[2]);   // the deepest first, so a parent sums what its own subtotals leave
+  const lab = u => u.l.wbs + (u.l.element ? ' ' + u.l.element : ''), ids = us => lab(us[0]) + (us.length > 1 ? ' to ' + lab(us[us.length - 1]) : ''), weakRun = new Map();
   for (;;) {
     let changed = false;
     // A. Rollups by id: loose parents first, so a "1.0" rollup is out of its own parent's sum.
@@ -793,7 +801,7 @@ function sumRows(leaves, rowsOf, A, b1) {
     const idx = new Map(), byKey = k => idx.get(k) || idx.set(k, marks.map((m, j) => [m.P.get(k) || 0, j]).sort((a, b) => a[0] - b[0])).get(k);
     const reach = (k, x, tol) => { const a = byKey(k); let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m][0] < x - tol) lo = m + 1; else hi = m; } const js = []; for (; lo < a.length && a[lo][0] <= x + tol; lo++) js.push(a[lo][1]); return js; };
     const by = key => { const g = new Map(); for (const u of live(U)) { const x = key(u); if (x == null) continue; const e = g.get(x) || g.set(x, {t: new Map(), n: 0}).get(x); e.n++; for (const [k, v] of u.v) e.t.set(k, (e.t.get(k) || 0) + v); } return g; };
-    const ALL = by(() => ''), CA = by(u => u.l.ca || null), WP = by(u => u.l.wbs);
+    const ALL = by(() => ''), CA = by(u => u.l.ca || null), WP = U.some(u => u.word && !T.has(u)) ? by(u => u.l.wbs) : new Map();   // element sets serve total words only
     // the live rows of one group other than u itself, as [get, count]
     const others = (u, e) => e ? [k => (e.t.get(k) || 0) - (T.has(u) ? 0 : u.v.get(k) || 0), e.n - (T.has(u) ? 0 : 1)] : [() => 0, 0];
     const sets = (u, wide = true) => {
@@ -801,7 +809,7 @@ function sumRows(leaves, rowsOf, A, b1) {
       if (wide) out.push(['the sum of its other element rows', ...others(u, WP.get(u.l.wbs))]);
       if (u.l.ca) out.push(['the sum of its control account', ...others(u, CA.get(u.l.ca))]);
       out.push(['the sum of all other rows', ...others(u, ALL.get(''))]);
-      const [k0, a0] = u.v.entries().next().value || [], tol = Math.max(2, 0.0011 * Math.abs(a0) + 1, 0.5 * (unit[mOf(k0 || '')] || 1) * n), at = k0 && (marks[i]?.P.get(k0) || 0);
+      const [k0, a0] = u.k0, tol = Math.max(2, 0.0011 * Math.abs(a0) + 1, 0.5 * (unit[mOf(k0 || '')] || 1) * Math.min(n, 16)), at = k0 && (marks[i]?.P.get(k0) || 0);
       if (i != null && k0) for (const j of [...reach(k0, at - a0, tol).filter(j => j < i), ...reach(k0, at + a0, tol).filter(j => j > i)]) {
         const [a, b] = j < i ? [marks[j], marks[i]] : [marks[i], marks[j]];
         out.push([j < i ? 'the sum of the rows above it' : 'the sum of the rows below it', k => (b.P.get(k) || 0) - (a.P.get(k) || 0), b.n - a.n]);
@@ -811,14 +819,68 @@ function sumRows(leaves, rowsOf, A, b1) {
     for (const u of U) if (u.word && !T.has(u)) for (const [why, get, k] of sets(u)) { const w = k >= (u.end ? 1 : 2) && tie(u.v, get, k); if (w && decide([u], why, w)) { changed = true; break; } }
     // C. Totals by figures, under any name: the sum of all other rows or of its control account, two rows or more, four figures or more.
     for (const u of U) if (!u.word && !T.has(u) && u.nz >= 4) for (const [why, get, k] of sets(u, false)) { const w = k >= 2 && tie(u.v, get, k); if (w && decide([u], why, w)) { changed = true; break; } }
+    // D. Runs, under any name: the live lines directly above a row, or directly below it, of any length. Runs above resolve from the top and
+    // runs below from the bottom, so nested subtotals go first and a grand total sums what remains. A total word needs the lines its tier
+    // asks for, any other name two lines and four non-zero figures (on fewer it is kept and named), each within $1 or 0.1% with no rounding
+    // allowance: in a small file the rounding unit is a guess, and a work package can equal two others within it. The first non-zero figure is tested
+    // against running sums, found by binary search; the others only on a hit.
+    // shortcut: of the run ends whose running sum is the same, only the 4 nearest and the farthest are tested, and for a total word the
+    // search allows rounding on at most 16 rows (the check itself on all). A subtotal with no total word that ends elsewhere in such a stretch
+    // is counted; a named one keeps its windows above.
+    let L, N, pre, srt, stop = -1;
+    for (const down of [true, false]) {
+      if (down || stop >= 0) {   // again only when the pass above left a row out
+        L = live(U); N = L.length; pre = new Map(); srt = new Map();
+        L.forEach((u, i) => { for (const [k, x] of u.v) (pre.get(k) || pre.set(k, new Float64Array(N + 1)).get(k))[i + 1] = x; });
+        for (const a of pre.values()) for (let i = 0; i < N; i++) a[i + 1] += a[i];   // running sums of every figure
+      }
+      const zero = new Float64Array(N + 1), P = k => pre.get(k) || zero;
+      const S = k => { if (!srt.has(k)) { const p = P(k); srt.set(k, {p, o: [...p.keys()].sort((a, b) => p[a] - p[b] || a - b)}); } return srt.get(k); };
+      const lb = (a, lo, hi, f) => { while (lo < hi) { const m = (lo + hi) >> 1; if (f(a[m])) lo = m + 1; else hi = m; } return lo; };
+      // the other end of each candidate run: prefix positions in [from, to] whose running sum of k is within tol of x, nearest to i first
+      const ends = (k, x, tol, from, to) => {
+        const {p, o: a} = S(k), out = [];
+        for (let g = lb(a, 0, a.length, j => p[j] < x - tol), n = 0; g < a.length && p[a[g]] <= x + tol && n < 16; n++) {
+          const v = p[a[g]], e = lb(a, g, a.length, j => p[j] <= v), s = lb(a, g, e, j => j < from), t = lb(a, g, e, j => j <= to);
+          if (s < t) { const near4 = down ? a.slice(Math.max(s, t - 4), t).reverse() : a.slice(s, Math.min(t, s + 4)); out.push(...near4, down ? a[s] : a[t - 1]); }
+          g = e;
+        }
+        return [...new Set(out)].sort((i, j) => down ? j - i : i - j);
+      };
+      stop = down ? -1 : N;   // a run never crosses a row left out in this pass: the running sums still hold it
+      for (let n = 0; n < N; n++) {
+        const i = down ? n : N - 1 - n, u = L[i], [k0, a0] = u.k0; if (!k0) continue;
+        const p0 = P(k0), min = u.word && u.end ? 1 : 2, tol = Math.max(1, 0.0011 * Math.abs(a0) + 1, u.word ? 0.5 * (unit[mOf(k0)] || 1) * Math.min(N, 16) : 0);
+        for (const j of down ? ends(k0, p0[i] - a0, tol, stop + 1, i - min) : ends(k0, p0[i + 1] + a0, tol, i + 1 + min, stop)) {
+          const [lo, hi] = down ? [j, i] : [i + 1, j], d = hi - lo;
+          if (!near(k0, a0, p0[hi] - p0[lo], u.word ? d : 0)) continue;
+          const w = tie(u.v, k => P(k)[hi] - P(k)[lo], d, u.word ? d : 0); if (!w) continue;
+          const why = d === 1 ? `the line directly ${down ? 'above' : 'below'} it (WBS ${lab(L[lo])})` : `the sum of the ${d} lines directly ${down ? 'above' : 'below'} it (WBS ${ids(L.slice(lo, hi))})`;
+          if (!u.word && u.nz < 4) { weakRun.set(u, why); break; }
+          if (decide([u], why, w)) { changed = true; stop = i; }
+          break;
+        }
+      }
+    }
+    // E. Parents by level: left out when they tie the live rows under them.
+    for (const [u, sub] of byLevel) {
+      const s = live(sub); if (T.has(u) || !s.length) continue;
+      if (!u.nz) { changed = decide([u], 'a heading with no figures', {d: 0}) || changed; continue; }
+      const t = sumOf(s), w = tie(u.v, k => t.get(k), s.length);
+      if (w) changed = decide([u], `the sum of the ${s.length} lines under it by level (WBS ${ids(s)})`, w) || changed;
+    }
     if (!changed) break;
   }
   // A dotted parent still counted does not tie: refuse, with its figure, the sum under it and the difference.
   for (const [q] of kids) {
     const own = live(groups.get(q)); if (!own.length) continue;
-    const sub = under(q, kids), v = sumOf(own), s = sumOf(sub), k = [...v.keys()].find(k => !tie(new Map([[k, v.get(k)]]), () => s.get(k), sub.length)) || [...v.keys()][0], a = v.get(k), b = s.get(k) || 0;
+    const sub = under(q, kids), v = sumOf(own), s = sumOf(sub), miss = [...v.keys()].filter(k => !near(k, v.get(k), s.get(k) || 0, sub.length)), k = miss[0] || [...v.keys()][0], a = v.get(k), b = s.get(k) || 0;
+    let free = q + '.0'; while (groups.has(free)) free += '0';   // an id not used yet
+    // Above the sum on every figure that misses: the difference can be a row of its own. Otherwise there is no difference to keep.
+    const above = miss.length && miss.every(k => v.get(k) > (s.get(k) || 0));
     return {error: {row: own[0].rows[0], msg: `WBS ${q} has rows under it (${kids.get(q).slice(0, 3).join(', ')}${kids.get(q).length > 3 ? ' and others' : ''}), but its ${label(k)} is ${money(a)} and the rows under it add up to ${money(b)}: ${money(Math.abs(a - b))} ${a > b ? 'more' : 'less'}.`,
-      fix: `If WBS ${q} is a rollup, remove its rows, or load every row under it. If it also carries cost of its own, move that part, the difference, to a WBS id of its own that is not the start of another id.`}};
+      fix: above ? `Add a row under it for the difference, with an id not used yet (for example ${free}), and leave WBS ${q} as it is. Or delete WBS ${q} and put the difference on a row of its own, with such an id.`
+        : `If WBS ${q} is a work package of its own, give it an id that is not above the others (for example ${free} in place of ${q}). If it is a rollup, delete it or correct it.`}};
   }
   const rowsTxt = rs => rs.length === 1 ? `row ${rs[0]}` : rs.length <= 3 ? `rows ${rs.slice(0, -1).join(', ')} and ${rs[rs.length - 1]}` : `rows ${rs.slice(0, 3).join(', ')} and ${rs.length - 3} more`;
   const who = us => `${rowsTxt([...new Set(us.flatMap(u => u.rows))].sort((a, b) => a - b))} (WBS ${us[0].l.wbs}${us[0].l.name ? ' ' + us[0].l.name : ''}${us[0].l.element && us.length === 1 ? ', ' + us[0].l.element : ''}`;
@@ -832,6 +894,10 @@ function sumRows(leaves, rowsOf, A, b1) {
   if (keptWord.length) notes.push(`Kept as work packages although the name holds a total word: ${list(keptWord)}.`);
   const all = live(U), allSum = sumOf(all), weak = all.filter(u => !u.word && u.nz && u.nz < 4 && all.length > 2 && tie(u.v, k => (allSum.get(k) || 0) - (u.v.get(k) || 0), all.length - 1)).map(u => who([u]) + ')');
   if (weak.length) notes.push(`Kept as work packages although each equals the sum of all other rows, on fewer than four figures, too few to be sure it is a total: ${list(weak)}.`);
+  const weak2 = [...weakRun].filter(([u]) => !T.has(u) && !weak.includes(who([u]) + ')')).map(([u, why]) => `${who([u])}, ${why})`);
+  if (weak2.length) notes.push(`Kept as work packages although each equals lines next to it, on fewer than four figures, too few to be sure it is a total: ${list(weak2)}.`);
+  const keptLevel = byLevel.filter(([u]) => !T.has(u)).map(([u]) => who([u]) + ')');
+  if (keptLevel.length) notes.push(`Kept as work packages although the level column puts rows under them, as their figures are not the sum of those rows: ${list(keptLevel)}.`);
   for (const u of T.keys()) leaves.delete(u.l.wbs + SEP + u.l.element);
   return {notes};
 }
@@ -860,12 +926,15 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   const data = rows.slice(1).filter(r => !isTotal(r)), left = [...new Set(rows.slice(1).filter(isTotal).map(r => r.line))];
   let totals = left.length;   // by line: a wide row becomes many
   if (!data.length) return none;
+  // A level column holds numbers. One that holds none (a status or a grade) is not used, and the note says so.
+  if (has('level') && !data.some(r => Number.isFinite(parseNum(cellOf(r, 'level'))))) { ignored.push(head[map.level]); ignored.sort((x, y) => head.indexOf(x) - head.indexOf(y)); delete map.level; }
   const pers = new Set(has('period') ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
   // Plain BCWS, BCWP and ACWP beside the full Cum set, with no Current columns: the Cum set is evidence of what the plain columns are.
   // Over several periods, plain values that are each period's change in Cum are per period; plain values equal to Cum are a copy, so cumulative.
   // Otherwise the plain columns read as before and a note names the first cell that fits neither. In a snapshot, a copy stays as before and
   // anything else is the current period's value. Hours are judged on their own, and when they agree with Cum the Cum hours are read.
   // near: within 1.5 or 0.1%, since three whole-dollar figures can be 1.5 apart
+  let carried = null;
   const settle = {}, quiet = new Set(), near = (a, b) => Math.abs(a - b) <= Math.max(1.5, 0.001 * Math.abs(b)), v0 = (r, f) => { const v = parseNum(cellOf(r, f)); return v ?? 0; };
   for (const [x, set] of [['', ['bcws', 'bcwp', 'acwp']], ['h', ['bcws_hours', 'bcwp_hours', 'acwp_hours']]]) {
     const ms = set.filter(m => has(m) && has('cum_' + m) && !has('cur_' + m));
@@ -888,8 +957,8 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     }
     // A file that starts mid-program: in each line's first period the Cum value also holds what came before the file. That alone is carried.
     let perOk = true, copyOk = true, bad = null, odd = null;
-    const carry = {}, at = {};
-    for (const lg of g.values()) for (const m of ms) {
+    const carry = new Map();   // line -> its first period and what came before the file, by measure
+    for (const [key, lg] of g) for (const m of ms) {
       let prev = 0, first = true;
       for (const p of [...lg.keys()].sort()) {
         const c = lg.get(p), a = c.v[m], b = c.c[m];
@@ -897,16 +966,17 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
         const pp = b == null ? near(a, 0) : near(a, b - prev), cp = near(a, b ?? 0);
         if (!pp && !cp && (!bad || c.line < bad.line)) bad = {line: c.line, m, a, b: b ?? 0, d: b == null ? 0 : b - prev};
         if (!pp && (!odd || c.line < odd.line)) odd = {line: c.line, m, a, b: b ?? 0, d: b == null ? 0 : b - prev};
-        if (!pp && first && b != null) { carry[m] = (carry[m] || 0) + b - a; at[m] = Math.min(at[m] ?? c.line, c.line); }
+        if (!pp && first && b != null) { const e = carry.get(key) || carry.set(key, {p, line: c.line, v: {}}).get(key); e.v[m] = b - a; }
         else perOk = perOk && pp;
         copyOk = copyOk && cp; first = false;
         if (b != null) prev = b;
       }
     }
     const fmt = v => v.toLocaleString('en-US');
-    if (perOk && Object.keys(carry).length) {
-      settle[x] = 'carry';
-      warnings.push(`Each value of ${what} is that period's change in the cumulative columns, except in the first period of a line, where the cumulative columns also hold what came before the file: ${ms.filter(m => carry[m]).map(m => `${fieldName(m)} ${fmt(carry[m])} (row ${at[m]})`).join(', ')}. The cumulative columns were read, so that amount is carried in the first period.`);
+    if (perOk && carry.size) {
+      settle[x] = 'carry'; if (!x) carried = carry;
+      const es = [...carry.values()].sort((p, q) => p.line - q.line), one = es.length === 1;
+      warnings.push(`Each value of ${what} is that period's change in the cumulative columns, except in the first period of ${one ? 'one line' : es.length + ' lines'}, where the cumulative columns also hold an amount from before the file: ${es.slice(0, 5).map(e => `row ${e.line} (${Object.entries(e.v).map(([m, d]) => `${fieldName(m)} ${fmt(d)}`).join(', ')})`).join(', ')}${es.length > 5 ? ` and ${es.length - 5} more` : ''}. That amount counts in the cumulative figures only, not in that period's own. A typing error in the first month's cumulative cell looks the same: if ${one ? 'that line starts' : 'a line starts'} with its first month in the file, correct the cell.`);
     }
     else if (perOk) { settle[x] = 'period'; warnings.push(`The cumulative columns agree with ${what}: each value is that period's change, so they were read as values per period.`); }
     else if (copyOk) { settle[x] = 'copy'; warnings.push(`${what} equal the cumulative columns beside them, so they were read as cumulative.`); }
@@ -954,9 +1024,9 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     if (!get('wbs')) { errors.push({row: r.line, col: head[map.wbs], msg: 'The WBS cell is blank.', fix: 'Fill in the work package id or delete the row.'}); continue; }
     const key = get('wbs') + SEP + get('element');
     let l = leaves.get(key);
-    if (!l) { leaves.set(key, l = {wbs: get('wbs'), element: get('element'), name: '', ca: '', caName: '', cam: '', obs: '', evt: '', bac: null, raw: {}, cum: {}, cur: {}, eac: null, etc: null, n: 0}); rowsOf.set(l, []); }
+    if (!l) { leaves.set(key, l = {wbs: get('wbs'), element: get('element'), name: '', ca: '', caName: '', cam: '', obs: '', evt: '', level: '', bac: null, raw: {}, cum: {}, cur: {}, eac: null, etc: null, n: 0}); rowsOf.set(l, []); }
     rowsOf.get(l).push(r.line);
-    for (const f of ['name', 'ca', 'caName', 'cam', 'obs', 'evt']) if (!l[f]) l[f] = get(f);
+    for (const f of ['name', 'ca', 'caName', 'cam', 'obs', 'evt', 'level']) if (!l[f]) l[f] = get(f);
     const addTo = (o, fields) => { for (const k in fields) { const v = num(r, fields[k]); if (v != null) o[k] = (o[k] || 0) + v; } };
     if (A) {
       const per = parsePeriod(get('period'));
@@ -979,6 +1049,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   const sumOut = sumRows(leaves, rowsOf, A, left);
   if (sumOut.error) return {errors: [{...sumOut.error, col: head[map.wbs]}], warnings, raw: null};
   warnings.push(...sumOut.notes);
+  for (const [key, e] of carried || []) { const c = leaves.get(key)?.raw[e.p]; if (c) c.pre = {s: e.v.bcws || 0, p: e.v.bcwp || 0, a: e.v.acwp || 0}; }   // read in analyze: not the period's own
   if (!A) {
     const by = new Map();
     for (const l of leaves.values()) by.set(l.wbs, [...(by.get(l.wbs) || []), l]);
@@ -1091,12 +1162,13 @@ function analyze(raw, opts = {}) {
   for (const l of leaves) {
     if (A) {
       const v = l.v, at = i => ({s: upto(v.bcws, i), p: upto(v.bcwp, i), a: upto(v.acwp, i)});
+      const pre = P.map(p => l.src.raw[p]?.pre || {s: 0, p: 0, a: 0}), own = (k, lo, hi) => span(v[{s: 'bcws', p: 'bcwp', a: 'acwp'}[k]], lo, hi) - span(pre.map(c => c[k]), lo, hi);
       let eac = null;
       for (let i = si; i >= 0 && eac == null; i--) eac = l.eacAt[i];
       for (let i = si + 1; i < N && eac == null; i++) eac = l.eacAt[i];   // no estimate yet at the status period: use the earliest later one
       const cum = at(si), hours = v.hp.some(Boolean) || v.ha.some(Boolean);
-      l.x = {cur: {s: v.bcws[si], p: v.bcwp[si], a: v.acwp[si]}, cum, bac: upto(v.bcws, N - 1), eac,
-             l3: si >= 2 ? {s: 0, p: span(v.bcwp, si - 2, si), a: span(v.acwp, si - 2, si)} : null, l6: si >= 5 ? {s: 0, p: span(v.bcwp, si - 5, si), a: span(v.acwp, si - 5, si)} : null,
+      l.x = {cur: {s: own('s', si, si), p: own('p', si, si), a: own('a', si, si)}, cum, bac: upto(v.bcws, N - 1), eac,
+             l3: si >= 2 ? {s: 0, p: own('p', si - 2, si), a: own('a', si - 2, si)} : null, l6: si >= 5 ? {s: 0, p: own('p', si - 5, si), a: own('a', si - 5, si)} : null,
              prev: si >= 1 ? at(si - 1) : null, prev3: si >= 3 ? at(si - 3) : null,
              lab: hours ? {p: cum.p, a: cum.a, hp: upto(v.hp, si), ha: upto(v.ha, si)} : null};
     } else {
