@@ -242,10 +242,10 @@ body.drag::after{content:"Drop the file to analyze it";position:fixed;inset:12px
 
 <dialog id="load" aria-labelledby="load-h">
   <h2 id="load-h">Load your data</h2>
-  <p>Paste rows from Excel or a CSV export, or choose a file. Use one row per work package per period, or one row per work package for a snapshot. Runs entirely in this browser tab. Nothing is uploaded.</p>
+  <p>Paste rows from Excel or a CSV export, or choose a file. Use one row per work package per period, one row per work package and measure with a column for each month, or one row per work package for a snapshot. Runs entirely in this browser tab. Nothing is uploaded.</p>
   <div class="field" style="margin-top:14px"><label for="paste">Rows, with the header row first</label><textarea id="paste" rows="9" spellcheck="false" autocomplete="off" placeholder="wbs,name,control_account,element,period,bcws,bcwp,acwp,eac&#10;1.1.1,Design,1.1,Labor,2026-01,10000,9000,9800,121000&#10;1.1.1,Design,1.1,Labor,2026-02,20000,21000,20500,119500"></textarea></div>
   <div class="err" id="load-err" role="alert" hidden></div>
-  <p class="note">Not sure of the layout? Put a template in the box: <button type="button" class="link" data-tpl="A">time-phased</button> or <button type="button" class="link" data-tpl="B">snapshot</button>. <span class="top-only">Or download one: <button type="button" class="link" data-dl="A">time-phased CSV</button>, <button type="button" class="link" data-dl="B">snapshot CSV</button>.</span> You can also drop a file anywhere on the page.</p>
+  <p class="note">Not sure of the layout? Put a template in the box: <button type="button" class="link" data-tpl="A">time-phased</button>, <button type="button" class="link" data-tpl="W">one column per month</button> or <button type="button" class="link" data-tpl="B">snapshot</button>. <span class="top-only">Or download one: <button type="button" class="link" data-dl="A">time-phased CSV</button>, <button type="button" class="link" data-dl="W">monthly columns CSV</button>, <button type="button" class="link" data-dl="B">snapshot CSV</button>.</span> You can also drop a file anywhere on the page.</p>
   <div class="row"><button type="button" class="btn ghost" id="pick">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden><button type="button" class="btn ghost" id="use-sample">Load the sample</button><span class="gap"></span><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="button" class="btn" id="analyze">Analyze data</button></div>
 </dialog>
 <div class="tip" id="tip" role="tooltip" hidden></div>
@@ -601,11 +601,80 @@ function resolveHeader(h) {   // header text -> field name, or null when the col
 const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
 const LABEL = {wbs: 'WBS', name: 'name', ca: 'control account', caName: 'control account name', cam: 'CAM', obs: 'organization', element: 'element of cost', evt: 'earned value technique', period: 'period', bac: 'BAC', eac: 'EAC', etc: 'ETC'};
 const fieldName = f => LABEL[f] || f.replace(/^cum_/, 'cumulative ').replace(/^cur_/, 'current ').replace(/_hours$/, ' hours').replace(/bcws|bcwp|acwp/, m => m.toUpperCase());
+const EXTRA = {msg: 'Row has a value beyond the last named column.', fix: 'An unquoted comma inside a name shifts every column after it: put the name in quotes or remove the comma. If the value belongs to a column, give that column a header.'};
+const MEAS = s => { const f = resolveHeader(s); return f && /^((cum|cur)_)?(bcws|bcwp|acwp)(_hours)?$|^(eac|etc)$/.test(f) ? f : null; };
+// A wide export has one column per month, and each row is one work package and one measure. The measure sits in a column of its own
+// (cells such as BCWS, BCWP, ACWP) or in every month header ("BCWS Jan-26"). It becomes the long rows load() reads, with the row numbers
+// and, for a bad number, the month column of the source, so every rule after this reads it unchanged. Returns null when the file is not wide.
+function unpivot(rows) {
+  const head = rows[0].cells, at = rows[0].line, errors = [], E = (col, msg, fix) => ({errors: [{row: at, col, msg, fix}]});
+  const cut = h => {   // "BCWS Jan-26" or "2026-01 Actual Cost" -> {p, m}, "Jan-26" -> {p}. A measure is looked for first: "2026-01 BCWS" reads as a date.
+    for (const s of h.matchAll(/[\s_:|\/-]+/g)) {
+      const a = h.slice(0, s.index), b = h.slice(s.index + s[0].length);
+      for (const [m, q] of [[a, b], [b, a]]) if (MEAS(m) && parsePeriod(q)) return {p: parsePeriod(q), m: MEAS(m)};
+    }
+    const p = parsePeriod(h);
+    return p && {p, m: null};
+  };
+  const cols = head.map(cut), per = [], ids = [];
+  if (cols.filter(Boolean).length < 2) return null;   // strict: two month headers or more, else the file is read as before
+  head.forEach((h, i) => cols[i] ? per.push(i) : h && ids.push(i));
+  const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
+  const named = ids.filter(i => /^(wbs|name)$/.test(resolveHeader(head[i]))), tot = r => named.some(i => TOTAL.test(r.cells[i] || ''));
+  const body = rows.slice(1).filter(r => !tot(r));
+  const inHead = per.filter(i => cols[i].m), plain = per.find(i => !cols[i].m);
+  if (inHead.length && plain != null) return E(head[plain], `Column "${head[inHead[0]]}" names a measure and this month column does not.`, 'Put the measure in every month header, such as BCWS Jan-26, or in none of them and add a column holding BCWS, BCWP or ACWP on each row.');
+  const mcs = ids.filter(i => body.some(r => r.cells[i]) && body.every(r => !r.cells[i] || MEAS(r.cells[i])));
+  if (mcs.length > 1) return E(head[mcs[1]], `Two columns both hold the measure: "${head[mcs[0]]}" and "${head[mcs[1]]}".`, 'Keep one of them.');
+  if (inHead.length && mcs.length) return E(head[mcs[0]], 'The month headers name the measure, and this column holds one too.', 'Remove this column, or take the measure out of the month headers.');
+  const mc = mcs[0];
+  if (!inHead.length && mc == null) {   // a column that is mostly measures has a typo in it: name the first row that is not
+    const near = ids.find(i => { const v = body.map(r => r.cells[i]).filter(Boolean); return v.filter(MEAS).length * 2 > v.length; });
+    const bad = near != null && body.find(r => r.cells[near] && !MEAS(r.cells[near]));
+    return bad ? {errors: [{row: bad.line, col: head[near], msg: `"${bad.cells[near]}" is not BCWS, BCWP or ACWP.`, fix: 'Name the measure on this row BCWS, BCWP or ACWP (also read: PV, EV, AC and the other names in the column table).'}]}
+      : E(undefined, `The file has ${per.length} month columns, but nothing says which measure each row holds.`, 'Add a column holding BCWS, BCWP or ACWP on every row, or put the measure in each month header, such as BCWS Jan-26.');
+  }
+  for (const i of ids) {
+    const f = resolveHeader(head[i]);
+    if (i !== mc && (f === 'period' || MEAS(head[i]) && !/^(eac|etc)$/.test(f))) return E(head[i], `The file has one column per month and a ${fieldName(f)} column as well.`, 'Remove this column: each month is read from its header.');
+  }
+  const seen = {};
+  for (const i of per) {
+    const k = (cols[i].m || '') + cols[i].p;
+    if (seen[k] != null) return E(head[i], `Two columns are both ${cols[i].m ? fieldName(cols[i].m) + ' for ' : ''}${periodLabel(cols[i].p)}: "${head[seen[k]]}" and "${head[i]}".`, 'Remove or rename one of them.');
+    seen[k] = i;
+  }
+  const found = new Set((mc != null ? body.map(r => MEAS(r.cells[mc])) : inHead.map(i => cols[i].m)).filter(Boolean).map(f => f.replace(/^(cum|cur)_|_hours$/g, '')));
+  for (const m of ['bcws', 'bcwp', 'acwp']) if (!found.has(m)) errors.push({row: at, msg: `No ${m.toUpperCase()} found.`, fix: mc != null ? `Add a row for each work package with ${m.toUpperCase()} in column "${head[mc]}".` : `Add a column for each month, such as ${m.toUpperCase()} Jan-26.`});
+  if (errors.length) return {errors};
+  // One long row per work package and month: the rows of one work package for BCWS, BCWP and ACWP fill the same long row.
+  const keep = ids.filter(i => i !== mc), lh = [...keep.map(i => head[i]), 'period'], slot = {}, open = new Map(), out = [];
+  const colOf = f => slot[f] ?? (slot[f] = lh.push(fieldName(f)) - 1);
+  const valueCol = keep.map(i => /^(bac|eac|etc)$/.test(resolveHeader(head[i])));   // a budget or estimate cell is not part of which line a row is
+  for (const r of rows.slice(1)) {
+    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, ...EXTRA}); continue; }
+    const m = mc != null ? MEAS(r.cells[mc] || '') : null, idc = keep.map(i => r.cells[i] ?? '');
+    if (mc != null && !m && !tot(r)) { errors.push({row: r.line, col: head[mc], msg: 'The measure cell is blank.', fix: 'Fill in BCWS, BCWP or ACWP, or delete the row.'}); continue; }
+    for (const i of per) {
+      const f = cols[i].m || m, key = idc.filter((_, j) => !valueCol[j]).join(SEP) + SEP + cols[i].p, list = open.get(key) || [];
+      let o = f && !tot(r) && list.find(o => o.cells[colOf(f)] == null);   // a total row keeps its own line, so the note counts it
+      if (!o) { open.set(key, [...list, o = {line: r.line, cells: [...idc, cols[i].p], src: {}}]); out.push(o); }
+      else idc.forEach((c, j) => { if (c && !o.cells[j]) o.cells[j] = c; });
+      if (f) { o.cells[colOf(f)] = r.cells[i] ?? ''; o.src[colOf(f)] = {row: r.line, col: head[i]}; }   // a bad number is named by its own row and month
+    }
+  }
+  if (errors.length) return {errors};
+  const ps = per.map(i => cols[i].p).sort();
+  return {errors, rows: [{line: at, cells: lh}, ...out], count: body.length, note: `The file has one column per month (${new Set(ps).size} months, ${periodLabel(ps[0])} to ${periodLabel(ps[ps.length - 1])}), so it was read as one row per work package per month.`};
+}
 function load(text) {   // -> {errors, warnings, raw}; raw is null when there are errors
   if (String(text ?? '').startsWith('PK\u0003\u0004')) return {errors: [{msg: 'This is an Excel workbook, not text.', fix: 'Save the sheet as CSV, or copy the cells and paste them.'}], warnings: [], raw: null};
-  const rows = parseTable(text), errors = [], warnings = [];
+  let rows = parseTable(text); const errors = [], warnings = [];
   const none = {errors: [{msg: 'No data rows found.', fix: 'Paste a header row and at least one row of data, or choose a CSV file.'}], warnings, raw: null};
   if (rows.length < 2) return none;
+  const wide = unpivot(rows);
+  if (wide && wide.errors.length) return {errors: wide.errors, warnings, raw: null};
+  if (wide) { rows = wide.rows; warnings.push(wide.note); }
   const head = rows[0].cells, map = {}, ignored = [], fields = head.map(h => resolveHeader(h));
   // "Work Package (WBS)" is the id column when the file has no other WBS column. Beside one, "Description (WBS)" stays a name.
   // Only a column already read as a name can stand in, and two of them stay two WBS columns, so that file is refused.
@@ -620,7 +689,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   const width = head.reduce((w, h, i) => h ? i + 1 : w, 0);
   // A total row goes whatever its WBS cell holds ("All", "1", "-"): counted as a work package it would double every figure. The warning names the rows.
   const isTotal = r => TOTAL.test(cellOf(r, 'wbs')) || TOTAL.test(cellOf(r, 'name'));
-  const data = rows.slice(1).filter(r => !isTotal(r)), left = rows.slice(1).filter(isTotal), totals = left.length;
+  const data = rows.slice(1).filter(r => !isTotal(r)), left = [...new Set(rows.slice(1).filter(isTotal).map(r => r.line))], totals = left.length;   // by line: a wide row becomes many
   if (!data.length) return none;
   const three = p => ['bcws', 'bcwp', 'acwp'].every(m => has(p + m)), both = has('period') && three('cur_') && three('cum_');
   const pers = new Set(has('period') ? data.map(r => parsePeriod(cellOf(r, 'period'))) : []);
@@ -650,14 +719,14 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
   const leaves = new Map(); let dupes = 0;
   const num = (r, f) => {
     if (f == null || map[f] == null) return null;
-    const cellText = r.cells[map[f]] ?? '', v = parseNum(cellText);
+    const cellText = r.cells[map[f]] ?? '', v = parseNum(cellText), at = r.src && r.src[map[f]];
     if (!Number.isNaN(v)) return v;
-    errors.push({row: r.line, col: head[map[f]], msg: `"${cellText}" is not a number.`, fix: 'Use digits, with a point for decimals: for example 12500.50, or (1,250) for a negative. Leave the cell blank when there is no value.'});
+    errors.push({row: at ? at.row : r.line, col: at ? at.col : head[map[f]], msg: `"${cellText}" is not a number.`, fix: 'Use digits, with a point for decimals: for example 12500.50, or (1,250) for a negative. Leave the cell blank when there is no value.'});
     return null;
   };
   for (const r of data) {
     const get = f => cellOf(r, f);
-    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, msg: 'Row has a value beyond the last named column.', fix: 'An unquoted comma inside a name shifts every column after it: put the name in quotes or remove the comma. If the value belongs to a column, give that column a header.'}); continue; }
+    if (r.cells.slice(width).some(c => c !== '')) { errors.push({row: r.line, ...EXTRA}); continue; }
     if (!get('wbs')) { errors.push({row: r.line, col: head[map.wbs], msg: 'The WBS cell is blank.', fix: 'Fill in the work package id or delete the row.'}); continue; }
     const key = get('wbs') + SEP + get('element');
     let l = leaves.get(key);
@@ -678,7 +747,7 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
       for (const k of ['bac', 'eac', 'etc']) { const v = num(r, k); if (v != null) l[k] = (l[k] || 0) + v; }
     }
   }
-  if (errors.length) return {errors, warnings, raw: null};
+  if (errors.length) return {errors: errors.filter((e, i) => !i || JSON.stringify(e) !== JSON.stringify(errors[i - 1])), warnings, raw: null};   // a wide row's months repeat its error
   if (!A) {
     const by = new Map();
     for (const l of leaves.values()) by.set(l.wbs, [...(by.get(l.wbs) || []), l]);
@@ -690,10 +759,10 @@ function load(text) {   // -> {errors, warnings, raw}; raw is null when there ar
     if (rep.length) warnings.push(`${rep.length} work package${rep.length > 1 ? 's carry' : ' carries'} the same bac on every element row (${rep.slice(0, 3).join(', ')}${rep.length > 3 ? ' and others' : ''}). Each row's bac was read as that row's own budget. If it is the work package budget repeated, keep it on one row only: BAC is overstated otherwise.`);
   }
   if (dupes) warnings.push(`${dupes} repeated row${dupes > 1 ? 's' : ''} for the same work package, element and period ${dupes > 1 ? 'were' : 'was'} added together.`);
-  if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out (row${totals > 1 ? 's' : ''} ${left.slice(0, 5).map(r => r.line).join(', ')}${totals > 5 ? ' and others' : ''}): totals are computed from the work packages. Rename a row if it is a work package.`);
+  if (totals) warnings.push(`${totals} total row${totals > 1 ? 's' : ''} left out (row${totals > 1 ? 's' : ''} ${left.slice(0, 5).join(', ')}${totals > 5 ? ' and others' : ''}): totals are computed from the work packages. Rename a row if it is a work package.`);
   if (ignored.length) warnings.push(`Columns not used: ${ignored.join(', ')}.`);
   const all = [...leaves.values()];
-  const raw = {shape: A ? 'A' : 'B', leaves: all, ignored, count: data.length, periods: [], gaps: [],
+  const raw = {shape: A ? 'A' : 'B', leaves: all, ignored, count: wide ? wide.count : data.length, periods: [], gaps: [],
                has: {eac: has('eac') || has('etc'), evt: has('evt'), ca: has('ca'), bac: has('bac'), hours: !!(M.hp && M.ha), cur: A || three('cur_')}};
   if (A) {
     const seen = [...new Set(all.flatMap(l => Object.keys(l.raw)))].sort();
@@ -802,12 +871,23 @@ function analyze(raw, opts = {}) {
   const model = {shape: raw.shape, periods: P, si, last, status: A ? P[si] : null, mode, T, has: raw.has, leaves, gaps: raw.gaps, count: raw.count,
                  depth: Math.max(...leaves.map(l => l.wbs.split('.').length))};
   model.warnings = [];
+  // Budget from bac. A time-phased file with a bac column and no BCWS after the last period with BCWP or ACWP stops at the status period,
+  // so its BCWS is not the whole budget. A line's stated bac is then its budget, when it is above the BCWS in the file and every line of
+  // its work package states a bac. The same bac on several lines may be the work package budget repeated, so that work package is left alone.
+  if (A && raw.has.bac && !leaves.some(l => l.v.bcws.some((v, i) => i > last && v))) {
+    const lines = new Map(), used = new Set();
+    for (const l of leaves) lines.set(l.wbs, [...(lines.get(l.wbs) || []), l]);
+    for (const g of lines.values()) if (g.every(l => l.bacGiven != null) && (g.length === 1 || g.some(l => l.bacGiven !== g[0].bacGiven)))
+      for (const l of g) if (l.bacGiven > l.x.bac + 0.5) { l.x.bac = l.bacGiven; l.fromBac = true; used.add(l.wbs); }
+    const u = [...used];
+    if (u.length) model.warnings.push(`The file has no BCWS after ${periodLabel(P[last])}, the last period with BCWP or ACWP, so the bac column was used as the budget of ${u.length} work package${u.length > 1 ? 's' : ''} (${u.slice(0, 3).join(', ')}${u.length > 3 ? ' and others' : ''}) where it is above the BCWS in the file.`);
+  }
   // The same budget on every element row of a work package is each row's own budget or the work package's budget repeated.
   // The reading nearer the BCWS in the file is used, so neither layout raises a false alarm.
   const byWbs = new Map();
-  for (const l of leaves) if (l.bacGiven != null) byWbs.set(l.wbs, [...(byWbs.get(l.wbs) || []), l]);
+  for (const l of leaves) if (l.bacGiven != null && !l.fromBac) byWbs.set(l.wbs, [...(byWbs.get(l.wbs) || []), l]);
   const stated = g => { const all = g.reduce((t, l) => t + l.bacGiven, 0), one = g[0].bacGiven, bcws = g.reduce((t, l) => t + l.x.bac, 0); return g.length > 1 && g.every(l => l.bacGiven === one) && Math.abs(one - bcws) < Math.abs(all - bcws) ? one : all; };
-  const bacCol = [...byWbs.values()].reduce((t, g) => t + stated(g), 0), bcwsAll = leaves.reduce((t, l) => t + l.x.bac, 0);
+  const bacCol = [...byWbs.values()].reduce((t, g) => t + stated(g), 0), bcwsAll = leaves.reduce((t, l) => t + (l.fromBac ? 0 : l.x.bac), 0);
   const usd = v => '$' + Math.round(v).toLocaleString('en-US');   // whole dollars: rounded to thousands, the two totals can read the same
   if (A && raw.has.bac && bacCol > bcwsAll * 1.005) model.warnings.push(`The bac column totals ${usd(bacCol)} but the BCWS in the file totals ${usd(bcwsAll)}. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.`);
   model.total = makeNode(model, 'total', 'total', leaves, {id: '', name: 'Total'});
@@ -965,8 +1045,19 @@ const TEMPLATE_B = `wbs,name,control_account,control_account_name,cam,obs,elemen
 1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,20000,21000,20500,30000,30000,30300,240,235,40000,40500
 1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,15000,15000,15600,15000,15000,15600,,,45000,45600
 `;
+const TEMPLATE_W = `wbs,name,control_account,control_account_name,cam,obs,element,evt,eac,measure,Jan-26,Feb-26,Mar-26
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWS,10000,20000,10000
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWP,9000,21000,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,ACWP,9800,20500,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWS hours,80,160,80
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWP hours,72,168,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,ACWP hours,76,159,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,BCWS,,15000,30000
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,BCWP,,15000,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,ACWP,,15600,
+`;
 return {DEFAULTS, money, signed, pct, idx, periodLabel, addMonths, csvCell, parseTable, parseNum, parsePeriod, resolveHeader, load, analyze, sumLeaves, metrics, trips,
-        earnedSchedule, curve, reportNodes, groups, integrity, draft, fixedPrice, TEMPLATE_A, TEMPLATE_B};
+        earnedSchedule, curve, reportNodes, groups, integrity, draft, fixedPrice, TEMPLATE_A, TEMPLATE_B, TEMPLATE_W};
 })();
 if (typeof module !== 'undefined') module.exports = Baseline;
 </script>
@@ -1340,8 +1431,8 @@ $('#pick').addEventListener('click', () => $('#file').click());
 $('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
 dlg.addEventListener('click', e => {
   const t = e.target.closest('[data-tpl],[data-dl]'); if (!t) return;
-  const k = t.dataset.tpl || t.dataset.dl, text = k === 'A' ? B.TEMPLATE_A : B.TEMPLATE_B;
-  if (t.dataset.dl) save(k === 'A' ? 'evm-template.csv' : 'evm-snapshot-template.csv', text); else { $('#paste').value = text; errBox.hidden = true; }
+  const k = t.dataset.tpl || t.dataset.dl, text = B['TEMPLATE_' + k];
+  if (t.dataset.dl) save({A: 'evm-template.csv', W: 'evm-wide-template.csv', B: 'evm-snapshot-template.csv'}[k], text); else { $('#paste').value = text; errBox.hidden = true; }
 });
 let drags = 0;
 const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');

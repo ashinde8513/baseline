@@ -50,6 +50,13 @@ The page reads two shapes and tells them apart by whether there is a period colu
 
 **A. Time-phased:** one row per work package per period. This gives the full analysis. Template: `samples/evm-template.csv`.
 
+**Wide, one column per month:** one row per work package and measure, with a column for each month. This is read as shape A. The measure (BCWS, BCWP or ACWP, under any name the page reads for them, such as PV, EV and AC) goes in one of two places:
+
+- in a column of its own, whose cells say which measure the row holds. The column can have any header, and each work package then has a row for each measure. Rows of hours (`BCWS hours`) and of EAC are read too. Template: `samples/evm-wide-template.csv`.
+- or in every month header, such as `BCWS Jan-26`, `Jan-26 BCWP` or `2026-01 Actual Cost`, with one row per work package.
+
+The page takes a file as wide only when at least two headers read as months, in any of the forms the `period` column accepts. The other columns (WBS, name, control account, element, `bac`, `eac` and so on) are read as usual and carried onto every month. Every row needs its WBS id. Each month becomes one row per work package, so totals rows, repeated rows, the per-period or cumulative setting and the status period all work as in shape A, and a note says the file was read this way. Errors name the row and the month column of the file you loaded. A layout that could be read two ways is refused with a message naming the column and the fix: some month headers with a measure and some without, no measure anywhere, a measure in the headers and in a column, two measure columns, a measure cell that is blank or not a measure, the same month twice, a `period` column beside the month columns, or a BCWS, BCWP or ACWP column beside them.
+
 **B. Snapshot:** one row per work package with cumulative values and a `bac` column, like one page of a Format 1 report. Current-period columns are optional. Each row's `bac` is that row's own budget: if the same budget sits on every element row of a work package, a note says so, because BAC is overstated when that is the work package budget repeated. Views that need history (the S-curve, the trends, the 3-period and 6-period estimates, earned schedule) show a short explanation instead. Template: `samples/evm-snapshot-template.csv`.
 
 Headers are matched without regard to case, spaces or punctuation, so `Control Account`, `control_account` and `CONTROL-ACCOUNT` are the same column. Text in parentheses is set aside when the rest of the header is a known column, so `Planned Value (PV)`, `Actual Cost (AC)` and `Latest Revised Estimate (LRE)` are read. A header is never matched on its parenthetical alone: `Notes (budget)` stays unused. The parenthetical can correct the rest: `Budget (BAC)` is read as BAC, not as BCWS. A header that names two different measures, such as `BCWS (BCWP)`, is not guessed at. A header with a percent sign or the word percent, such as `Earned (%)` or `BCWP %`, is never read as a dollar column. Columns the page does not recognize are ignored and named in a note. Two columns that read as the same thing stop the load.
@@ -69,7 +76,7 @@ Headers are matched without regard to case, spaces or punctuation, so `Control A
 | `bcwp` | ev, earned value, earned, budgeted cost of work performed | Required. |
 | `acwp` | ac, actual cost, actuals, actual, actual cost of work performed | Required. |
 | `bcws_hours`, `bcwp_hours`, `acwp_hours` | budget hours, planned hours, earned hours, actual hours (also hrs, hr) | Optional, for labor. They turn on the rate and efficiency split. |
-| `bac` | budget at completion | Required in a snapshot. Optional in shape A, where BAC is the sum of BCWS and the column is only checked against it. When the column totals more than 0.5% above the BCWS in the file, a note warns that the at-completion figures assume the file holds the whole baseline. |
+| `bac` | budget at completion | Required in a snapshot. Optional in shape A, where BAC is the sum of BCWS and the column is checked against it, with one exception (see **Budget from bac** below). When the column totals more than 0.5% above the BCWS in the file, a note warns that the at-completion figures assume the file holds the whole baseline. |
 | `eac` | lre, estimate at completion, latest revised estimate | Optional. |
 | `etc` | estimate to complete | Optional. EAC is then cumulative ACWP plus ETC. |
 
@@ -83,15 +90,17 @@ Numbers may carry `$`, commas as thousands separators, a `%` sign, and one marke
 
 **A blank bac in a snapshot.** A blank `bac` beside a stated one in the same work package counts as zero, so the budget can sit on one element row. A work package with no `bac` on any row takes its BCWS to date as its budget, and a note names it.
 
+**Budget from bac.** A time-phased export often stops at the status period, so the BCWS in the file is only the budget to date. When a time-phased file has a `bac` column and no BCWS after the last period with any BCWP or ACWP, a line's `bac` is its budget, but only when every element line of that work package states a `bac`, the line's `bac` is above the BCWS in the file for that line, and the work package does not carry the same `bac` on several element lines (that may be the work package budget repeated, so the page does not guess). A note names the work packages. In every other case BAC stays the sum of BCWS. Earned schedule and the S-curve still use only the BCWS in the file.
+
 **Per period or cumulative.** Time-phased values are read as per-period amounts by default. When there are three or more periods and no work package's BCWS or ACWP ever falls from one period to the next, the page assumes running totals and says so. The **Values in the file are** control overrides the guess either way.
 
 **Status period.** It defaults to the last period with any earned value or actual cost. Step back through earlier months with the arrows beside it.
 
 **Errors.** A value that cannot be read stops the load. The message names the row, the column and the fix, and nothing is loaded until the file is clean. A row with a value beyond the last named column is an error as well: an unquoted comma inside a name shifts every column after it, so put the name in quotes or remove the comma, or give the extra column a header. Rows that are shorter than the header, and extra cells that are empty, are fine. Repeated rows for the same work package, element and period are added together and reported in a note.
 
-### Turning a wide export into the long shape
+### Optional: turning a wide export into the long shape in Excel
 
-Many exports put one column per month. The page wants one row per work package per period. Excel's Power Query does the conversion without formulas (Excel for Microsoft 365, Windows or Mac):
+The page reads a wide export as it is (see **Wide, one column per month** above). Convert it yourself only if the page refuses the layout, for example when the measure sits in a header row above the months, or if you want the long table for other work. Excel's Power Query does the conversion without formulas (Excel for Microsoft 365, Windows or Mac):
 
 1. Select any cell in the export, then **Data > From Table/Range**. Confirm the range and that it has headers. The Power Query editor opens.
 2. Select the columns that describe the row: the WBS id, name, control account, CAM, element, and the measure column if the export has one (a column whose cells read BCWS, BCWP or ACWP). Hold Ctrl, or Command on a Mac, to select several.

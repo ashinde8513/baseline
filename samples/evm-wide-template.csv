@@ -1,0 +1,10 @@
+wbs,name,control_account,control_account_name,cam,obs,element,evt,eac,measure,Jan-26,Feb-26,Mar-26
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWS,10000,20000,10000
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWP,9000,21000,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,ACWP,9800,20500,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWS hours,80,160,80
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,BCWP hours,72,168,
+1.1.1,Design,1.1,Structures,A. Sample,Structures,Labor,Percent complete,40500,ACWP hours,76,159,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,BCWS,,15000,30000
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,BCWP,,15000,
+1.1.2,Tooling,1.1,Structures,A. Sample,Structures,Material,Milestone,45600,ACWP,,15600,
