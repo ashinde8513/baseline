@@ -320,7 +320,8 @@ test('total rows are left out and named, so no figure doubles', () => {
   const plain = RK.parseCost(C), withTotal = RK.parseCost(C + 'Total,,150,15,30,50,187\n1.3,Total station survey,1,1,1,1,1\n');
   assert.deepEqual(withTotal.errors, []);
   assert.deepEqual(withTotal.items.map(e => e.wbs), ['1.1', '1.2', '1.3'], 'the total goes; a name that only starts with Total stays');
-  assert.deepEqual(withTotal.notes, ['Left out 1 total row (row 4): counted as an element, a total would double the figures.']);
+  assert.deepEqual(withTotal.notes, ['Left out 1 total row (row 4): counted as an element, a total would double the figures.',
+    'Row 5 ("Total station survey") holds a total word: counted as a cost element; remove it if it is a total.']);
   assert.deepEqual(RK.simCost(withTotal.items.slice(0, 2), {n: 500, seed: 4}).tot, RK.simCost(plain.items, {n: 500, seed: 4}).tot);
   // Each label ties: its most likely value 30 is the sum of the two elements, 20 + 10.
   for (const label of ['Grand total', 'Sub-total', 'TOTAL:', 'Total 1.1', '1.1 Total']) assert.equal(RK.parseCost(C + `${label},,150,15,30,50,187`).items.length, 2, label);
@@ -329,7 +330,8 @@ test('total rows are left out and named, so no figure doubles', () => {
   assert.deepEqual(st.tasks.map(t => t.id), ['A', 'B']);
   assert.deepEqual(st.notes, ['Left out 2 total rows (rows 4, 5): counted as a task, a total would double the figures.']);
   assert.deepEqual(RK.simSchedule(st.tasks, {n: 500, seed: 4}).tasks.map(d => d.ci), [1, 1], 'A and B stay on the longest path in every run');
-  assert.match(RK.parseCost('wbs,actual,low,most_likely,high\nTotal,0,0,0,0').errors[0].msg, /Every row is a total or a rollup/);
+  assert.match(RK.parseCost('wbs,actual,low,most_likely,high\nTotal,0,0,0,0').errors[0].msg, /^This row reads as a total, but no other rows are left for it to total\./);
+  assert.match(RK.parseSchedule('id,low,most_likely,high\nTotal,1,2,3').errors[0].msg, /Every row is a total or a rollup/);
 });
 
 test('a comma only separates thousands; decimal commas are refused with row and column', () => {
@@ -449,17 +451,20 @@ test('a cost rollup row that ties is left out and named, so the point estimate i
   assert.equal(RK.parseCost(H + '1,Bus,0,160,180.9,220\n' + LEAVES).items.length, 2);
   const big = '1.1,a,0,500000,500000,500000\n1.2,b,0,500000,500000,500000\n';
   assert.equal(RK.parseCost(H + '1,Bus,0,1000500,1000500,1000500\n' + big).items.length, 2);
-  assert.deepEqual(errs(RK.parseCost(H + '1,Bus,0,1002000,1002000,1002000\n' + big)), ['2|most_likely']);
+  assert.deepEqual(errs(RK.parseCost(H + '1,Bus,0,1002000,1002000,1002000\n' + big)), ['2|low'], 'all three miss: named in the first that misses');
 });
 
 test('a row with rows under it that does not tie is refused with both figures and both fixes', () => {
   const H = 'wbs,name,actual,low,most_likely,high\n', LEAVES = '1.1,a,0,80,90,110\n1.2,b,0,80,90,110\n';
-  const res = RK.parseCost(H + '1,Bus,0,100,150,200\n' + LEAVES);
+  // Low 160 ties 80 + 80; most likely 165 misses 180 (165 is not a multiple of ten, so the column's rounding unit is 1); high 200 misses 220. The message names only the figures that miss.
+  const res = RK.parseCost(H + '1,Bus,0,160,165,200\n' + LEAVES);
   assert.deepEqual(errs(res), ['2|most_likely']);
-  assert.equal(res.errors[0].msg, 'WBS 1 has rows under it (1.1, 1.2) but is not their sum: its most likely value is 150, the rows under it add up to 180. '
-    + 'If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.');
-  // Most likely ties, high does not (230 against 220): still refused, since all three must tie.
-  assert.deepEqual(errs(RK.parseCost(H + '1,Bus,0,160,180,230\n' + LEAVES)), ['2|most_likely']);
+  assert.equal(res.errors[0].msg, 'WBS 1 has rows under it (1.1, 1.2) but is not their sum: its most likely value is 165, the rows under it add up to 180; '
+    + 'its high value is 200, the rows under it add up to 220. If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.');
+  // Most likely ties, high does not (235 against 220): still refused, and the message names the high value, not the most likely.
+  const high = RK.parseCost(H + '1,Bus,0,160,180,235\n' + LEAVES);
+  assert.deepEqual(errs(high), ['2|high']);
+  assert.match(high.errors[0].msg, /: its high value is 235, the rows under it add up to 220\. /);
 });
 
 test('a total by name goes when it ties the other rows or the rows since the total before it', () => {
@@ -474,9 +479,10 @@ test('a total by name goes when it ties the other rows or the rows since the tot
   assert.deepEqual(sub.errors, []);
   assert.deepEqual(sub.items.map(e => e.wbs), ['1.1', '1.2', '2.1', '2.2']);
   assert.deepEqual(sub.notes, ['Left out 3 total rows (rows 4, 7, 8): counted as an element, a total would double the figures.']);
-  // Only contains the word and does not tie (most likely 3 against 30): an ordinary element, kept, no note.
+  // Only holds the word and does not tie (most likely 3 against 30): kept as an element, with a note.
   const survey = RK.parseCost(H + TWO + '1.3,Total station survey,0,1,3,5');
-  assert.deepEqual(survey.items.map(e => e.wbs), ['1.1', '1.2', '1.3']); assert.deepEqual(survey.notes, []);
+  assert.deepEqual(survey.items.map(e => e.wbs), ['1.1', '1.2', '1.3']);
+  assert.deepEqual(survey.notes, ['Row 4 ("Total station survey") holds a total word: counted as a cost element; remove it if it is a total.']);
 });
 
 test('a real WBS 9 named exactly Total that does not tie is refused, not dropped', () => {
@@ -509,7 +515,7 @@ test('schedule: a summary row by dotted id goes when unlinked and is refused whe
   const S = 'id,name,low,most_likely,high,predecessors\n', KIDS = '1.1,a,1,2,3,\n1.2,b,1,2,3,1.1\n';
   const res = RK.parseSchedule(S + '1,Phase,2,4,6,\n' + KIDS);
   assert.deepEqual(res.errors, []); assert.deepEqual(res.tasks.map(t => t.id), ['1.1', '1.2']);
-  assert.deepEqual(res.notes, ['Left out 1 summary row (row 2): each sums the rows under it, so counted as a task it would double the work.']);
+  assert.deepEqual(res.notes, ['Left out 1 summary row (row 2): each sums the rows under it, so counted as a task it would double the work. Their durations are not read.']);
   const fix = /^Task 1 reads as a summary of the rows under it \(1\.1, 1\.2\), but it carries links\. Move its links to the tasks under it, or remove the row\.$/;
   const own = RK.parseSchedule(S + '0,Start,0,0,0,\n1,Phase,2,4,6,0\n' + KIDS);   // has a predecessor
   assert.deepEqual(errs(own), ['3|id']); assert.match(own.errors[0].msg, fix);
@@ -540,4 +546,153 @@ test('a space separates thousands in durations as in amounts; a point is always 
   }
   assert.equal(RK.days('2 d'), 2); assert.equal(RK.days('1 000 d'), 1000);
   assert.equal(RK.num('1.234'), 1.234, 'read as on the earned value page: 1.234, not 1234');
+});
+
+// ---- Fix round 3: the sum-row rule, tightened
+const CH = 'wbs,name,actual,low,most_likely,high\n';
+const point = res => res.items.reduce((a, e) => a + e.ml, 0);
+
+test('rollup ids: trailing separators, whole segments, and loose relations', () => {
+  // 1a. "1." is 1 and "1.1." is 1.1: 1. over 1.1 (100) and 1.2 (200) ties at 300; 1.1. over 1.1.1. and 1.1.2. ties at 150.
+  const a = RK.parseCost(CH + '1.,Air vehicle,0,230,300,450\n1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300');
+  assert.deepEqual(a.items.map(e => e.wbs), ['1.1', '1.2']); assert.equal(point(a), 300);
+  assert.equal(point(RK.parseCost(CH + '1.1.,Structure,0,120,150,220\n1.1.1.,Frame,0,80,100,150\n1.1.2.,Skin,0,40,50,70')), 150);
+  // 1b. Whole segments: 1.1 is not over 1.10, so both stay and nothing is refused.
+  const seg = RK.parseCost(CH + '1.1,Frame,0,4,5,6\n1.10,Skin,0,6,7,8');
+  assert.deepEqual(seg.errors, []); assert.deepEqual(seg.items.map(e => e.wbs), ['1.1', '1.10']); assert.deepEqual(seg.notes, []);
+  // 1c. Loose: 1.0 over 1.1 and 1.2; 1 over 1-1 and 1-2; 1 over 1_1 and 1_2. Each ties at 250 (100 + 150) and goes.
+  for (const [p, x, y] of [['1.0', '1.1', '1.2'], ['1', '1-1', '1-2'], ['1', '1_1', '1_2']]) {
+    const res = RK.parseCost(CH + `${p},Air vehicle,0,190,250,370\n${x},Frame,0,80,100,150\n${y},Engine,0,110,150,220`);
+    assert.deepEqual(res.items.map(e => e.wbs), [x, y], p + ' over ' + x); assert.equal(point(res), 250);
+    assert.match(res.notes[0], /^Left out 1 rollup row \(row 2\)/);
+  }
+  // Loose and no tie: ordinary rows, no refusal, no note. 999 + 100 + 150 = 1249.
+  const loose = RK.parseCost(CH + '1,Air vehicle,0,500,999,1200\n1-1,Frame,0,80,100,150\n1-2,Engine,0,110,150,220');
+  assert.deepEqual(loose.errors, []); assert.deepEqual(loose.notes, []); assert.equal(point(loose), 1249);
+});
+
+test('total words: subtotal, sub total, sum and grand total count as whole words', () => {
+  const TWO = '1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300\n';   // 230, 300, 450
+  for (const name of ['Subtotal air vehicle', 'Sub total', 'Sub-total frame and engine', 'Grand total', 'Sum', 'Air vehicle Total']) {
+    const res = RK.parseCost(CH + TWO + `S,${name},0,230,300,450`);
+    assert.deepEqual(res.items.map(e => e.wbs), ['1.1', '1.2'], name); assert.equal(point(res), 300, name);
+  }
+  // Not whole words: "Summary", "Totalizer", "Checksum" are ordinary names (T4). Equal on all three figures to the other two rows,
+  // such a row is kept, since three-point estimates tie by chance, and named. Off by one figure: no note at all.
+  for (const name of ['Summary report', 'Totalizer', 'Checksum']) {
+    const res = RK.parseCost(CH + TWO + `S,${name},0,230,300,450`);
+    assert.equal(point(res), 600, name);
+    assert.deepEqual(res.notes, ['Row 4 equals the sum of the other 2 rows and is counted as an element; remove it if it is a total.'], name);
+    assert.deepEqual(RK.parseCost(CH + TWO + `S,${name},0,230,300,500`).notes, [], name);
+  }
+  // The chance tie the rule guards: 50, 100, 150 twice against 100, 200, 300.
+  const chance = RK.parseCost(CH + '1,a,0,50,100,150\n2,b,0,50,100,150\n3,c,0,100,200,300');
+  assert.equal(point(chance), 400); assert.match(chance.notes[0], /^Row 4 equals the sum of the other 2 rows/);
+});
+
+test('a total sums the other rows, the rows since the previous total, or the rows down to the next total', () => {
+  // Every other row: Total first, 100 + 200 + 50 = 350.
+  assert.equal(point(RK.parseCost(CH + 'T,Total,0,270,350,510\n1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300\n2.1,Training,0,40,50,60')), 350);
+  // Since the previous total: Subtotal air vehicle 300 = 100 + 200, Subtotal training 50, Grand total 350 = every other row.
+  // "Subtotal air vehicle" holds the word before other words (T3): it needs two rows or more and a tie on all three.
+  // Air vehicle 230/300/450 = 80 + 150, 100 + 200, 150 + 300; Training 40/50/60 = 15 + 25, 20 + 30, 25 + 35; grand total 350.
+  const SUB = '1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300\nS1,Subtotal air vehicle,0,230,300,450\n2.1,Crews,0,15,20,25\n2.2,Simulator,0,25,30,35\nS2,Subtotal training,0,40,50,60\n';
+  const sub = RK.parseCost(CH + SUB + 'G,Grand total,0,270,350,510');
+  assert.equal(point(sub), 350); assert.deepEqual(sub.notes, ['Left out 3 total rows (rows 4, 7, 8): counted as an element, a total would double the figures.']);
+  // 2e. Following the advice to remove the grand total still gives 350, not 700.
+  assert.equal(point(RK.parseCost(CH + SUB)), 350);
+  // Limit: a T3 subtotal over a single row is kept with a note. The grand total still ties: its sum runs over plain rows only,
+  // 100 + 200 + 50 = 350. The point is 400, with the kept subtotal named.
+  const single = RK.parseCost(CH + '1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300\nS1,Subtotal air vehicle,0,230,300,450\n2.1,Training,0,40,50,60\nS2,Subtotal training,0,40,50,60\nG,Grand total,0,270,350,510');
+  assert.deepEqual(single.errors, []); assert.equal(point(single), 400);
+  assert.deepEqual(single.notes, ['Left out 2 total rows (rows 4, 7): counted as an element, a total would double the figures.',
+    'Row 6 ("Subtotal training") holds a total word: counted as a cost element; remove it if it is a total.']);
+  // Down to the next total: group totals above their groups. Training total (row 5) is 50 down to the end; then Air vehicle total
+  // (row 2) is 100 + 200 down to row 5.
+  const above = RK.parseCost(CH + 'A,Air vehicle total,0,230,300,450\n1.1,Frame,0,80,100,150\n1.2,Engine,0,150,200,300\nB,Training total,0,40,50,60\n2.1,Training,0,40,50,60');
+  assert.equal(point(above), 350); assert.match(above.notes[0], /^Left out 2 total rows \(rows 2, 5\)/);
+});
+
+test('T1 ties on most likely over one row; T2 needs all three over one row; T3 needs all three over two rows', () => {
+  // T1, the whole name is a total phrase: most likely 5 over one row of 5 ties, though low and high differ.
+  assert.deepEqual(RK.parseCost(CH + '1,Design,0,1,5,9\nT,Total,0,0,5,100').items.map(e => e.wbs), ['1']);
+  // T2, "Program total" ends with the word: one row is enough, but all three figures must tie.
+  assert.deepEqual(RK.parseCost(CH + '1,Design,0,1,5,9\nP,Program total,0,1,5,9').items.map(e => e.wbs), ['1']);
+  const t2 = RK.parseCost(CH + '1,Design,0,1,5,9\nP,Program total,0,0,5,100');
+  assert.deepEqual(t2.items.map(e => e.wbs), ['1', 'P']); assert.match(t2.notes[0], /^Row 3 \("Program total"\) holds a total word/);
+  // T3, "Total program cost" holds the word before other words: one row is not enough.
+  const one = RK.parseCost(CH + '1,Design,0,1,5,9\nP,Total program cost,0,1,5,9');
+  assert.deepEqual(one.items.map(e => e.wbs), ['1', 'P']);
+  // With two rows it ties on all three: 80 + 150, 100 + 200, 150 + 300.
+  assert.equal(point(RK.parseCost(CH + '1,Design,0,80,100,150\n2,Build,0,150,200,300\nP,Total program cost,0,230,300,450')), 300);
+  // ... and two rows with only the most likely tying is not enough (high 500 against 450).
+  assert.equal(point(RK.parseCost(CH + '1,Design,0,80,100,150\n2,Build,0,150,200,300\nP,Total program cost,0,230,300,500')), 600);
+  // "Total station survey" 40,000 under one row of 40,000 stays an element; so does a word row at 0, 0, 500.
+  const survey = RK.parseCost(CH + '1,Site survey,0,30000,40000,60000\n2,Total station survey,0,20000,40000,90000\n3,Foundations,0,100000,200000,300000');
+  assert.equal(point(survey), 280000);
+  assert.deepEqual(survey.notes, ['Row 3 ("Total station survey") holds a total word: counted as a cost element; remove it if it is a total.']);
+  assert.equal(point(RK.parseCost(CH + '1,Site prep,0,0,0,0\n2,Total station survey,0,0,0,500\n3,Foundations,0,100,200,300')), 200);
+});
+
+test('a kept row with a total word always gets a note, and still counts when the next total is tested', () => {
+  // 2d. Program total 1,013 over rows that sum to 999 (1.4% off): kept, never silent. Point 999 + 1,013 = 2,012.
+  const pgm = RK.parseCost(CH + '1,Design,0,300,333,400\n2,Build,0,300,333,400\n3,Test,0,300,333,400\nPGM,Program total,0,900,1013,1200');
+  assert.deepEqual(pgm.errors, []); assert.equal(point(pgm), 2012);
+  assert.deepEqual(pgm.notes, ['Row 5 ("Program total") holds a total word: counted as a cost element; remove it if it is a total.']);
+  // The fixed point: Total station survey (40) is first a possible total, then kept, and Program total 340 = 100 + 40 + 200 ties with it counted.
+  const both = RK.parseCost(CH + '1,Site prep,0,80,100,150\n2,Total station survey,0,20,40,90\n3,Foundations,0,150,200,300\nPGM,Program total,0,250,340,540');
+  assert.equal(point(both), 340);
+  assert.deepEqual(both.notes, ['Left out 1 total row (row 5): counted as an element, a total would double the figures.',
+    'Row 3 ("Total station survey") holds a total word: counted as a cost element; remove it if it is a total.']);
+  const two = RK.parseCost(CH + '1,a,0,1,2,3\n2,Total station survey,0,1,2,3\n3,Sum of parts,0,1,9,9');
+  assert.match(two.notes[0], /^Rows 3, 4 hold a total word: counted as cost elements; remove any that is a total\.$/);
+});
+
+test('schedule: a Type, Summary, outline or WBS column marks a summary, even with numeric ids', () => {
+  const T = '2,1.1,Design,15,20,30,\n3,1.2,Build,30,40,60,2\n';
+  // Outline in a WBS column: row 1 (outline 1) is over 1.1 and 1.2, unlinked, durations blank: left out, no error.
+  const wbs = RK.parseSchedule('id,wbs,name,low,most_likely,high,predecessors\n1,1,Air vehicle,,,,\n' + T);
+  assert.deepEqual(wbs.errors, []); assert.deepEqual(wbs.tasks.map(t => t.id), ['2', '3']); assert.match(wbs.notes[0], /^Left out 1 summary row \(row 2\)/);
+  assert.deepEqual(RK.parseSchedule('id,outline number,name,low,most_likely,high,predecessors\n1,1,Air vehicle,,,,\n' + T).tasks.map(t => t.id), ['2', '3']);
+  // A Type column that says Summary, as schedule.html reads it, with no outline at all.
+  const typed = RK.parseSchedule('id,type,name,low,most_likely,high,predecessors\n1,Summary,Air vehicle,,,,\n2,Task,Design,15,20,30,\n3,Task,Build,30,40,60,2');
+  assert.deepEqual(typed.errors, []); assert.deepEqual(typed.tasks.map(t => t.id), ['2', '3']);
+  assert.deepEqual(RK.parseSchedule('id,summary,low,most_likely,high,predecessors\n1,Yes,,,,\n2,No,1,2,3,').tasks.map(t => t.id), ['2']);
+  // Linked: refused, as before.
+  const linked = RK.parseSchedule('id,type,name,low,most_likely,high,predecessors\n1,Summary,Air vehicle,1,2,3,\n2,Task,Design,15,20,30,1');
+  assert.deepEqual(errs(linked), ['2|id']);
+  assert.equal(linked.errors[0].msg, 'Task 1 is marked as a summary, but it carries links. Move its links to the tasks under it, or remove the row.');
+  // The P80 finish is the same with and without the summary row.
+  const f = p => RK.pct(RK.simSchedule(p.tasks, {n: 2000, seed: 7}).fin, 0.8);
+  assert.equal(f(wbs), f(RK.parseSchedule('id,wbs,name,low,most_likely,high,predecessors\n' + T)));
+});
+
+test('the sum-row pass stays linear: 800 subtotals in 4,800 rows', () => {
+  const rows = [];
+  for (let g = 1; g <= 800; g++) { for (let j = 1; j <= 5; j++) rows.push(`${g}-${j},Item,0,8,10,15`); rows.push(`S${g},Subtotal,0,40,50,75`); }
+  const t0 = process.cpuUsage(), res = RK.parseCost(CH + rows.join('\n')), t = process.cpuUsage(t0), ms = (t.user + t.system) / 1000;
+  assert.deepEqual(res.errors, []); assert.equal(res.items.length, 4000); assert.equal(point(res), 40000);
+  // a4c1ccf took about 2 s here and c27aeb3 24 ms; this pass about 40 ms. The bound leaves room for a slow machine, not for a quadratic pass.
+  assert.ok(ms < 1000, `CPU time ${ms.toFixed(0)} ms`);
+});
+
+test('a missed subtotal stays a bound, so the next subtotals still tie (no cascade)', () => {
+  // Three groups of two plain rows. Air vehicle subtotal: 401 + 599 = 1,000 but the row says 1,003 (0.3% off; the rounding unit is 1,
+  // so the tolerance is the larger of $1 and 0.1% of 1,000: 1). Training 210 + 290 = 500 and Support 120 + 180 = 300 tie exactly.
+  const res = RK.parseCost(CH + '1.1,a,0,301,401,501\n1.2,b,0,499,599,699\nS1,Air vehicle subtotal,0,800,1003,1200\n'
+    + '2.1,c,0,110,210,310\n2.2,d,0,190,290,390\nS2,Training subtotal,0,300,500,700\n3.1,e,0,20,120,220\n3.2,f,0,80,180,280\nS3,Support subtotal,0,100,300,500');
+  assert.deepEqual(res.errors, []);
+  assert.deepEqual(res.items.map(e => e.wbs), ['1.1', '1.2', 'S1', '2.1', '2.2', '3.1', '3.2']);
+  assert.deepEqual(res.notes, ['Left out 2 total rows (rows 7, 10): counted as an element, a total would double the figures.',
+    'Row 4 ("Air vehicle subtotal") holds a total word: counted as a cost element; remove it if it is a total.']);
+});
+
+test('a file rounded to thousands allows half a unit per summed row, and says how far off the tie is', () => {
+  // Every figure is a multiple of 1,000: the unit is 1,000, so three rows allow 1,500. The total is 1,000 off on the most likely value.
+  const res = RK.parseCost(CH + '1,a,0,1000,2000,3000\n2,b,0,2000,3000,4000\n3,c,0,3000,4000,5000\nT,Program total,0,6000,10000,12000');
+  assert.equal(point(res), 9000);
+  assert.deepEqual(res.notes, ['Left out 1 total row (row 5): counted as an element, a total would double the figures.',
+    'Not exact, within rounding: row 5 by 1,000 on the most likely value.']);
+  // 2,000 off is more than 1,500: kept, with a note.
+  assert.equal(point(RK.parseCost(CH + '1,a,0,1000,2000,3000\n2,b,0,2000,3000,4000\n3,c,0,3000,4000,5000\nT,Program total,0,6000,11000,12000')), 20000);
 });
