@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Baseline · Risk</title>
+<style>
+/* VOICE work: a program's cost and schedule analysts the week before a review, held to a financial paper's graphics desk
+   IDEA the baseline: one blue S-curve the estimate is judged against, and plain marks where the plan sits on it
+   PICTURE a histogram of the runs over the cumulative S-curve, sharing one x-axis; the confidence to plan for marked on both
+   COLOUR white, ink #101418, one blueprint-blue slab #b8d8ff behind each verdict; plan blue for the runs; no status colours needed
+   TYPE Manrope 800 + Manrope where installed, the system sans otherwise; no font is loaded
+   LAYOUT top bar; settings row; cost: verdict slab left + S-curve right, drivers; schedule: the same; summary; method. Stacks under 900px */[hidden]{display:none!important}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef0f3);--slate:light-dark(#56606c,#a3acb8);--rule:light-dark(#e3e6ea,#2a3038);--panel:light-dark(#f6f7f9,#171c22);--slab:light-dark(#b8d8ff,#9cc6f2);--slabink:#101418;--red:light-dark(#c9302c,#f07067);--redwash:light-dark(#fbe7e6,#3a1f1f);--plan:light-dark(#257de0,#338ced);--bar:light-dark(#4f93e3,#3d6797);--grid:light-dark(#eceef1,#242a32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.band.tight{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,h4{line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:800;margin-bottom:12px}
+p{margin:0}
+a{color:inherit}
+.sr{position:absolute;left:-9999px}
+.top{border-bottom:1px solid var(--rule);padding-block:14px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.mark{font-weight:800;font-size:20px;letter-spacing:-.02em;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mark svg{width:26px;height:26px}
+.mark small{font-weight:500;font-size:14px;color:var(--slate);letter-spacing:0}
+.pages{display:flex;gap:4px;padding:4px;border:1px solid var(--rule);border-radius:12px;margin-left:auto}
+.pages a{padding:7px 12px;border-radius:8px;font-size:14px;font-weight:700;text-decoration:none;min-height:36px;display:flex;align-items:center;white-space:nowrap}
+.pages a[aria-current=page]{background:var(--ink);color:var(--bg)}
+/* The page and section links look 36px tall and take taps over 44px. */
+.pages a,.jump a{position:relative}
+.pages a::after,.jump a::after{content:"";position:absolute;inset:-4px 0}
+.jump a::after{inset:-5px 0}
+.btn{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+.btn.ghost:hover{background:var(--panel)}
+.link{font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible,svg:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.slab :focus-visible{outline-color:var(--slabink)}
+.jump{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}
+.jump a{flex:none;font-size:14px;font-weight:700;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--rule);text-decoration:none;display:flex;align-items:center}
+.jump a:hover{background:var(--panel)}
+.bar{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end}
+.field{display:grid;gap:6px;border:0;padding:0;margin:0}
+.field>label,.field>legend{font-size:13px;font-weight:700;color:var(--slate);padding:0}
+.field>legend{margin-bottom:6px}
+.field input:not([type=radio]):not([type=range]),.field select,textarea{font:inherit;font-size:16px;min-height:44px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);width:100%}
+.field input[type=number]{max-width:9em}
+.field input[type=range]{width:min(220px,100%);min-height:44px;margin:0;accent-color:var(--ink)}
+.field output{color:var(--ink);font-weight:800;margin-left:6px}
+.pair{display:flex;gap:8px}
+.pair input{flex:none;width:9em}
+/* Two choices, both in view: a segmented pair of radio buttons. */
+.seg{display:flex;gap:3px;padding:3px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);width:max-content;max-width:100%;flex-wrap:wrap}
+.seg label{position:relative;display:flex}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{min-height:36px;padding:7px 14px;border-radius:7px;font-size:15px;font-weight:700;display:flex;align-items:center;white-space:nowrap}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.seg label:hover span{text-decoration:underline;text-underline-offset:3px}
+.ferr{font-size:13px;font-weight:700;color:var(--red);margin:0;max-width:24ch}
+.note{font-size:13px;color:var(--slate);margin:8px 0 0;max-width:100ch}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:stretch}
+/* The slab stays light in both themes, so marks on it keep their light-theme inks. */
+.slab{background:var(--slab);color:var(--slabink);border-radius:16px;padding:clamp(20px,3vw,32px);display:flex;flex-direction:column;gap:16px;--slate:#3d4753}
+.slab .who{font-size:14px;font-weight:700;opacity:.8;overflow-wrap:anywhere}
+.verdict{display:flex;gap:6px 16px;align-items:baseline;flex-wrap:wrap;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.verdict .n{font-size:clamp(40px,5vw,64px);line-height:.95;letter-spacing:-.04em}
+.read{font-size:16px;font-weight:500;max-width:52ch}
+/* Three tiles across when each can be 124px wide, otherwise two: a narrow slab never squeezes a number onto two lines. */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(124px,30%),1fr));gap:10px;margin-top:auto}
+.kpi{background:rgba(255,255,255,.55);border-radius:10px;padding:10px 12px}
+.kpi span{display:block;font-size:13px;font-weight:500;line-height:1.3}
+.kpi b{display:block;font-size:21px;font-weight:800;line-height:1.3;white-space:nowrap}
+.kpi b.sm{font-size:16px;line-height:1.875}
+.kpi i{display:block;font-style:normal;font-size:13px;line-height:1.3}
+/* Shaped like what is coming, shown until the first run paints over it. */
+.sk{background:rgba(255,255,255,.5);border-radius:10px;min-height:20px}
+.sk.big{min-height:72px;width:60%}.sk.line{width:85%}.sk.tiles{min-height:180px;margin-top:auto}
+.pane{border:1px solid var(--rule);border-radius:14px;padding:14px 16px 10px;display:flex;flex-direction:column}
+.pane h3{font-size:16px;font-weight:800;margin:0}
+.pane>p{font-size:13px;color:var(--slate);margin-top:4px}
+.fig{position:relative;min-height:340px;flex:1;margin-top:8px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;border-radius:6px;touch-action:pan-y}
+svg text{font:13px Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--slate);paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-variant-numeric:tabular-nums}
+svg text.lab{fill:var(--ink);font-weight:700}
+.twin summary{cursor:pointer;font-size:14px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.twin .scroll{margin-bottom:8px;max-height:320px;overflow-y:auto}
+.head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.head h2{margin:0}
+.acts{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:end}
+h3.sub{font-size:18px;font-weight:800;margin:28px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,.l{text-align:left}
+thead th{font-weight:700;color:var(--slate);font-size:13px}
+.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:14px}
+.scroll table th:first-child{position:sticky;left:0;background:var(--bg);z-index:1}
+.scroll tr:last-child>*{border-bottom:0}
+.drivers tbody th{min-width:220px;max-width:340px;white-space:normal;font-weight:500;overflow-wrap:anywhere}
+.drivers td.w{white-space:normal;min-width:110px;max-width:200px;overflow-wrap:anywhere;text-align:left}
+.id{font-weight:800}
+/* A share drawn as a bar, with the number beside it in text ink. */
+.share{display:grid;grid-template-columns:90px 4.6em;gap:8px;align-items:center;justify-content:end}
+.share i{display:block;height:8px;border-radius:4px;background:var(--grid);overflow:hidden}
+.share i b{display:block;height:100%;background:var(--plan);border-radius:4px}
+.sum{border:1px solid var(--rule);border-radius:14px;padding:16px 18px;display:grid;gap:10px;max-width:100ch}
+.sum p{overflow-wrap:anywhere}
+.sum h3{font-size:15px;font-weight:800}
+.err{border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px;background:var(--redwash);overflow-wrap:anywhere;--red:light-dark(#b3261e,#f07067)}   /* a darker red: it sits on the wash, not on white */
+.err ul{margin:6px 0 0;padding-left:18px}
+.err b{color:var(--red)}
+.method{color:var(--slate);font-size:14px;border-top:1px solid var(--rule)}
+.method .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));gap:20px 32px}
+.method h3{font-size:15px;color:var(--ink);margin-bottom:6px}
+.method p{margin:0 0 6px}
+dialog{border:1px solid var(--rule);border-radius:16px;padding:clamp(16px,3vw,28px);background:var(--bg);color:var(--ink);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:rgba(16,20,24,.5)}
+dialog h2{margin-bottom:8px}
+dialog .field{margin-top:14px}
+dialog textarea{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:170px;resize:vertical;white-space:pre}
+dialog .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+dialog .row .gap{flex:1}
+body.drag::after{content:"Drop the file to load it";position:fixed;inset:12px;border:3px dashed var(--ink);border-radius:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);display:grid;place-items:center;font-size:22px;font-weight:800;z-index:20;pointer-events:none}
+.tip{position:fixed;z-index:30;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-width:260px}
+.tip h4{font-size:13px;font-weight:800;margin-bottom:2px}
+.framed .top-only{display:none}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.pages{margin-left:0}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 7px}.drivers tbody th{min-width:150px}.share{grid-template-columns:40px 4.6em}.cta{position:fixed;left:16px;right:16px;bottom:12px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25)}body{padding-bottom:72px}.acts .field{flex:1 1 100%}html{scroll-padding-bottom:72px}.fig{min-height:300px}}
+@media(max-width:360px){.kpi b.sm{font-size:14px;white-space:nowrap}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+.print-only{display:none}
+@media print{.noprint{display:none!important}.print-only:not([hidden]){display:block;margin:12px 16px;font-weight:600}.cta,.jump,.acts,.btn,dialog,.tip,.pages,.twin summary,.controls .bar{display:none!important}.band{padding-block:10px}.scroll{overflow:visible;border:0;max-height:none!important}table{font-size:10px}th,td{padding:3px 4px;white-space:normal}.pane,.slab,.sum{break-inside:avoid}body{padding:0}.slab,.kpi,.share b{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 27h24" stroke="var(--slate)" stroke-width="2.5" stroke-linecap="round"/><path d="M4 22C15 22 15 7 28 7" fill="none" stroke="var(--plan)" stroke-width="4" stroke-linecap="round"/></svg>Baseline <small>Monte Carlo cost and schedule risk from three-point estimates</small></div>
+  <nav class="pages" aria-label="Baseline pages"><a href="index.html">Earned value</a><a href="schedule.html">Schedule health</a><a href="risk.html" aria-current="page">Risk</a></nav>
+  <button type="button" class="btn cta" id="open-load">Load your data</button>
+</div><div class="wrap"><nav class="jump" aria-label="Sections on this page"><a href="#cost">Cost risk</a><a href="#schedule">Schedule risk</a><a href="#summary">Summary</a><a href="#method">Method and limits</a></nav></div></header>
+
+<main id="main">
+<h1 class="sr">Baseline risk: Monte Carlo cost and schedule risk</h1>
+<section class="band controls" aria-label="Simulation settings"><div class="wrap">
+  <div class="bar">
+    <fieldset class="field"><legend>Distribution</legend><div class="seg"><label><input type="radio" name="dist" value="tri" checked><span>Triangular</span></label><label><input type="radio" name="dist" value="pert"><span>PERT</span></label></div></fieldset>
+    <div class="field"><label for="rho">Correlation between estimates <output id="rho-out" for="rho"></output></label><input id="rho" type="range" min="0" max="1" step="0.05"></div>
+    <div class="field"><label for="target">Confidence to plan for</label><select id="target"></select></div>
+    <div class="field"><label for="iters">Iterations</label><input id="iters" type="number" min="1000" max="100000" step="1000" inputmode="numeric" required><p class="ferr" id="iters-err" hidden></p></div>
+    <div class="field"><label for="seed">Seed</label><div class="pair"><input id="seed" type="number" min="1" max="4294967295" step="1" inputmode="numeric" required><button type="button" class="btn ghost" id="reseed">New seed</button></div><p class="ferr" id="seed-err" hidden></p></div>
+  </div>
+  <p class="note" id="run-note"></p>
+</div></section>
+
+<p class="print-only" id="print-note" hidden></p>
+<section class="band tight" id="cost"><div class="wrap">
+  <div class="head"><h2>Cost risk</h2></div>
+  <p class="note" id="cost-notes" role="status" hidden></p>
+  <div class="hero">
+    <div class="slab" id="cost-slab"><div class="sk line"></div><div class="sk big"></div><div class="sk line"></div><div class="sk tiles"></div></div>
+    <div class="pane">
+      <h3 id="cost-fig-h">Estimate at completion across the runs</h3>
+      <p id="cost-fig-sub"></p>
+      <div class="fig"><svg id="cost-fig" role="img" tabindex="0" aria-labelledby="cost-fig-h" aria-describedby="cost-fig-sub"></svg></div>
+      <details class="twin"><summary>Show this chart as a table</summary><div class="scroll" id="cost-table" tabindex="0" role="region" aria-label="Cost percentiles"></div></details>
+    </div>
+  </div>
+  <h3 class="sub">What drives the spread</h3>
+  <div class="scroll drivers" id="cost-drivers" tabindex="0" role="region" aria-label="Cost drivers, scrolls sideways"></div>
+  <p class="note" id="cost-note"></p>
+</div></section>
+
+<section class="band tight" id="schedule"><div class="wrap">
+  <div class="head"><h2>Schedule risk</h2><div class="acts">
+    <div class="field"><label for="status">Status date</label><input id="status" type="date" required></div>
+    <div class="field"><label for="planned">Planned finish</label><input id="planned" type="date"></div>
+  </div></div>
+  <p class="note" id="sched-notes" role="status" hidden></p>
+  <div class="hero">
+    <div class="slab" id="sched-slab"><div class="sk line"></div><div class="sk big"></div><div class="sk line"></div><div class="sk tiles"></div></div>
+    <div class="pane">
+      <h3 id="sched-fig-h">Finish date across the runs</h3>
+      <p id="sched-fig-sub"></p>
+      <div class="fig"><svg id="sched-fig" role="img" tabindex="0" aria-labelledby="sched-fig-h" aria-describedby="sched-fig-sub"></svg></div>
+      <details class="twin"><summary>Show this chart as a table</summary><div class="scroll" id="sched-table" tabindex="0" role="region" aria-label="Finish date percentiles"></div></details>
+    </div>
+  </div>
+  <h3 class="sub">What drives the finish</h3>
+  <div class="scroll drivers" id="sched-drivers" tabindex="0" role="region" aria-label="Schedule drivers, scrolls sideways"></div>
+  <p class="note" id="sched-note"></p>
+</div></section>
+
+<section class="band tight" id="summary"><div class="wrap">
+  <div class="head"><h2>Summary</h2><div class="acts"><button type="button" class="btn ghost" id="copy-summary">Copy summary</button><button type="button" class="btn ghost" id="results">Download results CSV</button><button type="button" class="btn ghost top-only" id="print">Print this page</button></div></div>
+  <div class="sum" id="sum"></div>
+</div></section>
+</main>
+
+<footer class="band method" id="method"><div class="wrap">
+  <div><h3>What a run does</h3><p>Each iteration draws one value from every row's low, most likely and high estimate, then adds the costs up or runs the schedule logic forward. The page repeats this for every iteration and reads percentiles off the results. The seed starts the random number generator, and the cost and schedule runs each take their own stream from it. The same seed, settings and rows repeat a run exactly in the same browser. Another browser can differ in the last digits, because the language lets its maths functions round differently.</p></div>
+  <div><h3>Distributions</h3><p>Triangular: the low, most likely and high are the corners of a triangle. PERT: a beta distribution with the same corners, shape parameters 1 + 4(most likely − low) ÷ (high − low) and 1 + 4(high − most likely) ÷ (high − low). PERT puts less weight in the tails, so its spread is narrower for the same three numbers.</p></div>
+  <div><h3>Correlation</h3><p>One common factor ties the rows together. Each draw mixes a shared normal value, weighted by the square root of the setting, with the row's own normal value, weighted by the square root of one minus the setting. The setting is the correlation of those normal values. The rank correlation of two rows comes out close to it whatever their shapes, but the correlation of the costs or durations themselves is lower for rows skewed in opposite directions. Each row keeps its own mean and spread. At 0 the rows move independently. At 1 they all sit at the same percentile in every iteration, and their spreads add up only when the rows have the same shape. The GAO cost guide reports a default of 0.3 from the Joint Agency Cost and Schedule Risk Handbook, and the page starts there. The same setting applies to task durations.</p></div>
+  <div><h3>Percentiles and their error</h3><p>A percentile interpolates between the two nearest sorted results, as Excel's PERCENTILE.INC does. Confidence is the share of runs at or below a value. The ± beside a percentile is half the width of its 95% interval from the order statistics, which needs no assumption about the shape of the results. More iterations make it smaller.</p></div>
+  <div><h3>Drivers</h3><p>Cost: each element's share of the variance of the total, its covariance with the total ÷ the variance of the total. The shares add up to 100%. Schedule: the criticality index is the share of iterations in which a task sits on the longest path to the finish. The correlation is between the task's sampled duration and the finish, the sensitivity measure the GAO schedule guide describes.</p></div>
+  <div><h3>Limits</h3><p>Out of scope: the joint confidence of cost and schedule together, discrete risk events from a risk register, and resource calendars or resource levelling. The schedule calendar is Monday to Friday with no holidays. Durations are remaining working days from the status date, so finished work is not modelled. Contingency here is measured from the point estimate, the sum of the most likely values. The summary states only what the numbers show. It never names a cause.</p></div>
+  <div><h3>Sources</h3><p>The method follows chapter 12, risk and uncertainty analysis, of the <a href="https://www.gao.gov/products/gao-20-195g" rel="noopener noreferrer">GAO Cost Estimating and Assessment Guide</a> (GAO-20-195G), and best practice 8, schedule risk analysis, of the <a href="https://www.gao.gov/products/gao-16-89g" rel="noopener noreferrer">GAO Schedule Assessment Guide</a> (GAO-16-89G). Neither guide names one confidence level as the right one to budget to. Check the guides themselves before you quote them in a formal review.</p></div>
+  <div><h3>Privacy and work data</h3><p>Runs entirely in this browser tab. Nothing is uploaded. The page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests. To check, view the page source and find the Content-Security-Policy line near the top, or disconnect from the network and reload: it still works. Data is held in memory and is gone when the tab closes.</p><p>Program cost and schedule data are often proprietary, controlled unclassified or export-controlled. Your employer's rules decide where they may be loaded, so get approval before using real program data. The Dunlin-2 sample is invented.</p></div>
+</div></footer>
+
+<dialog id="load" aria-labelledby="load-h">
+  <h2 id="load-h">Load your data</h2>
+  <p>Paste rows from Excel or a CSV file, or choose a file. Use one row per cost element or per task, with the header row first. Runs entirely in this browser tab. Nothing is uploaded.</p>
+  <fieldset class="field"><legend>The rows hold</legend><div class="seg"><label><input type="radio" name="kind" value="cost" checked><span>Cost estimates</span></label><label><input type="radio" name="kind" value="schedule"><span>Schedule durations</span></label></div></fieldset>
+  <div class="field"><label for="paste">Rows, with the header row first</label><textarea id="paste" rows="9" spellcheck="false" autocomplete="off"></textarea></div>
+  <div class="err" id="load-err" role="alert" hidden></div>
+  <p class="note" id="load-help"></p>
+  <p class="note">Not sure of the layout? <button type="button" class="link" id="tpl">Put the template in the box</button><span class="top-only"> or <button type="button" class="link" id="dl-tpl">download it as a CSV</button></span>. You can also drop a file anywhere on the page.</p>
+  <div class="row"><button type="button" class="btn ghost" id="pick">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden><button type="button" class="btn ghost" id="use-sample">Load the samples</button><span class="gap"></span><button type="button" class="btn ghost" id="cancel">Cancel</button><button type="button" class="btn" id="run">Run the simulation</button></div>
+</dialog>
+<dialog id="out" aria-labelledby="out-h">
+  <h2 id="out-h">Copy this text</h2>
+  <p>This browser did not allow the page to copy for you. Select the text and copy it.</p>
+  <div class="field"><label for="out-text">Text to copy</label><textarea id="out-text" rows="12" readonly spellcheck="false"></textarea></div>
+  <div class="row"><span class="gap"></span><button type="button" class="btn" id="out-close">Close</button></div>
+</dialog>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<p class="sr" id="say" role="status" aria-live="polite"></p>
+
+<script type="text/plain" id="cost-sample">
+wbs,name,actual,low,most_likely,high,budget,eac
+1.1.1,Requirements and architecture,2352225,0,0,0,2400000,2352225
+1.1.2,Verification planning,747545,980000,1060000,1300000,1800000,1798000
+1.2.1,Primary structure design,3181007,0,0,40000,3000000,3181007
+1.2.2,Structure fabrication,1255192,3400000,3650000,4400000,4800000,4825000
+1.3.1,Propulsion design,2711649,0,0,0,2600000,2711649
+1.3.2,Valve and thruster procurement,3574100,1900000,2100000,3300000,5600000,5596000
+1.4.1,Avionics design,5816831,350000,450000,800000,4800000,4976000
+1.4.2,Avionics hardware,2040837,4400000,4900000,6900000,6000000,6019000
+1.5.1,Flight software build 1,3775167,50000,80000,200000,4000000,3824000
+1.5.2,Flight software build 2,207323,3100000,3400000,4300000,3600000,3601000
+1.6.1,Integration planning and ground support equipment,1953315,600000,750000,1100000,2200000,2200000
+1.6.2,"Assembly, integration and test",0,3400000,3900000,5800000,3800000,3800000
+1.7.1,Program management,1577756,1850000,1950000,2300000,3400000,3419000
+1.7.2,Travel and other direct costs,177600,200000,220000,270000,400000,394000
+</script>
+<script type="text/plain" id="schedule-sample">
+id,name,low,most_likely,high,predecessors
+A10,Procure electronic parts,15,20,35,
+A11,Build the flight computer,35,40,55,A10
+A12,Build and test the power distribution unit,40,44,60,"A11SS+10d, A10"
+A13,Test the flight computer,18,20,30,A11FS-5d
+A15,Order harness connectors,8,10,15,
+A14,Fabricate the flight harness,35,40,50,A15FS+10d
+A16,Deliver avionics to integration,4,5,8,"A12, A13, A14"
+S20,Procure structure panels and fittings,10,14,25,
+S21,Machine and assemble the primary structure,35,40,55,S20
+S22,Static load test of the structure,12,15,22,S21FS-3d
+S23,Build the deployment mechanism,22,26,35,
+S24,Life test the deployment mechanism,25,30,45,S23FS+5d
+S25,Lay up the solar arrays,40,44,60,S24
+P30,Valve subcontract: finish building and qualifying the valves,25,29,60,
+P31,Assemble the propulsion module,26,30,40,P30
+P32,Proof and leak test the propulsion module,12,15,25,P31
+P33,Deliver the propulsion module to integration,4,5,7,P32
+F40,Build 3: fault protection and payload modes,35,39,60,
+F41,Hardware-in-the-loop testing,40,44,65,"F40, A13SS"
+F42,Software qualification test,35,40,55,F41
+F43,Write the software user manual,12,15,20,F40FF+5d
+I50,Write integration procedures,12,14,20,
+I51,Build and proof ground support equipment,40,44,55,I50
+I52,Integrate structure and propulsion,18,20,30,"S22, P33, I51"
+I53,Integrate avionics and harness,26,30,42,"I52, A16"
+I54,Install solar arrays and mechanisms,18,20,28,"I53, S25"
+I55,Load flight software and run the functional test,18,20,28,"I54, F42"
+I56,Vibration and shock test,13,15,25,I55
+I57,Thermal vacuum test,26,30,50,I56
+I58,Keep the clean room on standby for thermal vacuum,35,40,45,I57SF
+I59,Electromagnetic compatibility test,12,15,22,I57
+I60,Post-test functional check and mass properties,13,15,22,I59
+I61,Close out the verification matrix,12,15,20,I60FF
+I62,Prepare the shipping container and logistics,18,20,25,I57SS+25d
+I63,Pack the spacecraft for shipment,12,15,20,"I60, I62"
+I64,Transport to the launch site,9,10,14,I63
+M99,Ship to launch site,0,0,0,"I64, I61"
+</script>
+<script type="text/plain" id="cost-template">
+wbs,name,actual,low,most_likely,high,budget,eac
+1.1,Design,1200000,300000,400000,650000,1500000,1600000
+1.2,Build,250000,1800000,2000000,2900000,2200000,2250000
+1.3,Test,0,500000,600000,900000,600000,600000
+</script>
+<script type="text/plain" id="schedule-template">
+id,name,low,most_likely,high,predecessors
+1,Finish the design,8,10,15,
+2,Order parts,10,15,25,1
+3,Build the prototype,15,20,30,"1, 2SS+5d"
+4,Test the prototype,8,10,18,3FS+2d
+5,Write the test report,4,5,8,4FF+3d
+6,Design review,0,0,0,"4, 5"
+</script>
+<script id="core">
+'use strict';
+/* Baseline risk. Pure functions, no DOM: read three-point estimates, then run seeded Monte Carlo simulations of cost and schedule.
+   Dates are whole day numbers (days since 1 Jan 1970, UTC). Durations are working days. Calendar: Monday to Friday, no holidays. */
+const RK = (() => {
+  const DAY = 864e5, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const blank = s => /^(|na|n\/a|none|null|-|–|—)$/i.test(String(s ?? '').trim());
+  const plural = (n, one, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+  // Working days, as schedule.html counts them. Day 0 was a Thursday. wi(n) counts the working days before day n.
+  const wi = n => Math.floor(n / 7) * 5 + [0, 1, 2, 2, 2, 3, 4][((n % 7) + 7) % 7];
+  const dayOf = i => Math.floor(i / 5) * 7 + [0, 1, 4, 5, 6][((i % 5) + 5) % 5];
+  const fmt = n => { const d = new Date(n * DAY); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  const iso = n => new Date(n * DAY).toISOString().slice(0, 10);
+  const date = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? '').trim()); return m ? Date.UTC(+m[1], m[2] - 1, +m[3]) / DAY : null; };   // the date inputs give ISO text
+  // A run's finish is a working-day count from the status date, exclusive: the morning after the last day of work.
+  // Work starts on the first working day after the status date, and no finish is earlier than the status date itself.
+  const finishDay = (status, x) => Math.max(status, dayOf(Math.ceil(wi(status + 1) + x - 1e-9) - 1));
+  const offset = (status, day) => wi(day + 1) - wi(status + 1);   // finishing on this day = this many working days of work after the status date
+
+  function table(text) {   // CSV or tab-separated -> [{n: record number (1 = header), cells}], blank records dropped
+    text = String(text ?? '').replace(/^﻿/, '');
+    const delim = (text.match(/[^\r\n]*\S[^\r\n]*/) || [''])[0].includes('\t') ? '\t' : ',';
+    const out = []; let cells = [], cell = '', quoted = false, n = 1;
+    const end = () => { cells.push(cell); if (cells.some(c => c.trim() !== '')) out.push({n, cells}); cells = []; cell = ''; n++; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else if (c === '"' && cell === '') quoted = true;
+      else if (c === delim) { cells.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; end(); }
+      else cell += c;
+    }
+    if (cell !== '' || cells.length) end();
+    return out;
+  }
+  // A comma only separates thousands, as index.html reads it: "1,500" is 1500, while "1,5", "1.234,50" and "1,0,0" are refused, not misread.
+  const thousands = s => !s.includes(',') || /^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(s);
+  // A space between digits also only separates thousands, in amounts and durations alike: "1 250 000" is read, "1 5" is two numbers and is refused.
+  const spaced = s => !/\d\s+\d/.test(s) || /^\D*\d{1,3}(\s+\d{3})+(\.\d*)?\D*$/.test(s);
+  function num(v) {   // "$1,234", "(12)" -> number; blank -> null; unreadable -> NaN
+    let s = String(v ?? '').trim().replace(/−/g, '-');
+    if (blank(s)) return null;
+    const neg = /^\(.*\)$/.test(s);
+    if (!spaced(s)) return NaN;
+    s = s.replace(/[$()\s]/g, '');
+    if (!thousands(s)) return NaN;
+    s = s.replace(/,/g, '');
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? (neg ? -1 : 1) * Number(s) : NaN;
+  }
+  const UNIT = {d: 1, w: 5, h: 1 / 8, m: 20};
+  function days(v) {   // "12", "12d", "12 days", "3w", "40h" -> working days
+    const s = String(v ?? '').trim().toLowerCase().replace(/−/g, '-');
+    if (blank(s)) return null;
+    if (!spaced(s)) return NaN;
+    // Elapsed units ("10ed") are refused: the calendar here counts working days only.
+    const m = s.replace(/(\d)\s+(?=\d)/g, '$1').match(/^([-+]?(?:\d[\d,]*\.?\d*|\.\d+))\s*(d|dy|dys|day|days|w|wk|wks|week|weeks|h|hr|hrs|hour|hours|mo|mon|mons|month|months)?\s*\??$/);
+    return m && thousands(m[1]) ? Number(m[1].replace(/,/g, '')) * UNIT[(m[2] || 'd')[0]] : NaN;
+  }
+  function links(v) {   // "12FS+5d, 14SS, 20FF-2d, 31" -> [{id, type, lag, raw}]; lag is NaN when unreadable. Same syntax as schedule.html.
+    const s = String(v ?? '').trim();
+    if (blank(s)) return [];
+    return s.split(/[,;]/).map(x => x.trim()).filter(Boolean).map(raw => {
+      const m = raw.match(/^(.+?)\s*:?\s*(?:(FS|SS|FF|SF)\s*(?:([-+−])?\s*(\d[\d.,]*\s*[a-z%]*\s*\??))?)?$/i);
+      return {id: m[1].trim(), type: (m[2] || 'FS').toUpperCase(), lag: m[4] ? days(m[4]) * (m[3] && m[3] !== '+' ? -1 : 1) : 0, raw};
+    });
+  }
+
+  const ALIAS = {
+    wbs: ['wbs', 'wbsid', 'wbscode', 'wbselement'],
+    id: ['id', 'taskid', 'activityid', 'uniqueid', 'uid'],
+    name: ['name', 'elementname', 'taskname', 'activityname', 'description', 'title'],
+    actual: ['actual', 'actualcost', 'actualcosttodate', 'actualtodate', 'acwp'],
+    low: ['low', 'min', 'minimum', 'optimistic', 'bestcase'],
+    ml: ['mostlikely', 'ml', 'likely', 'mode'],
+    high: ['high', 'max', 'maximum', 'pessimistic', 'worstcase'],
+    budget: ['budget', 'bac', 'budgetatcompletion'],
+    eac: ['eac', 'reportedeac', 'estimateatcompletion'],
+    predecessors: ['predecessordetails', 'predecessors', 'predecessor', 'preds'],
+  };
+  // Total, Grand total, Sub-total, "TOTAL:", "Total 1.1" and "1.1 Total": the pattern index.html uses.
+  const TOTAL = /^(?:(?:grand\s+)?(?:sub[\s-]*)?totals?(?:[:\s]+[\d.]+)?|[\d.]+\s+(?:sub[\s-]*)?totals?)\s*:?$/i;
+  const WORD = /\btotals?\b/i;   // "Program total", "Total program cost": a total only when its figures tie, so "Total station survey" stays an element
+  const ties = (a, s) => Math.abs(a - s) <= Math.max(1, 0.001 * Math.abs(s));   // within one dollar or 0.1%
+  const sum = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
+  const n2 = x => x.toLocaleString('en-US', {maximumFractionDigits: 2});
+  const under = (id, xs, k) => id ? xs.filter(o => o[k].startsWith(id + '.')) : [];   // rows whose id this id is the dotted start of: 1 of 1.1
+  const rowsOf = xs => `row${xs.length > 1 ? 's' : ''} ${xs.map(x => x.row).join(', ')}`;
+  const ids = (xs, k) => xs.slice(0, 5).map(x => x[k]).join(', ') + (xs.length > 5 ? ` and ${xs.length - 5} more` : '');
+  const NEED = {cost: ['wbs', 'actual', 'low', 'ml', 'high'], schedule: ['id', 'low', 'ml', 'high']};
+  const SHOW = {wbs: 'wbs', id: 'id', actual: 'actual', low: 'low', ml: 'most_likely', high: 'high'};
+  const columns = rows => { const head = rows[0].cells.map(norm), col = {}; for (const k in ALIAS) { const i = ALIAS[k].map(a => head.indexOf(a)).find(i => i >= 0); if (i >= 0) col[k] = i; } return col; };
+  function kind(text) {   // 'cost', 'schedule' or null, judged on the header row
+    const rows = table(text);
+    if (!rows.length) return null;
+    const col = columns(rows);
+    const full = k => NEED[k].every(c => col[c] != null);
+    return full('cost') ? 'cost' : full('schedule') ? 'schedule' : col.wbs != null || col.actual != null ? 'cost' : col.id != null || col.predecessors != null ? 'schedule' : null;
+  }
+
+  function reader(text, what) {   // shared start of both parsers: the header, and helpers that name row and column in every error
+    const rows = table(text), errors = [];
+    const stop = msg => ({errors: [{msg}]});
+    if (rows.length < 2) return stop(rows.length ? 'Only a header row was found. Add at least one row under it.' : 'Nothing to read. Paste the header row and your rows, or choose a file.');
+    const col = columns(rows), missing = NEED[what].filter(k => col[k] == null);
+    const other = what === 'cost' ? 'schedule' : 'cost', NOUN = {cost: 'Cost estimates', schedule: 'Schedule durations'};
+    if (missing.length) return stop(`No ${missing.map(k => SHOW[k]).join(', ')} column found. The header row needs ${NEED[what].map(k => SHOW[k]).join(', ')}.`
+      + (NEED[other].every(k => col[k] != null) ? ` These rows have the columns of ${NOUN[other].toLowerCase()}: choose "${NOUN[other]}" under "The rows hold" and run again.` : ''));
+    const label = k => rows[0].cells[col[k]].trim(), get = (r, k) => col[k] == null ? '' : String(r.cells[col[k]] ?? '').trim();
+    // A row whose id or name reads as a total, by the earned value page's pattern. The parsers decide on its figures or links whether it goes.
+    const strict = r => TOTAL.test(get(r, what === 'cost' ? 'wbs' : 'id')) || TOTAL.test(get(r, 'name'));
+    const bad = (r, k, msg) => { errors.push({row: r.n, col: label(k), msg}); return NaN; };
+    const value = (r, k, fn, hint, ifBlank) => {   // a number that must be there, readable and not negative
+      const raw = get(r, k), v = fn(raw);
+      return v == null ? (ifBlank !== undefined ? ifBlank : bad(r, k, 'is blank. Fill it in.')) : Number.isNaN(v) ? bad(r, k, `"${raw}" is not ${hint}`)
+        : v < 0 ? bad(r, k, `${raw} is negative. Values cannot be below zero.`) : v;
+    };
+    const three = (r, fn, hint) => {
+      const low = value(r, 'low', fn, hint), ml = value(r, 'ml', fn, hint), high = value(r, 'high', fn, hint);
+      if (low > ml) bad(r, 'low', `The low value ${get(r, 'low')} is above the most likely value ${get(r, 'ml')}.`);
+      if (ml > high) bad(r, 'ml', `The most likely value ${get(r, 'ml')} is above the high value ${get(r, 'high')}.`);
+      return {low, ml, high};
+    };
+    const unique = (r, k, seen, noun) => {
+      const v = get(r, k);
+      if (!v) return bad(r, k, `This row has no ${noun}. Give it one or delete the row.`), null;
+      if (seen.has(v)) return bad(r, k, `${v} is already used on row ${seen.get(v)}. Each row needs its own ${noun}.`), null;
+      seen.set(v, r.n); return v;
+    };
+    const done = (key, list, notes) => {   // errors in row order, and the notes beside them, so a refusal also says which rows were set aside
+      if (!errors.length && !list.length) errors.push({msg: 'Every row is a total or a rollup of other rows. Paste one row for each element or task.'});
+      errors.sort((a, b) => (a.row ?? 0) - (b.row ?? 0));
+      return {[key]: list.map(({r, ...x}) => x), errors, notes};
+    };
+    return {rows: rows.slice(1), col, label, get, bad, value, three, unique, errors, strict, done};
+  }
+
+  const AMOUNT = 'an amount. Use digits, with a point for decimals: for example 12500.50 or $1,250,000. A comma only separates thousands.';
+  const DURATION = 'a duration in working days. Use digits, with a point for decimals: for example 12, 2.5d or 3w. Elapsed units such as 10ed are not read.';
+  function parseCost(text) {   // -> {items: [{row, wbs, name, actual, low, ml, high, budget?, eac?}], errors: [{row, col, msg}]}
+    const c = reader(text, 'cost');
+    if (!c.rows) return {items: [], errors: c.errors, notes: []};
+    const all = c.rows.map(r => {
+      const e = {r, row: r.n, wbs: c.get(r, 'wbs'), name: c.get(r, 'name'), actual: c.value(r, 'actual', num, AMOUNT, 0), ...c.three(r, num, AMOUNT)};   // a blank actual is a new element: 0
+      for (const k of ['budget', 'eac']) if (c.col[k] != null) e[k] = c.value(r, k, num, AMOUNT);
+      return e;
+    });
+    const out = new Set(), notes = [], judged = !c.errors.length;   // rows with unreadable figures are not judged as rollups or totals
+    if (judged) {
+      // A rollup: its WBS id is the dotted start of other ids, and its low, most likely and high each equal the sum of the lowest rows under it.
+      const rolled = [];
+      for (const e of all) {
+        const kids = under(e.wbs, all, 'wbs'), leaves = kids.filter(o => !under(o.wbs, all, 'wbs').length);
+        if (!kids.length) continue;
+        if (['low', 'ml', 'high'].every(k => ties(e[k], sum(leaves, k)))) { rolled.push(e); out.add(e); }
+        else out.add(e), c.bad(e.r, 'ml', `WBS ${e.wbs} has rows under it (${ids(kids, 'wbs')}) but is not their sum: its most likely value is ${n2(e.ml)}, the rows under it add up to ${n2(sum(leaves, 'ml'))}. If the row is a rollup, remove it. If it is an element of its own, give it a WBS id that does not start another id.`);
+      }
+      if (rolled.length) notes.push(`Left out ${plural(rolled.length, 'rollup row')} (${rowsOf(rolled)}): each is the sum of the rows under it, so counted as an element it would double the figures.`);
+      // A total: its id or name reads as one, and its most likely value equals the sum of the other kept rows,
+      // or of the kept rows since the total before it (a subtotal).
+      const cand = all.filter(e => !out.has(e) && (c.strict(e.r) || WORD.test(e.name))), totals = [], plain = new Set();
+      const open = () => cand.filter(e => !out.has(e) && !plain.has(e));
+      const sums = e => {
+        const o = open(), kept = all.filter(x => !out.has(x) && !o.includes(x)), prev = Math.max(0, ...o.concat(totals).map(x => x.row).filter(n => n < e.row));
+        return {all: sum(kept, 'ml'), seg: kept.filter(x => x.row > prev && x.row < e.row), prev};
+      };
+      const tie = e => { const s = sums(e); return ties(e.ml, s.all) || (s.seg.length > 0 && ties(e.ml, sum(s.seg, 'ml'))); };
+      const pass = () => { for (let e; (e = open().find(tie));) { totals.push(e); out.add(e); } };
+      pass();
+      for (const e of open()) if (!c.strict(e.r)) plain.add(e);   // only contains the word and does not tie: an ordinary element
+      pass();
+      for (const e of open()) {
+        const s = sums(e), seg = s.prev && s.seg.length ? ` or of the rows since the total on row ${s.prev} (${n2(sum(s.seg, 'ml'))})` : '';
+        c.bad(e.r, 'ml', `This row reads as a total, but its most likely value ${n2(e.ml)} is not the sum of the other rows (${n2(s.all)})${seg}. If it is a total, remove the row. If it is an element of its own, rename it so it does not read as a total.`);
+      }
+      if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals.sort((a, b) => a.row - b.row))}): counted as an element, a total would double the figures.`);
+    }
+    const seen = new Map(), items = all.filter(e => !out.has(e) && !(!judged && c.strict(e.r)) && c.unique(e.r, 'wbs', seen, 'WBS') != null);
+    return c.done('items', items, notes);
+  }
+
+  function parseSchedule(text) {   // -> {tasks: [{row, id, name, low, ml, high, preds: [{id, type, lag}]}], errors}
+    const c = reader(text, 'schedule');
+    if (!c.rows) return {tasks: [], errors: c.errors, notes: []};
+    const all = c.rows.map(r => {
+      const t = {r, row: r.n, id: c.get(r, 'id'), name: c.get(r, 'name'), ...c.three(r, days, DURATION), preds: links(c.get(r, 'predecessors'))};
+      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(r, 'predecessors', `A lag in "${c.get(r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
+      return t;
+    });
+    const by = new Map(), raws = new Map();
+    for (const t of all) if (t.id && !by.has(t.id)) by.set(t.id, t);
+    for (const t of all) {
+      raws.set(t, t.preds.map(p => p.raw));
+      // As in schedule.html: an id that itself ends in FS or SS wins, and "1+3d" is finish-to-start with a lag when 1 is a task.
+      t.preds = t.preds.map(p => {
+        if (by.has(p.raw)) return {id: p.raw, type: 'FS', lag: 0};
+        const m = by.has(p.id) ? null : p.raw.match(/^(.+?)\s*([-+−])\s*(\d[\d.,]*\s*[a-z]*\s*\??)$/i);
+        const lag = m && by.has(m[1]) && (m[2] === '+' || /[a-z]/i.test(m[3])) ? days(m[3]) : NaN;
+        return Number.isNaN(lag) ? {id: p.id, type: p.type, lag: p.lag} : {id: m[1], type: 'FS', lag: m[2] === '+' ? lag : -lag};
+      });
+    }
+    // A row is linked when it has predecessors or another row names it as one. A linked row is a task, whatever it is called.
+    const named = new Set(all.flatMap(t => t.preds.map(p => p.id))), linked = t => t.preds.length > 0 || named.has(t.id);
+    const out = new Set(), summ = [], totals = [], notes = [];
+    for (const t of all) {
+      const kids = under(t.id, all, 'id');
+      if (kids.length && linked(t)) out.add(t), c.bad(t.r, 'id', `Task ${t.id} reads as a summary of the rows under it (${ids(kids, 'id')}), but it carries links. Move its links to the tasks under it, or remove the row.`);
+      else if (kids.length) out.add(t), summ.push(t);
+      else if (c.strict(t.r) && !linked(t)) out.add(t), totals.push(t);
+    }
+    if (summ.length) notes.push(`Left out ${plural(summ.length, 'summary row')} (${rowsOf(summ)}): each sums the rows under it, so counted as a task it would double the work.`);
+    if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as a task, a total would double the figures.`);
+    const seen = new Map(), tasks = all.filter(t => !out.has(t) && c.unique(t.r, 'id', seen, 'id') != null);
+    for (const t of tasks) {
+      const raw = raws.get(t);
+      t.preds.forEach((p, i) => {
+        if (p.id === t.id) return c.bad(t.r, 'predecessors', `Task ${t.id} lists itself as a predecessor.`);
+        if (by.has(p.id)) return;   // rows left out are unlinked, so a named row is in the file: kept, or refused on its own row
+        // "1FS+1,5d" splits into 1FS+1 and 5d; "1+2ed" carries an elapsed unit. Say so, rather than call the piece a missing task.
+        const comma = i > 0 && /[-+−]\s*\d+$/.test(raw[i - 1]) && /^\d+\s*[a-z]*$/i.test(raw[i]), elapsed = /[-+−]\s*\d[\d.,]*\s*e[a-z]*\s*\??$/i.test(raw[i]);
+        c.bad(t.r, 'predecessors', comma || elapsed
+          ? `"${comma ? `${raw[i - 1]},${raw[i]}` : raw[i]}" is not a link the page can read. Links are separated by commas, a decimal lag takes a point, such as 1FS+1.5d, and elapsed units such as 2ed are not read.`
+          : `Predecessor ${p.id} is not a task in the file. Add it or remove the link.`);
+      });
+    }
+    if (!c.errors.length && tasks.length) {
+      const g = network(tasks);
+      if (g.cycle) c.bad({n: g.cycle[0].row}, 'predecessors',
+        `Tasks ${g.cycle.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop: each waits on another. Break the loop.`);
+    }
+    return c.done('tasks', tasks, notes);
+  }
+
+  // ---- Logic network: task indices in logic order, and each task's links as {j: predecessor index, s: from its start, f: to our finish, lag}
+  function network(tasks) {
+    const at = new Map(tasks.map((t, i) => [t.id, i]));
+    const pre = tasks.map(t => t.preds.filter(p => at.has(p.id)).map(p => ({j: at.get(p.id), s: p.type[0] === 'S', f: p.type[1] === 'F', lag: p.lag})));
+    const waits = pre.map(p => p.length), out = tasks.map(() => []);
+    pre.forEach((ps, i) => ps.forEach(p => out[p.j].push(i)));
+    const ord = [];
+    waits.forEach((w, i) => { if (!w) ord.push(i); });
+    for (let k = 0; k < ord.length; k++) for (const s of out[ord[k]]) if (!--waits[s]) ord.push(s);
+    if (ord.length === tasks.length) return {ord, pre};
+    // What is left is the loop and everything downstream of it. Peel off tasks nothing left depends on, until only the loop remains.
+    const left = new Set(waits.map((w, i) => w > 0 ? i : -1).filter(i => i >= 0));
+    for (let peeled = true; peeled;) { peeled = false; for (const i of [...left].reverse()) if (!out[i].some(s => left.has(s))) { left.delete(i); peeled = true; } }
+    return {cycle: [...left].map(i => tasks[i])};
+  }
+  // Earliest start and finish of every task, in working days after the status date. No task starts before the status date.
+  // FS: start >= pred finish + lag. SS: start >= pred start + lag. FF: finish >= pred finish + lag. SF: finish >= pred start + lag.
+  function forward(net, d, es = new Float64Array(d.length), ef = new Float64Array(d.length)) {
+    for (const i of net.ord) {
+      let s = 0;
+      for (const p of net.pre[i]) { const v = (p.s ? es[p.j] : ef[p.j]) + p.lag - (p.f ? d[i] : 0); if (v > s) s = v; }
+      es[i] = s; ef[i] = s + d[i];
+    }
+    return {es, ef};
+  }
+
+  // ---- Random numbers. mulberry32: small, fast, and the same sequence for the same seed in every browser.
+  const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const normal = u => () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());   // Box-Muller, one value per call
+  function Phi(z) {   // standard normal CDF; Abramowitz and Stegun 26.2.17, error under 7.5e-8
+    const t = 1 / (1 + 0.2316419 * Math.abs(z)), y = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI)
+      * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z > 0 ? 1 - y : y;
+  }
+  // Inverse CDF of one estimate: u in (0, 1) -> a value between low and high.
+  function quantile(a, m, b, dist) {
+    if (!(b > a)) return () => a;
+    if (dist !== 'pert') {
+      const c = (m - a) / (b - a);
+      return u => u < c ? a + Math.sqrt(u * (b - a) * (m - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - m));
+    }
+    // PERT is a beta with no closed-form inverse: tabulate its CDF (trapezoid rule, 4096 steps) and interpolate.
+    const al = 1 + 4 * (m - a) / (b - a), be = 1 + 4 * (b - m) / (b - a), K = 4096, c = new Float64Array(K + 1);
+    const f = x => Math.pow(x, al - 1) * Math.pow(1 - x, be - 1);
+    let prev = f(0);
+    for (let i = 1; i <= K; i++) { const cur = f(i / K); c[i] = c[i - 1] + (prev + cur) / 2; prev = cur; }
+    for (let i = 1; i <= K; i++) c[i] /= c[K];
+    return u => {
+      let lo = 0, hi = K;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid] <= u) lo = mid; else hi = mid; }
+      return a + (b - a) * (lo + (c[hi] > c[lo] ? (u - c[lo]) / (c[hi] - c[lo]) : 0)) / K;
+    };
+  }
+  // One iteration's draws for every row, tied by one common normal factor: z = sqrt(rho) Z0 + sqrt(1 - rho) e, u = Phi(z).
+  // Each run draws from its own stream, derived from the seed, so the cost run and the schedule run each repeat on their own.
+  const stream = (seed, k) => Math.floor(rng((seed ^ Math.imul(k, 0x9E3779B9)) >>> 0)() * 4294967296);
+  function correlated(rows, seed, rho, dist) {
+    const g = normal(rng(seed)), inv = rows.map(r => quantile(r.low, r.ml, r.high, dist)), a = Math.sqrt(rho), b = Math.sqrt(1 - rho);
+    return x => { const z0 = g(); for (let j = 0; j < inv.length; j++) x[j] = inv[j](Phi(a * z0 + b * g())); return x; };
+  }
+
+  // ---- Statistics on sorted results
+  const pct = (s, p) => { const h = (s.length - 1) * p, i = Math.floor(h); return i + 1 < s.length ? s[i] + (h - i) * (s[i + 1] - s[i]) : s[i]; };   // Excel PERCENTILE.INC
+  const conf = (s, v) => { let lo = 0, hi = s.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] <= v) lo = m + 1; else hi = m; } return lo / s.length; };   // share at or below v
+  function band(s, p) {   // 95% interval for the p-th percentile from the order statistics: ranks n p -/+ 1.96 sqrt(n p (1 - p))
+    const n = s.length, w = 1.96 * Math.sqrt(n * p * (1 - p)), at = k => s[Math.min(n, Math.max(1, k)) - 1];
+    const lo = at(Math.floor(n * p - w)), hi = at(Math.ceil(n * p + w));
+    return {lo, hi, half: (hi - lo) / 2};
+  }
+
+  const OPT = o => ({n: 1e4, seed: 20261, rho: 0.3, dist: 'tri', ...o});
+  function simCost(items, opt) {   // -> {tot: sorted totals, mean, sd, point, base, items: [{e, mean, sd, share}]}
+    const {n, seed, rho, dist} = OPT(opt), k = items.length, x = new Float64Array(k), tot = new Float64Array(n);
+    const sx = new Float64Array(k), sxx = new Float64Array(k), sxt = new Float64Array(k), fill = correlated(items, stream(seed, 1), rho, dist);
+    const base = items.reduce((a, e) => a + e.actual, 0), ml = items.reduce((a, e) => a + e.ml, 0);
+    let st = 0, stt = 0;
+    for (let i = 0; i < n; i++) {
+      fill(x);
+      let t = 0;
+      for (let j = 0; j < k; j++) { x[j] -= items[j].ml; t += x[j]; }   // sums run on the change from the most likely, so no precision is lost
+      tot[i] = base + ml + t; st += t; stt += t * t;
+      for (let j = 0; j < k; j++) { sx[j] += x[j]; sxx[j] += x[j] * x[j]; sxt[j] += x[j] * t; }
+    }
+    tot.sort();
+    const mt = st / n, vt = Math.max(0, stt / n - mt * mt);
+    return {n, seed, rho, dist, tot, mean: base + ml + mt, sd: Math.sqrt(vt), point: base + ml, base,
+      items: items.map((e, j) => { const m = sx[j] / n; return {e, mean: e.actual + e.ml + m, sd: Math.sqrt(Math.max(0, sxx[j] / n - m * m)), share: vt > 0 ? (sxt[j] / n - m * mt) / vt : 0}; })};
+  }
+
+  const EPS = 1e-9;
+  function simSchedule(tasks, opt) {   // -> {fin: sorted finishes (working days after the status date), mean, sd, det, tasks: [{t, ci, sens}]}
+    const {n, seed, rho, dist} = OPT(opt), net = network(tasks), k = tasks.length;
+    if (net.cycle) throw new Error('The logic loops.');
+    const d = new Float64Array(k), es = new Float64Array(k), ef = new Float64Array(k), fin = new Float64Array(n), fill = correlated(tasks, stream(seed, 2), rho, dist);
+    const crit = new Float64Array(k), seen = new Int32Array(k), sd = new Float64Array(k), sdd = new Float64Array(k), sdf = new Float64Array(k), stack = [];
+    let sf = 0, sff = 0;
+    for (let it = 1; it <= n; it++) {
+      fill(d); forward(net, d, es, ef);
+      let F = 0;
+      for (let j = 0; j < k; j++) if (ef[j] > F) F = ef[j];
+      // The longest path: from every task that finishes last, walk back through the links that set each start.
+      for (let j = 0; j < k; j++) if (ef[j] >= F - EPS) { seen[j] = it; stack.push(j); }
+      while (stack.length) {
+        const i = stack.pop(); crit[i]++;
+        for (const p of net.pre[i]) if (seen[p.j] !== it && (p.s ? es[p.j] : ef[p.j]) + p.lag - (p.f ? d[i] : 0) >= es[i] - EPS) { seen[p.j] = it; stack.push(p.j); }
+      }
+      fin[it - 1] = F; sf += F; sff += F * F;
+      for (let j = 0; j < k; j++) { sd[j] += d[j]; sdd[j] += d[j] * d[j]; sdf[j] += d[j] * F; }
+    }
+    fin.sort();
+    const mF = sf / n, vF = Math.max(0, sff / n - mF * mF), det = Math.max(0, ...forward(net, Float64Array.from(tasks, t => t.ml)).ef);
+    const sens = j => { const m = sd[j] / n, v = sdd[j] / n - m * m; return v > 1e-12 && vF > 1e-12 ? (sdf[j] / n - m * mF) / Math.sqrt(v * vF) : 0; };
+    return {n, seed, rho, dist, fin, mean: mF, sd: Math.sqrt(vF), det, tasks: tasks.map((t, j) => ({t, ci: crit[j] / n, sens: sens(j)}))};
+  }
+
+  // ---- Views: the figures the page, the summary and the CSV all read
+  const PS = [0.1, 0.5, 0.7, 0.8, 0.9];
+  function costView(r, target) {
+    const q = p => ({p, v: pct(r.tot, p), err: band(r.tot, p).half}), sum = k => r.items.length && k in r.items[0].e ? r.items.reduce((a, x) => a + x.e[k], 0) : null;
+    const budget = sum('budget'), eac = sum('eac'), at = q(target);
+    return {r, target, at, ps: PS.map(q), err: Math.max(...PS.map(p => band(r.tot, p).half)), point: r.point, pointConf: conf(r.tot, r.point),
+      budget, budgetConf: budget == null ? null : conf(r.tot, budget), eac, eacConf: eac == null ? null : conf(r.tot, eac), contingency: at.v - r.point,
+      drivers: [...r.items].sort((a, b) => b.share - a.share)};
+  }
+  function scheduleView(r, status, planned, target) {
+    const q = p => { const v = pct(r.fin, p); return {p, v, day: finishDay(status, v), err: band(r.fin, p).half}; };
+    const by = day => conf(r.fin, offset(status, day) + EPS), at = q(target), detDay = finishDay(status, r.det);
+    return {r, target, status, at, ps: PS.map(q), err: Math.max(...PS.map(p => band(r.fin, p).half)), detDay, detConf: by(detDay),
+      planned, plannedPast: planned != null && planned < status, plannedConf: planned == null ? null : planned < status ? 0 : by(planned), contingency: wi(at.day) - wi(detDay),
+      crit: [...r.tasks].sort((a, b) => b.ci - a.ci || b.sens - a.sens), drivers: [...r.tasks].sort((a, b) => b.sens - a.sens)};
+  }
+
+  // ---- Words drafted from the numbers only. They state where a value sits; they never give a reason for it.
+  const money = v => (v < 0 ? '−' : '') + new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2}).format(Math.abs(v));
+  const share = x => x <= 0 ? '0%' : x >= 1 ? '100%' : x < 0.005 ? 'under 1%' : x > 0.995 ? 'over 99%' : `${Math.round(x * 100)}%`;
+  const P = p => `P${Math.round(p * 100)}`;
+  const DIST = {tri: 'triangular', pert: 'PERT'};
+  const elem = d => `${d.e.wbs}${d.e.name ? ` ${d.e.name}` : ''}`, task = d => `${d.t.id}${d.t.name ? ` ${d.t.name}` : ''}`;
+  const top = (list, f, n = 3) => list.filter(f).slice(0, n);
+
+  function costRead(v) {
+    const t = Math.round(v.target * 100);
+    return [`${t}% of the runs come in at ${money(v.at.v)} or less.`,
+      `The point estimate, actuals plus the most likely remaining cost, is ${money(v.point)} and ${share(v.pointConf)} of the runs come in at or below it.`,
+      v.contingency > 0 ? `Reaching ${t}% confidence takes ${money(v.contingency)} of contingency over it.` : `It already covers ${t}% of the runs.`,
+      v.eac != null && `The reported EAC of ${money(v.eac)} sits at ${share(v.eacConf)} confidence.`].filter(Boolean).join(' ');
+  }
+  function scheduleRead(v) {
+    const t = Math.round(v.target * 100);
+    return [`${t}% of the runs finish by ${fmt(v.at.day)}.`,
+      v.planned != null && (v.plannedPast ? `The planned finish of ${fmt(v.planned)} is before the status date, so no run meets it.`
+        : `The planned finish of ${fmt(v.planned)} is met in ${share(v.plannedConf)} of the runs.`),
+      `With every task at its most likely duration the finish is ${fmt(v.detDay)}, met in ${share(v.detConf)} of the runs.`].filter(Boolean).join(' ');
+  }
+  // What an export carries. A sample part goes out only when both parts are the sample, under a heading that says it is invented.
+  // When one part is the user's and the other is still the sample, the sample part is left out and one line says so.
+  const SAMPLE = 'Dunlin-2 satellite bus (sample data, invented)';
+  function parts(o = {}) {
+    const c = o.cost || {}, s = o.schedule || {}, mixed = !!c.sample !== !!s.sample, left = c.sample ? 'cost' : 'schedule';
+    return {cost: !(mixed && c.sample), schedule: !(mixed && s.sample), both: !!(c.sample && s.sample), costLabel: c.sample ? '' : c.label, schedLabel: s.sample ? '' : s.label,
+      note: mixed ? `Left out: the ${left} part on the page is still the invented Dunlin-2 sample. Load your ${left === 'cost' ? 'cost estimates' : 'schedule'} to include it.` : ''};
+  }
+  function summary(cv, sv, o) {   // plain text for an email or a review slide
+    const p = parts(o), r = cv.r, t = Math.round(cv.target * 100), ALWAYS = 0.9995;
+    const cd = top(cv.drivers, d => d.share >= 0.005), always = sv.crit.filter(d => d.ci >= ALWAYS).length;
+    const cc = top(sv.crit, d => d.ci < ALWAYS && d.ci >= 0.005), sd = top(sv.drivers, d => d.sens >= 0.05);
+    return [
+      [`Risk analysis${p.both ? `: ${SAMPLE}` : ''}`, `${plural(r.n, 'iteration')} per run, seed ${r.seed}, ${DIST[r.dist]} distributions, correlation ${r.rho.toFixed(2)}.`, p.note],
+      p.cost && [`Cost${p.costLabel ? `: ${p.costLabel}` : ''}`,
+        `EAC: ${cv.ps.map(q => `${P(q.p)} ${money(q.v)}`).join(', ')}; mean ${money(r.mean)}.`,
+        costRead(cv) + (cv.budget != null ? ` The budget of ${money(cv.budget)} sits at ${share(cv.budgetConf)} confidence.` : ''),
+        cd.length ? `Largest shares of the cost variance: ${cd.map(d => `${elem(d)} ${share(d.share)}`).join(', ')}.` : 'No element has any spread.',
+        `Each percentile above is within ±${money(cv.err)} at 95% confidence from the sampling.`],
+      p.schedule && [`Schedule${p.schedLabel ? `: ${p.schedLabel}` : ''}`,
+        `Status date ${fmt(sv.status)}. Finish: ${sv.ps.map(q => `${P(q.p)} ${fmt(q.day)}`).join(', ')}.`,
+        scheduleRead(sv) + (sv.contingency > 0 ? ` Reaching ${t}% takes ${plural(sv.contingency, 'working day')} past that finish.` : ''),
+        always && `${plural(always, 'task is', 'tasks are')} on the longest path in every run.`,
+        cc.length && `Most often on the longest path among the rest: ${cc.map(d => `${task(d)} ${share(d.ci)}`).join(', ')}.`,
+        sd.length && `Durations most correlated with the finish: ${sd.map(d => `${task(d)} ${d.sens.toFixed(2)}`).join(', ')}.`,
+        `Each finish percentile is within ±${+sv.err.toFixed(1)} working days at 95% confidence from the sampling.`],
+      ['Limits', 'Not modelled: joint cost and schedule confidence, discrete risk events from a register, resource calendars. Calendar: Monday to Friday, no holidays.'],
+    ].filter(Boolean).map(b => b.filter(Boolean).join('\n')).join('\n\n');
+  }
+
+  const csv = rows => rows.map(r => r.map(v => {   // cells that a spreadsheet would run as a formula get an apostrophe
+    const s = String(v ?? ''), safe = /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  }).join(',')).join('\r\n');
+  function results(cv, sv, o) {   // one CSV of the numbers on the page, with the same parts as the summary
+    const p = parts(o), r2 = x => Math.round(x), d1 = x => +x.toFixed(1);
+    return csv([['section', 'measure', 'value', 'detail'],
+      ...(p.both ? [['note', 'sample data', SAMPLE, '']] : []), ...(p.note ? [['note', 'left out', p.note, '']] : []),
+      ...(!p.cost ? [] : [...cv.ps.map(q => ['cost', P(q.p), r2(q.v), `±${r2(q.err)} at 95%`]), ['cost', 'mean', r2(cv.r.mean), ''], ['cost', 'point estimate', r2(cv.point), `${d1(cv.pointConf * 100)}% confidence`],
+      ...(cv.eac != null ? [['cost', 'reported EAC', r2(cv.eac), `${d1(cv.eacConf * 100)}% confidence`]] : []),
+      ...(cv.budget != null ? [['cost', 'budget', r2(cv.budget), `${d1(cv.budgetConf * 100)}% confidence`]] : []),
+      ['cost', `contingency to ${P(cv.target)}`, r2(cv.contingency), 'over the point estimate'],
+      ...cv.drivers.map(d => ['cost driver', d.e.wbs, d1(d.share * 100), `${d.e.name}; share of variance, %`])]),
+      ...(!p.schedule ? [] : [...sv.ps.map(q => ['schedule', P(q.p), iso(q.day), `±${d1(q.err)} working days at 95%`]), ['schedule', 'most likely finish', iso(sv.detDay), `${d1(sv.detConf * 100)}% confidence`],
+      ...(sv.planned != null ? [['schedule', 'planned finish', iso(sv.planned), `${d1(sv.plannedConf * 100)}% confidence`]] : []),
+      ['schedule', `contingency to ${P(sv.target)}`, sv.contingency, 'working days past the most likely finish'],
+      ...sv.crit.map(d => ['schedule driver', d.t.id, d1(d.ci * 100), `${d.t.name}; criticality index, %; correlation with finish ${d.sens.toFixed(2)}`])])]);
+  }
+
+  return {parseCost, parseSchedule, kind, table, num, days, links, wi, dayOf, fmt, iso, date, finishDay, offset, network, forward,
+    rng, normal, Phi, quantile, correlated, pct, conf, band, simCost, simSchedule, costView, scheduleView, costRead, scheduleRead, parts, summary, results, money, share, csv};
+})();
+if (typeof module !== 'undefined') module.exports = RK;
+</script>
+<script>
+'use strict';
+// Baseline risk, page code: reads RK (the core block above) and draws the page. No network, no storage.
+(() => {
+const $ = (q, el = document) => el.querySelector(q);
+const framed = window.self !== window.top;   // inside a preview frame the browser refuses downloads and printing
+document.documentElement.classList.toggle('framed', framed);
+
+// h('p', {class: 'note'}, 'text', child): strings become text nodes, so nothing read from a file is ever parsed as markup.
+const make = ns => (tag, attrs, ...kids) => {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+  for (const k in attrs) if (attrs[k] != null && attrs[k] !== false) el.setAttribute(k, attrs[k]);
+  el.append(...kids.flat().filter(k => k != null && k !== false && k !== ''));
+  return el;
+};
+const h = make(), s = make('http://www.w3.org/2000/svg');
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+const say = text => { $('#say').textContent = ''; setTimeout(() => { $('#say').textContent = text; }, 30); };
+const trim = v => String(+(+v).toFixed(1));
+const pm = (v, f) => `± ${f(v)}`;
+
+const text = id => $(`#${id}`).textContent.trim() + '\n';
+const SAMPLE = {cost: text('cost-sample'), schedule: text('schedule-sample')}, TEMPLATE = {cost: text('cost-template'), schedule: text('schedule-template')};
+const SAMPLE_STATUS = RK.date('2026-11-30'), SAMPLE_PLANNED = RK.date('2027-12-17');
+const HELP = {cost: 'Columns: wbs, name, actual (cost to date), then low, most_likely and high for the cost still to come. Add budget and eac to see where each sits. Write amounts like 1250000 or $1,250,000.',
+  schedule: 'Columns: id, name, then low, most_likely and high for the working days still to go, and predecessors written like 12, 12FS+5d, 14SS or 20FF-2d. The status date and planned finish are set on the page.'};
+const dlg = $('#load'), paste = $('#paste'), tip = $('#tip');
+const st = {dist: 'tri', rho: 0.3, target: 0.8, n: 10000, seed: 20261};   // settings and what is loaded; held in memory only
+
+function load(text, what, label, sample = false) {
+  const data = what === 'cost' ? RK.parseCost(text) : RK.parseSchedule(text);
+  if (data.errors.length) { showErrors(data.errors, data.notes); return false; }
+  st[what] = {data, label, sample};
+  if (what === 'schedule') { st.status = sample ? SAMPLE_STATUS : today(); st.planned = sample ? SAMPLE_PLANNED : null; }
+  run(what);
+  say(`Ran ${sample ? 'the sample' : label}.`);
+  return true;
+}
+
+function showErrors(errors, notes = []) {
+  const box = $('#load-err');
+  box.replaceChildren(h('b', {}, 'Not loaded. '), `Fix ${errors.length === 1 ? 'this' : `these ${errors.length} problems`}, then run again. Rows are counted with the header as row 1.`,
+    h('ul', {}, errors.slice(0, 20).map(e => h('li', {}, e.row ? `Row ${e.row}, column ${e.col}: ${e.msg}` : e.msg)), errors.length > 20 && h('li', {}, `And ${errors.length - 20} more.`)), notes.length > 0 && h('p', {}, notes.join(' ')));
+  box.hidden = false;
+  paste.setAttribute('aria-invalid', 'true'); paste.setAttribute('aria-describedby', 'load-err');
+  if (!dlg.open) dlg.showModal();
+}
+
+const ms = {};
+function run(which = 'both') {   // which: 'cost', 'schedule' or 'both'
+  const opt = {n: st.n, seed: st.seed, rho: st.rho, dist: st.dist};
+  if (which !== 'schedule') { const t0 = performance.now(); st.cr = RK.simCost(st.cost.data.items, opt); ms.cost = performance.now() - t0; }
+  if (which !== 'cost') { const t0 = performance.now(); st.sr = RK.simSchedule(st.schedule.data.tasks, opt); ms.schedule = performance.now() - t0; }
+  st.cv = RK.costView(st.cr, st.target);
+  st.sv = RK.scheduleView(st.sr, st.status, st.planned, st.target);
+  render();
+}
+
+// One redraw per frame while the correlation slider moves.
+let queued = false;
+const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; run(); }); } };
+
+function render() {
+  $('#rho-out').textContent = st.rho.toFixed(2);
+  $('#iters').value = st.n; $('#seed').value = st.seed; $('#target').value = String(Math.round(st.target * 100));
+  document.querySelector(`input[name=dist][value=${st.dist}]`).checked = true;
+  $('#status').value = RK.iso(st.status); $('#planned').value = st.planned == null ? '' : RK.iso(st.planned);
+  for (const el of [$('#iters'), $('#seed')]) fieldError(el, '');
+  $('#run-note').textContent = `Each run is ${st.n.toLocaleString('en-US')} iterations with seed ${st.seed}. In this browser the cost run took ${Math.max(1, Math.round(ms.cost))} ms and the schedule run ${Math.max(1, Math.round(ms.schedule))} ms. `
+    + 'The same seed, settings and rows repeat a run exactly in this browser.';
+  renderCost(); renderSchedule(); renderSummary();
+}
+
+const who = x => x.sample ? 'Sample, invented · Dunlin-2 satellite bus' : x.label;
+// What reading the rows set aside, such as total rows, shown under the section heading.
+const notes = (id, x) => { const el = $(id), t = x.data.notes.join(' '); el.textContent = t; el.hidden = !t; };
+const kpi = (label, value, sub, sm) => h('div', {class: 'kpi'}, h('span', {}, label), h('b', sm ? {class: 'sm'} : {}, value), sub && h('i', {}, sub));
+const slab = (el, label, big, tail, read, tiles) => el.replaceChildren(h('p', {class: 'who'}, label),
+  h('p', {class: 'verdict'}, h('span', {class: 'n'}, big), h('span', {}, tail)), h('p', {class: 'read'}, read), h('div', {class: 'kpis'}, tiles));
+const P = p => `P${Math.round(p * 100)}`;
+const shareCell = x => h('td', {}, h('span', {class: 'share'}, h('i', {'aria-hidden': 'true'}, h('b', {style: `width:${Math.max(0, Math.min(100, x * 100)).toFixed(1)}%`})), RK.share(Math.max(0, x))));
+
+function renderCost() {
+  const v = st.cv, r = v.r, m = RK.money, t = Math.round(v.target * 100);
+  const tiles = [...v.ps.map(q => kpi(`${P(q.p)} EAC`, m(q.v), pm(q.err, m))), kpi('Mean EAC', m(r.mean), `Spread ${m(r.sd)} (1 standard deviation)`)];
+  if (v.eac != null) tiles.push(kpi('Reported EAC', RK.share(v.eacConf), `${m(v.eac)} sits here`));
+  if (v.budget != null) tiles.push(kpi('Budget', RK.share(v.budgetConf), `${m(v.budget)} sits here`));
+  tiles.push(kpi(`Contingency to ${P(v.target)}`, v.contingency > 0 ? m(v.contingency) : 'None', `Over the point estimate of ${m(v.point)}`));
+  notes('#cost-notes', st.cost);
+  slab($('#cost-slab'), who(st.cost), m(v.at.v), `at ${t}% confidence`, RK.costRead(v), tiles);
+  $('#cost-fig-sub').textContent = `Bars: how often each total came up in ${r.n.toLocaleString('en-US')} runs. Line: the share of runs at or below a total. `
+    + 'Point at the chart, or focus it and use the arrow keys, to read a percentile.';
+  const marks = [{v: v.at.v, label: P(v.target), strong: true}, {v: v.point, label: 'Point est.'}];
+  if (v.target !== 0.5) marks.push({v: v.ps[1].v, label: 'P50'});
+  if (v.eac != null) marks.push({v: v.eac, label: 'EAC'});
+  if (v.budget != null) marks.push({v: v.budget, label: 'Budget'});
+  figs.set($('#cost-fig'), {s: r.tot, x: m, ticks: niceTicks, marks});
+  pctTable($('#cost-table'), r.tot, x => m(x));
+  $('#cost-drivers').replaceChildren(h('table', {},
+    h('thead', {}, h('tr', {}, ['Element', 'Actual to date', 'Low to go', 'Most likely to go', 'High to go', 'Mean at completion', 'Spread', 'Share of variance'].map(x => h('th', {scope: 'col'}, x)))),
+    h('tbody', {}, v.drivers.map(d => h('tr', {}, h('th', {scope: 'row'}, h('span', {class: 'id'}, d.e.wbs), ' ', d.e.name),
+      ...[d.e.actual, d.e.low, d.e.ml, d.e.high, d.mean, d.sd].map(x => h('td', {}, m(x))), shareCell(d.share))))));
+  $('#cost-note').textContent = `Sorted by share of variance: each element's covariance with the total ÷ the variance of the total, so the shares add up to 100%. `
+    + `Spread is one standard deviation. ${st.cost.data.items.length} elements, ${DIST[r.dist]} distributions, correlation ${r.rho.toFixed(2)}.`;
+  draw($('#cost-fig'));
+}
+const DIST = {tri: 'triangular', pert: 'PERT'};
+
+function renderSchedule() {
+  const v = st.sv, r = v.r, f = RK.fmt, t = Math.round(v.target * 100), wd = x => `${trim(x)} working days`;
+  const [p50, p80] = [0.5, 0.8].map(p => { const x = RK.pct(r.fin, p); return {p, day: RK.finishDay(st.status, x), err: RK.band(r.fin, p).half}; });
+  const lead = v.drivers[0], set = v.planned != null;
+  notes('#sched-notes', st.schedule);
+  slab($('#sched-slab'), who(st.schedule), f(v.at.day), `at ${t}% confidence`, RK.scheduleRead(v), [
+    kpi('P50 finish', f(p50.day), pm(p50.err, wd), true), kpi('P80 finish', f(p80.day), pm(p80.err, wd), true),
+    set ? kpi('Planned finish', RK.share(v.plannedConf), v.plannedPast ? `${f(v.planned)} is before the status date` : `${f(v.planned)} is met`)
+      : kpi('Planned finish', 'Not set', 'Type a date in Planned finish above to see how often it is met'),
+    kpi('Most likely durations', RK.share(v.detConf), `${f(v.detDay)} is met`),
+    kpi(`Contingency to ${P(v.target)}`, v.contingency > 0 ? `${v.contingency} days` : 'None', 'Working days past the most likely finish'),
+    kpi('Top driver', lead ? lead.sens.toFixed(2).replace('-', '−') : '', lead ? `Correlation with finish: ${lead.t.id}${lead.t.name ? ` ${lead.t.name}` : ''}` : '')]);
+  $('#sched-fig-sub').textContent = `Bars: how often each finish date came up in ${r.n.toLocaleString('en-US')} runs. Line: the share of runs finished by a date. `
+    + 'Point at the chart, or focus it and use the arrow keys, to read a percentile.';
+  const day = x => f(RK.finishDay(st.status, x)), off = d => RK.offset(st.status, d);
+  const marks = [{v: v.at.v, label: P(v.target), strong: true}, {v: off(v.detDay), label: 'Most likely'}];
+  if (set) marks.push({v: Math.max(0, off(v.planned)), label: 'Planned'});
+  if (v.target !== 0.5) marks.push({v: v.ps[1].v, label: 'P50'});
+  figs.set($('#sched-fig'), {s: r.fin, x: day, ticks: monthTicks, marks});
+  pctTable($('#sched-table'), r.fin, day);
+  $('#sched-drivers').replaceChildren(h('table', {},
+    h('thead', {}, h('tr', {}, ['Task', 'Low', 'Most likely', 'High', 'Predecessors', 'On the longest path', 'Correlation with finish'].map((x, i) => h('th', {scope: 'col', class: i === 4 && 'l'}, x)))),
+    h('tbody', {}, v.crit.map(d => h('tr', {}, h('th', {scope: 'row'}, h('span', {class: 'id'}, d.t.id), ' ', d.t.name),
+      ...[d.t.low, d.t.ml, d.t.high].map(x => h('td', {}, `${trim(x)} d`)),
+      h('td', {class: 'w'}, d.t.preds.map(p => `${p.id}${p.type !== 'FS' || p.lag ? p.type : ''}${p.lag ? `${p.lag > 0 ? '+' : '−'}${trim(Math.abs(p.lag))}d` : ''}`).join(', ')),
+      shareCell(d.ci), h('td', {}, d.sens.toFixed(2).replace('-', '−')))))));
+  $('#sched-note').textContent = `Sorted by how often a task sits on the longest path to the finish, its criticality index. Correlation runs from −1 to 1: the higher it is, the more the finish moves with that task's duration. `
+    + `Durations are remaining working days from the status date of ${f(st.status)}, Monday to Friday with no holidays. ${st.schedule.data.tasks.length} tasks.`;
+  draw($('#sched-fig'));
+}
+
+function renderSummary() {
+  const text = summaryText(), p = RK.parts(parts());
+  // Printing follows the exports: a mixed load prints only the user's part, and the line that says the sample part is left out.
+  $('#cost').classList.toggle('noprint', !p.cost); $('#schedule').classList.toggle('noprint', !p.schedule);
+  $('#print-note').textContent = p.note; $('#print-note').hidden = !p.note;
+  $('#sum').replaceChildren(...text.split('\n\n').map(block => { const [head, ...rest] = block.split('\n'); return h('div', {}, h('h3', {}, head), ...rest.map(l => h('p', {}, l))); }));
+}
+// Exports carry the sample only when both parts are the sample; the core decides and labels it.
+const parts = () => ({cost: {sample: st.cost.sample, label: st.cost.label}, schedule: {sample: st.schedule.sample, label: st.schedule.label}});
+const summaryText = () => RK.summary(st.cv, st.sv, parts()), resultsCsv = () => RK.results(st.cv, st.sv, parts());
+
+function pctTable(el, sorted, f) {
+  const ps = Array.from({length: 19}, (_, i) => (i + 1) / 20);
+  el.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Percentile', 'Value', '95% interval'].map(x => h('th', {scope: 'col'}, x)))),
+    h('tbody', {}, ps.map(p => { const b = RK.band(sorted, p); return h('tr', {}, h('th', {scope: 'row'}, P(p)), h('td', {}, f(RK.pct(sorted, p))), h('td', {}, `${f(b.lo)} to ${f(b.hi)}`)); }))));
+}
+
+// ---- The chart: a histogram over the S-curve, one shared x-axis. Drawn at pixel size, so text stays 13px at any width.
+const figs = new Map(), geos = new Map();
+function niceTicks(lo, hi, px) {
+  const raw = (hi - lo) / Math.max(3, Math.floor(px / 90)), e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * e).find(k => k >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push({v, label: RK.money(v)});
+  return out;
+}
+function monthTicks(lo, hi, px) {   // month starts, every 1, 2, 3, 6 or 12 months so labels stay apart; January shows the year
+  const a = new Date(RK.finishDay(st.status, lo) * 864e5), b = RK.finishDay(st.status, hi), all = [];
+  for (let k = a.getUTCFullYear() * 12 + a.getUTCMonth(); ; k++) {
+    const first = Date.UTC(Math.floor(k / 12), k % 12, 1) / 864e5, v = RK.offset(st.status, first - 1);   // the morning of the 1st
+    if (first > b + 1) break;
+    if (v >= lo && v <= hi) all.push({v, k, first});
+  }
+  if (all.length < 2) {   // a short range, such as milestones only: label working days instead of month starts
+    const step = Math.max(1, Math.floor((hi - lo) / Math.max(2, Math.floor(px / 80)))), out = [];
+    for (let v = Math.max(0, Math.ceil(lo)); v <= hi; v += step) { const [d, mon] = RK.fmt(RK.finishDay(st.status, v)).split(' '); out.push({v, label: `${d} ${mon}`}); }
+    return out;
+  }
+  const every = [1, 2, 3, 6, 12, 24].find(e => all.length / e <= Math.max(1, Math.floor(px / 64))) || 48;
+  return all.filter(t => t.k % every === 0).map(t => { const [, mon, yr] = RK.fmt(t.first).split(' '); return {v: t.v, label: t.k % 12 && every < 12 ? mon : yr}; });
+}
+
+function draw(fig) {
+  const m = figs.get(fig), box = fig.getBoundingClientRect(), W = box.width, H = box.height;
+  fig.replaceChildren(); geos.delete(fig); hideTip();
+  if (!m || W < 120 || H < 160) return;
+  fig.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const S = m.s, n = S.length;
+  let lo = S[0], hi = S[n - 1];
+  for (const k of m.marks) { lo = Math.min(lo, k.v); hi = Math.max(hi, k.v); }
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.03; lo -= pad; hi += pad;
+  const L = 46, R = 14, pw = W - L - R, x = v => L + pw * (v - lo) / (hi - lo);
+  // Mark labels sit above the plot, each over its own rule. A label that would touch the one before it moves up a row,
+  // and the plot starts below the last row, so no rule runs through a label.
+  const rows = [], labs = [...m.marks].sort((a, b) => a.v - b.v).map(k => {
+    const w = k.label.length * 7.5 + 10, cx = Math.max(L + w / 2, Math.min(W - R - w / 2, x(k.v)));
+    let row = 0;
+    while (rows[row] != null && rows[row] > cx - w / 2) row++;
+    rows[row] = cx + w / 2;
+    return {k, cx, row};
+  });
+  const T = 18 + 16 * rows.length, B = 26, ph = H - T - B, hh = Math.round(ph * 0.32), gap = 12, y0 = T + hh + gap, sh = ph - hh - gap;
+  const y = p => y0 + sh * (1 - p);
+
+  // Histogram: about one bar per 14px, the tallest bar fills its panel. A 2px surface gap between bars.
+  const nb = Math.max(12, Math.min(60, Math.floor(pw / 14))), bw = (hi - lo) / nb, counts = new Array(nb).fill(0);
+  for (let i = 0; i < n; i++) counts[Math.min(nb - 1, Math.floor((S[i] - lo) / bw))]++;
+  const top = Math.max(...counts);
+  counts.forEach((c, i) => { if (c) { const bh = Math.max(1, hh * c / top); fig.append(s('rect', {x: x(lo + i * bw) + 1, y: T + hh - bh, width: Math.max(1, pw / nb - 2), height: bh, rx: Math.min(4, pw / nb / 4), fill: 'var(--bar)'})); } });
+  fig.append(s('line', {x1: L, x2: W - R, y1: T + hh, y2: T + hh, stroke: 'var(--rule)'}));
+
+  // S-curve frame: recessive hairlines at quarter steps, labels on the left.
+  for (const p of [0, 0.25, 0.5, 0.75, 1]) fig.append(s('line', {x1: L, x2: W - R, y1: y(p), y2: y(p), stroke: p ? 'var(--grid)' : 'var(--rule)'}), s('text', {x: L - 8, y: y(p) + 4.5, 'text-anchor': 'end'}, `${p * 100}%`));
+  for (const k of m.ticks(lo, hi, pw)) fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: y(0), y2: y(0) + 5, stroke: 'var(--rule)'}), s('text', {x: x(k.v), y: H - 4, 'text-anchor': 'middle'}, k.label));
+  const curve = [[x(lo), y(0)], [x(S[0]), y(0)], ...Array.from({length: 201}, (_, i) => [x(RK.pct(S, i / 200)), y(i / 200)]), [x(hi), y(1)]];
+  fig.append(s('path', {d: 'M' + curve.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L'), fill: 'none', stroke: 'var(--plan)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+
+  // Marks: a rule through both panels and a short label above it.
+  for (const {k, cx, row} of labs) {
+    const ty = T - 10 - 16 * row;
+    fig.append(s('line', {x1: x(k.v), x2: x(k.v), y1: T - 4, y2: y(0), stroke: k.strong ? 'var(--ink)' : 'var(--slate)', 'stroke-width': k.strong ? 1.5 : 1, 'stroke-dasharray': k.strong ? null : '3 4'}),
+      s('text', {x: cx, y: ty, 'text-anchor': 'middle', class: k.strong ? 'lab' : null}, k.label),
+      s('circle', {cx: x(k.v), cy: y(RK.conf(S, k.v + 1e-9)), r: 4.5, fill: k.strong ? 'var(--ink)' : 'var(--bg)', stroke: k.strong ? 'var(--bg)' : 'var(--slate)', 'stroke-width': 2}));
+  }
+  const cross = s('g', {visibility: 'hidden'}, s('line', {y1: T, y2: y(0), stroke: 'var(--slate)'}), s('circle', {r: 5, fill: 'var(--plan)', stroke: 'var(--bg)', 'stroke-width': 2}));
+  fig.append(cross);
+  geos.set(fig, {x, lo, hi, L, pw, y, cross, m, i: null});
+}
+
+function point(fig, v, px, py) {   // read one value: crosshair on the chart, value and confidence in the tooltip
+  const g = geos.get(fig);
+  if (!g) return;
+  const p = RK.conf(g.m.s, v + 1e-9), [rule, dot] = g.cross.children;
+  rule.setAttribute('x1', g.x(v)); rule.setAttribute('x2', g.x(v));
+  dot.setAttribute('cx', g.x(v)); dot.setAttribute('cy', g.y(p));
+  g.cross.setAttribute('visibility', 'visible');
+  tip.replaceChildren(h('h4', {}, g.m.x(v)), h('div', {}, `${RK.share(p)} of runs at or below`));
+  tip.hidden = false;
+  const r = fig.getBoundingClientRect(), tx = px ?? r.left + g.x(v), ty = py ?? r.top + g.y(p);
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, tx + 14))}px`;
+  tip.style.top = `${Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, ty + 14))}px`;
+}
+function hideTip() { tip.hidden = true; for (const g of geos.values()) g.cross.setAttribute('visibility', 'hidden'); }
+
+for (const fig of [$('#cost-fig'), $('#sched-fig')]) {
+  const hover = e => { const g = geos.get(fig); if (g) point(fig, Math.max(g.lo, Math.min(g.hi, g.lo + (e.clientX - fig.getBoundingClientRect().left - g.L) / g.pw * (g.hi - g.lo))), e.clientX, e.clientY); };
+  const step = i => { const g = geos.get(fig); g.i = Math.max(1, Math.min(19, i)); point(fig, RK.pct(g.m.s, g.i / 20)); };   // the keyboard walks P5 to P95
+  fig.addEventListener('pointermove', hover);
+  fig.addEventListener('pointerdown', hover);
+  fig.addEventListener('pointerleave', hideTip);
+  fig.addEventListener('blur', hideTip);
+  fig.addEventListener('focus', () => { const g = geos.get(fig); if (g && fig.matches(':focus-visible')) step(g.i ?? 10); });
+  fig.addEventListener('keydown', e => {
+    const g = geos.get(fig);
+    if (!g) return;
+    if (e.key === 'Escape') return hideTip();
+    const i = {ArrowLeft: (g.i ?? 10) - 1, ArrowRight: (g.i ?? 10) + 1, Home: 1, End: 19}[e.key];
+    if (i == null) return;
+    e.preventDefault(); step(i);
+  });
+  new ResizeObserver(() => draw(fig)).observe(fig);
+}
+addEventListener('pointerdown', e => { if (!e.target.closest('.fig')) hideTip(); });
+addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, {passive: true});
+
+// ---- Out: copy, download, print
+async function copy(text, btn) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {   // older browsers and some frames: select the text in a box and ask the browser to copy it
+    const box = $('#out-text');
+    box.value = text; $('#out').showModal(); box.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    if (!ok) return;   // the box stays open so the text can be copied by hand
+    $('#out').close();
+  }
+  btn.dataset.label ??= btn.textContent;
+  btn.textContent = 'Copied';
+  say('Copied to the clipboard.');
+  setTimeout(() => { btn.textContent = btn.dataset.label; }, 1600);
+}
+function download(name, text) {
+  const a = h('a', {href: URL.createObjectURL(new Blob(['﻿' + text], {type: 'text/csv'})), download: name});   // the mark at the front tells Excel the file is UTF-8
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---- Loading
+const kindNow = () => document.querySelector('input[name=kind]:checked').value;
+let chosen = false;   // once the user picks a kind, header detection no longer overrides it
+const kindFor = text => chosen ? kindNow() : RK.kind(text) || kindNow();
+function setKind(k) {
+  document.querySelector(`input[name=kind][value=${k}]`).checked = true;
+  $('#load-help').textContent = HELP[k];
+  paste.placeholder = TEMPLATE[k].trim().split('\n').slice(0, 3).join('\n');
+}
+async function readFile(f) {
+  if (!/\.(csv|tsv|txt)$/i.test(f.name) && !/^text\//.test(f.type))
+    return showErrors([{msg: `"${f.name}" is not a text file. Save the rows as CSV, or copy them from Excel and paste them in the box.`}]);
+  const text = await f.text(), k = kindFor(text);
+  setKind(k);
+  if (load(text, k, f.name)) { paste.value = ''; if (dlg.open) dlg.close(); }
+  else if (text.length <= 2e5) paste.value = text;   // small enough to fix in the box
+}
+const openLoad = () => { chosen = false; $('#load-err').hidden = true; paste.removeAttribute('aria-invalid'); paste.removeAttribute('aria-describedby'); dlg.showModal(); };
+
+// ---- Wiring
+$('#open-load').addEventListener('click', openLoad);
+dlg.addEventListener('close', () => $('#open-load').focus());
+$('#cancel').addEventListener('click', () => dlg.close());
+$('#run').addEventListener('click', () => { const k = kindFor(paste.value); setKind(k); if (load(paste.value, k, k === 'cost' ? 'Pasted cost estimates' : 'Pasted schedule')) dlg.close(); });
+$('#use-sample').addEventListener('click', () => { load(SAMPLE.cost, 'cost', '', true); load(SAMPLE.schedule, 'schedule', '', true); dlg.close(); });
+$('#tpl').addEventListener('click', () => { paste.value = TEMPLATE[kindNow()]; $('#load-err').hidden = true; paste.focus(); });
+$('#dl-tpl').addEventListener('click', () => download(`risk-${kindNow()}-template.csv`, TEMPLATE[kindNow()]));
+$('#pick').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f); });
+document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => { chosen = true; setKind(kindNow()); }));
+paste.addEventListener('input', () => { const k = RK.kind(paste.value); if (!chosen && k && k !== kindNow()) setKind(k); });
+$('#out-close').addEventListener('click', () => $('#out').close());
+
+const hasFile = e => [...(e.dataTransfer?.types || [])].includes('Files');
+addEventListener('dragover', e => { if (hasFile(e)) { e.preventDefault(); document.body.classList.add('drag'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag'); });
+addEventListener('drop', e => {
+  if (!hasFile(e)) return;
+  e.preventDefault(); document.body.classList.remove('drag');
+  if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+
+$('#target').replaceChildren(...[50, 55, 60, 65, 70, 75, 80, 85, 90, 95].map(v => h('option', {value: v}, `${v}%`)));
+document.querySelectorAll('input[name=dist]').forEach(r => r.addEventListener('change', e => { st.dist = e.target.value; run(); }));
+$('#rho').addEventListener('input', e => { st.rho = Math.min(1, Math.max(0, +e.target.value)); $('#rho-out').textContent = st.rho.toFixed(2); soon(); });
+$('#target').addEventListener('change', e => { st.target = +e.target.value / 100; run(); });
+// A value out of range is not used: the field says so, and the run keeps the last good value.
+function fieldError(el, msg) {
+  const box = $(`#${el.id}-err`);
+  box.textContent = msg; box.hidden = !msg;
+  if (msg) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', box.id); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+}
+function setting(el, key, lo, hi, what) {
+  const v = +el.value;
+  if (el.value.trim() === '' || !Number.isInteger(v) || v < lo || v > hi)
+    return fieldError(el, `Use a whole number from ${lo.toLocaleString('en-US')} to ${hi.toLocaleString('en-US')}. The ${what} stays ${st[key].toLocaleString('en-US')}.`);
+  st[key] = v; run();
+}
+$('#iters').addEventListener('change', e => setting(e.target, 'n', 1000, 100000, 'number of iterations'));
+$('#seed').addEventListener('change', e => setting(e.target, 'seed', 1, 4294967295, 'seed'));
+$('#reseed').addEventListener('click', () => { st.seed = 1 + Math.floor(Math.random() * 999999999); run(); say(`New seed ${st.seed}.`); });
+$('#status').addEventListener('change', e => { const v = RK.date(e.target.value); if (v != null) st.status = v; run('schedule'); });
+$('#planned').addEventListener('change', e => { st.planned = RK.date(e.target.value); run('schedule'); });   // cleared: no planned finish
+$('#rho').value = st.rho;
+
+$('#copy-summary').addEventListener('click', e => copy(summaryText(), e.currentTarget));
+$('#results').addEventListener('click', e => framed ? copy(resultsCsv(), e.currentTarget) : download('risk-results.csv', resultsCsv()));
+$('#print').addEventListener('click', () => print());
+if (framed) $('#results').textContent = 'Copy results as CSV';
+else document.querySelectorAll('.method a[href^="http"]').forEach(a => { a.target = '_blank'; });   // keep the loaded data when a source is opened
+
+setKind('cost');
+st.cost = {data: RK.parseCost(SAMPLE.cost), label: '', sample: true};
+st.schedule = {data: RK.parseSchedule(SAMPLE.schedule), label: '', sample: true};
+st.status = SAMPLE_STATUS; st.planned = SAMPLE_PLANNED;
+run();
+// An embedded frame can get its size after this script has run, and a frame that is not being painted gets no resize callback:
+// while a chart has no size, try again on a timer.
+(function late(n) { if (n && $('#cost-fig').getBoundingClientRect().width < 120) setTimeout(() => { draw($('#cost-fig')); draw($('#sched-fig')); late(n - 1); }, 250); })(60);
+})();
+</script>
+</body>
+</html>
