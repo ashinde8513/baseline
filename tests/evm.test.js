@@ -1494,3 +1494,56 @@ test('round 4, item 4: an amount from before the file counts in cumulative figur
   assert.deepEqual(ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-07,100,90,95,110,90,95\n1,2026-08,100,90,95,210,180,190\n').warnings,
     ['Each value of BCWS, BCWP and ACWP is that period\'s change in the cumulative columns, except in the first period of one line, where the cumulative columns also hold an amount from before the file: row 2 (BCWS 10). That amount counts in the cumulative figures only, not in that period\'s own. A typing error in the first month\'s cumulative cell looks the same: if that line starts with its first month in the file, correct the cell.']);
 });
+
+// ---------- round 5 ----------
+test('round 5, item 1: generated files in $M with decimals and in small $K lose no work package', () => {
+  // 400 snapshots of 3 to 12 work packages each. In $M with two decimals a floor of 1 is a whole unit, so nearly every row was the sum of
+  // two others (6ddec3e: 400 of 400 lost lines). In $K whole numbers, a tie must be exact: 1 off is rounding, not a sum (6ddec3e: 27 of 400).
+  let seed = 5; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const mk = (n, div, dp, lo, span) => ['wbs,name,bcws,bcwp,acwp,bac', ...Array.from({length: n}, (_, w) => { const f = x => (Math.round(x / div * 10 ** dp) / 10 ** dp).toFixed(dp), s = lo + rnd() * span, p = s * (0.7 + 0.5 * rnd()), a = p * (0.9 + 0.4 * rnd());
+    return `1.${w + 1},WP ${w + 1},${f(s)},${f(p)},${f(a)},${f(s * (1.5 + 2 * rnd()))}`; })].join('\n');
+  for (const [g, div, dp, lo, span] of [['$M', 1e6, 2, 20000, 400000], ['$K', 1000, 0, 2000, 10000]])
+    for (let f = 0; f < 400; f++) assert.equal(ok(mk(3 + f % 10, div, dp, lo, span)).raw.leaves.length, 3 + f % 10, `${g} file ${f}`);
+  // Reviewer's repro: four work packages in $M, BAC 1.10 + 0.60 + 0.95 + 0.40 = 3.05.
+  assert.ok(Math.abs(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,Frame,0.42,0.38,0.41,1.10\n1.2,Wing,0.25,0.22,0.24,0.60\n1.3,Radar,0.31,0.27,0.30,0.95\n1.4,Engine,0.18,0.15,0.17,0.40\n').total.m.bac - 3.05) < 1e-9);
+});
+
+test('round 5, item 2: an unnamed subtotal that ties only within rounding is kept and named with both figures', () => {
+  // AV 64,000 against 23,000 + 40,000 = 63,000: off by one rounding unit on BCWS. Kept, so BAC is 150,000 + 51,000 + 98,000 + 70,000 + 26,000.
+  const r = ok('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,64000,55000,60000,150000\n1.1,Frame,23000,20000,22000,51000\n1.2,Wing,40000,34000,37000,98000\n2.1,Radar,30000,25000,27000,70000\n2.2,Engine,12000,9000,10000,26000\n');
+  assert.equal(B.analyze(r.raw).total.m.bac, 395000);
+  assert.deepEqual(LEFT(r), ['Kept as work packages, though each may be a subtotal: it equals lines next to it only within rounding. If it is a subtotal, delete it: row 2 (WBS AV Air vehicle: BCWS $64,000 against $63,000, the sum of the 2 lines directly below it (WBS 1.1 to 1.2)).']);
+});
+
+test('round 5, item 3: following the refusal round by round ends at the true BAC', () => {
+  // WBS 1 (750) holds 20 of its own over 1.1 (330) and 1.2 (400); 1.1 holds 30 of its own over 1.1.1 (100) and 1.1.2 (200). True BAC 750.
+  let t = 'wbs,name,period,bcws,bcwp,acwp\n1,AV,2026-01,750,600,640\n1.1,Frame,2026-01,330,260,280\n1.1.1,A,2026-01,100,80,85\n1.1.2,B,2026-01,200,160,170\n1.2,Wing,2026-01,400,320,340\n';
+  // Round 1: the deepest parent first. 1.1 is 330, 260, 280 against 300, 240, 255: add 1.1.0 for 30, 20, 25.
+  let e = B.load(t).errors[0];
+  assert.match(e.msg, /^WBS 1\.1 has rows under it \(1\.1\.1, 1\.1\.2\), but its BCWS in Jan 2026 is \$330 and the rows under it add up to \$300: \$30 more\.$/);
+  assert.match(e.fix, /for example 1\.1\.0\), and leave WBS 1\.1 as it is/);
+  t += '1.1.0,Frame own,2026-01,30,20,25\n';
+  // Round 2: 1.1 now ties and is left out. 1 is 750, 600, 640 against 730, 580, 620: add 1.0 for 20, 20, 20. BCWS and BCWP are within
+  // rounding (figures in tens, four rows: 20), so the message names ACWP, in fives: 640 against 85 + 170 + 340 + 25 = 620.
+  e = B.load(t).errors[0];
+  assert.match(e.msg, /^WBS 1 has rows under it .*its ACWP in Jan 2026 is \$640 and the rows under it add up to \$620: \$20 more\.$/);
+  assert.match(e.fix, /for example 1\.0\), and leave WBS 1 as it is/);
+  t += '1.0,AV own,2026-01,20,20,20\n';
+  // Round 3: loads. 20 + 30 + 100 + 200 + 400 = 750.
+  assert.equal(model(t).total.m.bac, 750);
+});
+
+test('round 5, items 4 and 5: dotted siblings are never a run, and a level parent of one line must equal it exactly', () => {
+  // 1.4 (40,000, 40,000, 37,000, 80,000) is 1.2 + 1.3 on every figure, but they are side by side under 1. BAC 40 + 20 + 60 + 80 thousand.
+  assert.equal(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,PM support,20000,20000,21000,40000\n1.2,QA support,10000,10000,9000,20000\n1.3,CM support,30000,30000,28000,60000\n1.4,Safety support,40000,40000,37000,80000\n').total.m.bac, 200000);
+  // Three siblings, 1.3 = 1.1 + 1.2 on every figure: nor is it the sum of all other rows. BAC 60 + 30 + 90 thousand.
+  assert.equal(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,WP,20000,20000,20000,60000\n1.2,WP,20000,20000,20000,30000\n1.3,WP,40000,40000,40000,90000\n').total.m.bac, 180000);
+  // A level parent over one line equal to it is left out, worded for one line. BAC 40,000 + 100,000.
+  const dup = ok('wbs,name,level,bcws,bcwp,acwp,bac\n1.1,QA support,1,20000,20000,21000,40000\n1.2,CM support,2,20000,20000,21000,40000\n1.3,Radar,1,50000,40000,45000,100000\n');
+  assert.equal(B.analyze(dup.raw).total.m.bac, 140000);
+  assert.match(LEFT(dup)[0], /row 2 \(WBS 1\.1 QA support, equal to the line under it by level \(WBS 1\.2\)\)/);
+  // 400 off over one line is within rounding, not equal: kept and named. BAC 40,000 + 39,600 + 100,000.
+  const near1 = ok('wbs,name,level,bcws,bcwp,acwp,bac\n1.1,QA support,1,20000,20000,21000,40000\n1.2,CM support,2,19600,19600,20600,39600\n1.3,Radar,1,50000,40000,45000,100000\n');
+  assert.equal(B.analyze(near1.raw).total.m.bac, 179600);
+  assert.match(LEFT(near1)[0], /^Kept as work packages although the level column puts rows under them/);
+});
