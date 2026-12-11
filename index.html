@@ -678,7 +678,8 @@ function unpivot(rows) {
     if (TOT.test(h) && numeric(i)) {   // left out only when it ties to the months it totals: its row's months, or with the measure in the headers, the BCWS months unless it names another
       const hm = MEAS(h.replace(/\b(grand|fy ?\d{2,4}|year|program|project|sub ?totals?|totals?)\b/g, '').trim()), want = j => !cols[j].m || cols[j].m === (hm || 'bcws');
       let sum = 0;
-      const r = body.find(r => { const t = parseNum(r.cells[i]); if (t == null) return false; sum = per.filter(want).reduce((a, j) => a + (parseNum(r.cells[j]) || 0), 0); return Math.abs(t - sum) > Math.max(1, 0.001 * Math.abs(sum)); });
+      const r = body.find(r => { const t = parseNum(r.cells[i]); if (t == null) return false; sum = per.filter(want).reduce((a, j) => a + (parseNum(r.cells[j]) || 0), 0); const dp = Math.max(...[i, ...per].map(j => (String(r.cells[j] ?? '').match(/\.(\d+)/) || ['', ''])[1].length));   // a file in $M with cents: 0.01, not $1
+        return Math.abs(t - sum) > Math.max(Math.min(1, 10 ** -dp), 0.001 * Math.abs(sum)); });
       if (r) return E(head[i], `Column "${head[i]}" holds ${r.cells[i]} on row ${r.line}, but the months on that row add up to ${sum.toLocaleString('en-US')}.`, 'If it is the budget at completion, rename it bac. Otherwise correct it or remove it: totals are computed from the months.', r.line);
       totalCols.push(head[i]); continue;
     }
@@ -728,7 +729,7 @@ function unpivot(rows) {
 // The sum rows of load(): leaves is the Map of work package lines, rowsOf each line's source rows, A true when time-phased, b1 the rows
 // already left out by name (Total, Subtotal). Deletes the lines decided as totals from leaves; returns {notes} or {error}.
 function sumRows(leaves, rowsOf, A, b1) {
-  const TW = /\b(sub-?\s?)?totals?\b/i, END = /\b(sub-?\s?)?totals?\s*:?\s*$/i, money = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', {maximumFractionDigits: 2});
+  const TW = /\b(sub-?\s?)?totals?\b/i, END = /\b(sub-?\s?)?totals?\s*:?\s*$/i, money = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', {maximumFractionDigits: 6});   // 6: a file in $M shows its 0.001
   const U = [...leaves.values()].map(l => {
     const v = new Map();
     if (A) { for (const p in l.raw) for (const k of 'spa') if (l.raw[p][k] != null) v.set(p + ' ' + k, l.raw[p][k]); }
@@ -737,20 +738,24 @@ function sumRows(leaves, rowsOf, A, b1) {
     return {l, v, rows, nz, id: l.wbs.trim().replace(/[.\-_/\s]+$/, ''), word: TW.test(l.name) || TW.test(l.element), end: END.test(l.name) || END.test(l.element)};
   }).sort((a, b) => a.rows[0] - b.rows[0]);
   if (U.length < 2) return {notes: []};
-  // The rounding unit of each measure: the largest power of ten that divides every non-zero figure (cents when one has a fraction),
-  // at most 1,000, so round figures such as 600,000 never allow more than $500 a row.
+  // The rounding unit of each measure: the largest power of ten that divides every non-zero figure (0.1, 0.01... from the decimals a
+  // figure uses), at most 1,000, so round figures such as 600,000 never allow more than $500 a row.
   const unit = {}, mm = new Map(), mOf = k => mm.get(k) ?? mm.set(k, k.split(' ').pop()).get(k);
-  for (const u of U) for (const [k, x] of u.v) { if (!x) continue; let d = Number.isInteger(x) ? 1 : 0.01; while (d < 1000 && Number.isInteger(x) && x % (d * 10) === 0) d *= 10; unit[mOf(k)] = Math.min(unit[mOf(k)] ?? Infinity, d); }
+  for (const u of U) for (const [k, x] of u.v) { if (!x) continue; let d = 1, e = 0; while (e < 6 && Math.abs(x * 10 ** e - Math.round(x * 10 ** e)) > 1e-9 * Math.abs(x * 10 ** e)) e++; if (e) d = e < 6 ? 10 ** -e : 0.01; else while (d < 1000 && x % (d * 10) === 0) d *= 10; unit[mOf(k)] = Math.min(unit[mOf(k)] ?? Infinity, d); }
   const T = new Map(), sumOf = us => { const t = new Map(); for (const u of us) for (const [k, x] of u.v) t.set(k, (t.get(k) || 0) + x); return t; };
   // -> null, or the largest difference: every figure the row states against the sum, over n rows (at least one figure must be stated)
   // The floor is $1 or one unit of the file's precision, whichever is smaller: in a file in $M with cents of a million, $1 would be a whole unit.
   // exact: half that floor, so whole numbers must be equal (a file in $K must not take 1 off as a tie).
   const fl = k => Math.min(1, unit[mOf(k)] ?? 1);
-  const near = (k, a, b, n, exact) => Math.abs(a - b) <= Math.max(fl(k) * (exact ? 0.5 : 1), 0.001 * Math.max(Math.abs(a), Math.abs(b)), 0.5 * (unit[mOf(k)] || 1) * n);
+  // n rows each rounded, and the sum row rounded too: half a unit times n + 1. The last term absorbs binary noise (0.1 + 0.2 is not 0.3).
+  const near = (k, a, b, n, exact) => Math.abs(a - b) <= Math.max(fl(k) * (exact ? 0.5 : 1), 0.001 * Math.max(Math.abs(a), Math.abs(b)), 0.5 * (unit[mOf(k)] || 1) * (n && n + 1)) + 1e-9 * (unit[mOf(k)] || 1);
+  // In a time-phased file a set with a figure in a period the row leaves blank is not its sum: a line alone in its months equals its group row there.
+  const KEYS = A ? [...new Set(U.flatMap(u => [...u.v.keys()]))] : [];
   const tie = (v, get, n, r = n, exact = false) => {   // r: the rows allowed half a rounding unit each
     if (!v.size || n < 1) return null;
-    let worst = {d: 0};
-    for (const [k, a] of v) { const b = get(k) || 0, d = Math.abs(a - b); if (!near(k, a, b, r, exact)) return null; if (d > worst.d) worst = {d, k, a, b}; }
+    for (const k of KEYS) if (!v.has(k) && get(k)) return null;
+    let worst = {d: 0};   // a difference under 1e-9 of a unit is binary noise, not a difference
+    for (const [k, a] of v) { const b = get(k) || 0, d = Math.abs(a - b) < 1e-9 * (unit[mOf(k)] || 1) ? 0 : Math.abs(a - b); if (!near(k, a, b, r, exact)) return null; if (d > worst.d) worst = {d, k, a, b}; }
     return worst;
   };
   for (const u of U) u.k0 = [...u.v].find(([, x]) => x) || [];   // the first non-zero figure: a zero one would match every boundary
@@ -826,7 +831,17 @@ function sumRows(leaves, rowsOf, A, b1) {
     const sibs = new Map(); for (const u of live(U)) { const q = sib(u); if (q) sibs.set(q, (sibs.get(q) || 0) + 1); }
     for (const u of U) if (!u.word && !T.has(u) && u.nz >= 4) for (const [why, get, k] of sets(u, false)) {
       if (why === 'the sum of all other rows' && sibs.get(sib(u)) === nLive) continue;
-      const w = k >= 2 && tie(u.v, get, k); if (w && decide([u], why, w)) { changed = true; break; } }
+      const w = k >= 2 && tie(u.v, get, k, 0, true);
+      if (!w) { const x = k >= 2 && !roundRun.has(u) && tie(u.v, get, k); if (x) roundRun.set(u, `${label(x.k)} ${money(x.a)} against ${money(x.b)}, ${why}`); continue; }
+      if (decide([u], why, w)) { changed = true; break; } }
+    // E. Parents by level, before runs: left out when they tie the live rows under them.
+    for (const [u, sub] of byLevel) {
+      const s = live(sub); if (T.has(u) || !s.length) continue;
+      if (!u.nz) { changed = decide([u], 'a heading with no figures', {d: 0}) || changed; continue; }
+      // one line under it must be equal to it exactly; two or more may differ by rounding
+      const t = sumOf(s), one = s.length === 1, w = tie(u.v, k => t.get(k), s.length, one ? 0 : s.length, one);
+      if (w) changed = decide([u], one ? `equal to the line under it by level (WBS ${lab(s[0])})` : `the sum of the ${s.length} lines under it by level (WBS ${ids(s)})`, w) || changed;
+    }
     // D. Runs, under any name: the live lines directly above a row, or directly below it, of any length. Runs above resolve from the top and
     // runs below from the bottom, so nested subtotals go first and a grand total sums what remains. A total word needs the lines its tier
     // asks for, any other name two lines and four non-zero figures (on fewer it is kept and named), each within $1 or 0.1% with no rounding
@@ -867,7 +882,7 @@ function sumRows(leaves, rowsOf, A, b1) {
           const get = k => P(k)[hi] - P(k)[lo], why = d === 1 ? `the line directly ${down ? 'above' : 'below'} it (WBS ${lab(L[lo])})` : `the sum of the ${d} lines directly ${down ? 'above' : 'below'} it (WBS ${ids(run)})`;
           const w = tie(u.v, get, d, u.word ? d : 0, !u.word);
           if (!w) {   // an ordinary name that ties only within rounding may be a subtotal: kept and named, never left out
-            const x = !u.word && u.nz >= 4 && !roundRun.has(u) && tie(u.v, get, d);   // on fewer figures a rounding tie says nothing
+            const x = !u.word && !roundRun.has(u) && tie(u.v, get, d);
             if (x) roundRun.set(u, `${label(x.k)} ${money(x.a)} against ${money(x.b)}, ${why}`);
             continue;
           }
@@ -876,14 +891,6 @@ function sumRows(leaves, rowsOf, A, b1) {
           break;
         }
       }
-    }
-    // E. Parents by level: left out when they tie the live rows under them.
-    for (const [u, sub] of byLevel) {
-      const s = live(sub); if (T.has(u) || !s.length) continue;
-      if (!u.nz) { changed = decide([u], 'a heading with no figures', {d: 0}) || changed; continue; }
-      // one line under it must be equal to it exactly; two or more may differ by rounding
-      const t = sumOf(s), one = s.length === 1, w = tie(u.v, k => t.get(k), s.length, one ? 0 : s.length, one);
-      if (w) changed = decide([u], one ? `equal to the line under it by level (WBS ${lab(s[0])})` : `the sum of the ${s.length} lines under it by level (WBS ${ids(s)})`, w) || changed;
     }
     if (!changed) break;
   }
@@ -914,7 +921,7 @@ function sumRows(leaves, rowsOf, A, b1) {
   const weak2 = [...weakRun].filter(([u]) => !T.has(u) && !weak.includes(who([u]) + ')')).map(([u, why]) => `${who([u])}, ${why})`);
   if (weak2.length) notes.push(`Kept as work packages although each equals lines next to it, on fewer than four figures, too few to be sure it is a total: ${list(weak2)}.`);
   const weak3 = [...roundRun].filter(([u]) => !T.has(u) && !weakRun.has(u)).map(([u, why]) => `${who([u])}: ${why})`);
-  if (weak3.length) notes.push(`Kept as work packages, though each may be a subtotal: it equals lines next to it only within rounding. If it is a subtotal, delete it: ${list(weak3)}.`);
+  if (weak3.length) notes.push(`Kept as work packages, though each may be a subtotal: it equals other lines only within rounding. If it is a subtotal, delete it: ${list(weak3)}.`);
   const keptLevel = byLevel.filter(([u]) => !T.has(u)).map(([u]) => who([u]) + ')');
   if (keptLevel.length) notes.push(`Kept as work packages although the level column puts rows under them, as their figures are not the sum of those rows: ${list(keptLevel)}.`);
   for (const u of T.keys()) leaves.delete(u.l.wbs + SEP + u.l.element);
