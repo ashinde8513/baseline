@@ -486,3 +486,422 @@ test('parse details: hammock, milestones, progress from a forecast finish, and s
   assert.deepEqual([cpli.status, cpli.show], ['pass', '1.00']);
   assert.match(cpli.note, /forecast finish of task T on 26 Jun 2026/);
 });
+
+// ---- Microsoft Project XML and Primavera P6 XER. Units are chosen so every conversion can be checked by hand.
+const pick = t => ({id: t.id, name: t.name, type: t.type, dur: t.dur, rem: t.rem, bdur: t.bdur, tf: t.tf, pct: t.pct, con: t.con, hard: t.hard, res: t.res,
+  s: t.s == null ? null : SH.iso(t.s), f: t.f == null ? null : SH.iso(t.f), as: t.as == null ? null : SH.iso(t.as), af: t.af == null ? null : SH.iso(t.af),
+  bs: t.bs == null ? null : SH.iso(t.bs), bf: t.bf == null ? null : SH.iso(t.bf), cdate: t.cdate == null ? null : SH.iso(t.cdate), preds: t.preds});
+const lineOf = (text, s) => text.split(/\r?\n/).findIndex(l => l.includes(s)) + 1;
+const stopMsg = text => { const d = SH.parse(text); assert.equal(d.tasks.length, 0); return d.errors[0].msg; };
+const project = (tasks, head = '') => `<Project>${head}<Tasks>${tasks.join('\n')}</Tasks></Project>`;
+const XER_NOTE = /^An XER file holds no baseline the page can use: P6 sets the Planned Start and Planned Finish of an unstarted activity to its early dates/;
+
+// A 7-hour day: MinutesPerDay 420, so a day is PT7H and 4200 tenths of a minute. UIDs are 21 to 25; the IDs Project shows are 1 to 4.
+const MSPDI = ['﻿<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', '<!-- saved by hand -->', '<Project xmlns="http://schemas.microsoft.com/project">',
+  '<MinutesPerDay>420</MinutesPerDay><CalendarUID>1</CalendarUID><StatusDate>2026-06-30T17:00:00</StatusDate>', '<Tasks>',
+  '<Task><UID>0</UID><ID>0</ID><Name>Whole project</Name><OutlineLevel>0</OutlineLevel><Summary>1</Summary></Task>',
+  '<Task><UID>21</UID><ID>1</ID><Name>Phase</Name><OutlineLevel>1</OutlineLevel><Summary>1</Summary><Duration>PT210H0M0S</Duration></Task>',
+  '<Task><UID>22</UID><ID>2</ID><Name>Kickoff</Name><Milestone>1</Milestone><Duration>PT0H0M0S</Duration><Start>2026-06-01T08:00:00</Start><Finish>2026-06-01T08:00:00</Finish>'
+    + '<ActualStart>2026-06-01T08:00:00</ActualStart><ActualFinish>2026-06-01T08:00:00</ActualFinish><PercentComplete>100</PercentComplete></Task>',
+  '<Task>', '  <UID>23</UID><ID>3</ID><Name>Design &amp; build</Name><Duration>PT21H0M0S</Duration><RemainingDuration>PT10H30M0S</RemainingDuration><PercentComplete>50</PercentComplete>',
+  '  <Start>2026-06-29T08:00:00</Start><Finish>2026-07-02T17:00:00</Finish><ActualStart>2026-06-29T08:00:00</ActualStart><CalendarUID>-1</CalendarUID>',
+  '  <ConstraintType>7</ConstraintType><ConstraintDate>2026-07-10T17:00:00</ConstraintDate><TotalSlack>8400</TotalSlack>',
+  '  <PredecessorLink><PredecessorUID>22</PredecessorUID><Type>1</Type><LinkLag>4200</LinkLag><LagFormat>7</LagFormat></PredecessorLink>',
+  '  <Baseline><Number>1</Number><Start>2026-01-01T08:00:00</Start><Finish>2026-01-01T17:00:00</Finish><Duration>PT7H0M0S</Duration></Baseline>',
+  '  <Baseline><Number>0</Number><Start>2026-06-02T08:00:00</Start><Finish>2026-06-04T17:00:00</Finish><Duration>PT21H0M0S</Duration></Baseline>', '</Task>',
+  '<Task><UID>24</UID><ID>4</ID><Name><![CDATA[Test <rig>]]></Name><Duration>PT14H0M0S</Duration><ConstraintType>0</ConstraintType><TotalSlack>0</TotalSlack>',
+  '  <PredecessorLink><PredecessorUID>23</PredecessorUID><Type>3</Type><LinkLag>-2100</LinkLag><LagFormat>7</LagFormat></PredecessorLink>',
+  '  <PredecessorLink><PredecessorUID>23</PredecessorUID><Type>0</Type></PredecessorLink><PredecessorLink><PredecessorUID>22</PredecessorUID><Type>2</Type></PredecessorLink></Task>',
+  '<Task><UID>25</UID><ID>5</ID><IsNull>1</IsNull></Task>', '</Tasks>',
+  '<Resources><Resource><UID>0</UID></Resource><Resource><UID>1</UID><Name>Rig crew</Name></Resource></Resources>',
+  '<Assignments><Assignment><TaskUID>23</TaskUID><ResourceUID>1</ResourceUID></Assignment><Assignment><TaskUID>24</TaskUID><ResourceUID>-65535</ResourceUID></Assignment></Assignments>',
+  '</Project>'].join('\r\n');
+
+test('Project XML: each field, in working days of the file\'s own length', () => {
+  const d = SH.parse(MSPDI);
+  assert.deepEqual([d.errors, d.warnings, d.format, SH.iso(d.status)], [[], [], 'mspdi', '2026-06-30']);
+  assert.deepEqual(d.tasks.map(t => [t.id, t.type]), [['1', 'summary'], ['2', 'milestone'], ['3', 'task'], ['4', 'task']], 'tasks go by ID; the project summary task and null rows are left out');
+  assert.equal(d.tasks[0].dur, 30);   // 210 hours ÷ 7
+  // 21 h ÷ 7 = 3 d; 10 h 30 min = 630 min ÷ 420 = 1.5 d; slack 8400 ÷ 4200 = 2 d; lag 4200 ÷ 4200 = 1 d; baseline 0 wins over baseline 1; UID 22 is ID 2.
+  assert.deepEqual(pick(d.tasks[2]), {id: '3', name: 'Design & build', type: 'task', dur: 3, rem: 1.5, bdur: 3, tf: 2, pct: 50, con: 'FNLT', hard: true, res: true,
+    s: '2026-06-29', f: '2026-07-02', as: '2026-06-29', af: null, bs: '2026-06-02', bf: '2026-06-04', cdate: '2026-07-10', preds: [{id: '2', type: 'FS', lag: 1}]});
+  // -2100 ÷ 4200 = -0.5 d. An assignment to a resource with no name does not count.
+  assert.deepEqual(pick(d.tasks[3]), {id: '4', name: 'Test <rig>', type: 'task', dur: 2, rem: null, bdur: null, tf: 0, pct: null, con: null, hard: false, res: false,
+    s: null, f: null, as: null, af: null, bs: null, bf: null, cdate: null, preds: [{id: '3', type: 'SS', lag: -0.5}, {id: '3', type: 'FF', lag: 0}, {id: '2', type: 'SF', lag: 0}]});
+  assert.equal(d.tasks[2].row, 9, 'a task\'s row is the line its <Task> starts on');
+  for (const k of ['resources', 'total_float', 'baseline_start', 'baseline_finish', 'baseline_duration', 'constraint_type']) assert.ok(d.cols.has(k), k);
+  assert.equal(SH.analyze(d).status, SH.date('2026-06-30'), 'the status date saved in the file is used');
+});
+
+test('Project XML: what the page cannot represent is named, task by task', () => {
+  const d = SH.parse(project([
+    '<Task><UID>1</UID><ID>1</ID><Name>Pour</Name><Duration>PT40H0M0S</Duration><Start>2026-06-29T08:00:00</Start><ActualStart>2026-06-29T08:00:00</ActualStart></Task>',
+    '<Task><UID>6</UID><ID>2</ID><Name>Cure</Name><Duration>PT120H0M0S</Duration><DurationFormat>8</DurationFormat><Start>2026-07-01T08:00:00</Start><Finish>2026-07-07T17:00:00</Finish>'
+      + '<Baseline><Number>0</Number><Start>2026-07-01T08:00:00</Start><Finish>2026-07-03T17:00:00</Finish><Duration>PT72H0M0S</Duration><DurationFormat>8</DurationFormat></Baseline></Task>',
+    '<Task><UID>7</UID><ID>3</ID><Name>Strip</Name><Duration>PT8H0M0S</Duration><CalendarUID>3</CalendarUID><ConstraintType>9</ConstraintType>',
+    '<PredecessorLink><PredecessorUID>6</PredecessorUID><Type>1</Type><LinkLag>500</LinkLag><LagFormat>19</LagFormat></PredecessorLink>',
+    '<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type><LinkLag>28800</LinkLag><LagFormat>8</LagFormat></PredecessorLink>',
+    '<PredecessorLink><PredecessorUID>1</PredecessorUID><Type>7</Type></PredecessorLink>',
+    '<PredecessorLink><PredecessorUID>44</PredecessorUID><Type>1</Type><CrossProject>1</CrossProject></PredecessorLink></Task>',
+    '<Task><UID>8</UID><ID>4</ID><Name>Seal</Name><Duration>PT8H0M0S</Duration><PredecessorLink><PredecessorUID>7</PredecessorUID></PredecessorLink>',
+    '<PredecessorLink><PredecessorUID>6</PredecessorUID><Type>1</Type><LinkLag>100800</LinkLag><LagFormat>10</LagFormat></PredecessorLink></Task>'],
+    '<CalendarUID>1</CalendarUID><StatusDate>end of June</StatusDate>'));
+  assert.deepEqual(d.errors, []);
+  assert.deepEqual(d.warnings.slice(0, 9), [
+    'The status date in the file, "end of June", could not be read. The page uses the latest actual date in the file instead.',
+    'More than one calendar. The page dates every task on one Monday-to-Friday calendar, so dates it works out itself may be off for the tasks on another calendar: Task 3 (Strip).',
+    'Elapsed durations, which the page cannot count in working days. It uses the working days from start to finish instead: Task 2 (Cure).',
+    'Links with no relationship type in the file. The page reads them as finish-to-start: Task 4 (Seal).',
+    'Lags written as a percent, which the page cannot convert. It reads those links with no lag: Task 3 (Strip).',
+    '2 elapsed lags were converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: Task 3 (Strip), Task 4 (Seal).',
+    'Relationship types the page does not know. It reads those links as finish-to-start: Task 3 (Strip).',
+    'Predecessors in another project. The page leaves those links out: Task 3 (Strip).',
+    'Constraint types the page does not know. It leaves those constraints out: Task 3 (Strip).']);
+  const by = Object.fromEntries(d.tasks.map(t => [t.id, t]));
+  assert.equal(d.status, null);
+  assert.equal(SH.analyze(d).status, SH.date('2026-06-29'), 'the unreadable status date gives way to the latest actual date');
+  assert.equal(by[2].dur, 5, 'Wednesday 1 to Tuesday 7 July is 5 working days, not the 5 elapsed days of 24 hours');
+  assert.equal(by[2].bdur, null, 'an elapsed baseline duration is not read either: check 8 uses the baseline dates, Wednesday 1 to Friday 3 July');
+  assert.equal(by[1].dur, 5, 'no MinutesPerDay: 480 minutes a day, so 40 hours is 5 days');
+  // 28800 ÷ 14400 tenths in an elapsed day = 2 elapsed days, × 5/7 = 1.4286 working days. One elapsed week, 100800 tenths, is 7 elapsed days, so 5 working days.
+  assert.deepEqual(by[3].preds, [{id: '2', type: 'FS', lag: 0}, {id: '1', type: 'FS', lag: 1.4286}, {id: '1', type: 'FS', lag: 0}]);
+  assert.deepEqual(by[4].preds, [{id: '3', type: 'FS', lag: 0}, {id: '2', type: 'FS', lag: 5}]);
+  assert.equal(by[3].con, null);
+});
+
+test('Project XML: tasks go by ID, links are mapped from UID, and UIDs only when IDs cannot serve', () => {
+  // The review's file: UIDs 7, 30 and 12 are the tasks Project shows as 1, 2 and 3.
+  const three = ['<Task><UID>7</UID><ID>1</ID><Name>Design</Name><Duration>PT40H0M0S</Duration></Task>',
+    '<Task><UID>30</UID><ID>2</ID><Name>Build</Name><Duration>PT40H0M0S</Duration><PredecessorLink><PredecessorUID>7</PredecessorUID><Type>1</Type></PredecessorLink></Task>',
+    '<Task><UID>12</UID><ID>3</ID><Name>Test</Name><Duration>PT40H0M0S</Duration><PredecessorLink><PredecessorUID>30</PredecessorUID><Type>1</Type></PredecessorLink>'
+      + '<PredecessorLink><PredecessorUID>99</PredecessorUID><Type>1</Type></PredecessorLink></Task>'];
+  const d = SH.parse(project(three));
+  assert.deepEqual(d.tasks.map(t => [t.id, t.name, t.preds.map(p => p.id)]), [['1', 'Design', []], ['2', 'Build', ['1']], ['3', 'Test', ['2', 'UID 99']]]);
+  assert.match(d.warnings[0], /1 predecessor is not in the file: UID 99/, 'a UID with no task never passes for another task\'s ID');
+  const shared = SH.parse(project([three[0], three[1].replace('<ID>2</ID>', '<ID>1</ID>'), three[2]]));
+  assert.equal(shared.warnings[0], 'Some tasks in this file have no ID, or share one, so the page names every task by its Unique ID (UID) instead.');
+  assert.deepEqual(shared.tasks.map(t => [t.id, t.preds.map(p => p.id)]), [['7', []], ['30', ['7']], ['12', ['30', 'UID 99']]]);
+});
+
+test('Project XML: inactive tasks are left out and named', () => {
+  const d = SH.parse('<Project><StatusDate>2026-06-30T17:00:00</StatusDate><Tasks><Task><UID>1</UID><ID>1</ID><Name>Live</Name><Duration>PT40H0M0S</Duration></Task>'
+    + '<Task><UID>2</UID><ID>2</ID><Name>Cancelled scope</Name><Active>0</Active><Duration>PT400H0M0S</Duration><PredecessorLink><PredecessorUID>1</PredecessorUID><Type>1</Type></PredecessorLink></Task>'
+    + '<Task><UID>3</UID><ID>3</ID><Name>Next</Name><Duration>PT8H0M0S</Duration><PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type></PredecessorLink></Task></Tasks></Project>');
+  assert.deepEqual(d.tasks.map(t => [t.id, t.preds]), [['1', []], ['3', []]], 'the link to the inactive task goes with it');
+  assert.deepEqual(d.warnings, ['Inactive tasks, left out with their links: Task 2 (Cancelled scope). Links through inactive tasks are not carried, '
+    + 'so these tasks lost a predecessor or successor, and check 1 counts any of them left with none: Task 1 (Live), Task 3 (Next).']);
+  assert.match(stopMsg('<Project><Tasks><Task><UID>1</UID><ID>1</ID><Active>false</Active></Task></Tasks></Project>'), /Every task in this Project XML file is inactive/);
+});
+
+test('Project XML: names, namespace prefixes, detection and a missing status date', () => {
+  const d = SH.parse('<?xml version="1.0"?>\n<ms:Project xmlns:ms="http://schemas.microsoft.com/project"><ms:Tasks><ms:Task><ms:UID>5</ms:UID><ms:ID>1</ms:ID>'
+    + '<ms:Name>Line one\r\n   line two</ms:Name><ms:ActualStart>2026-06-01T08:00:00</ms:ActualStart></ms:Task></ms:Tasks></ms:Project>');
+  assert.deepEqual([d.errors, d.format, d.tasks[0].id, d.tasks[0].name], [[], 'mspdi', '1', 'Line one line two'], 'white space in a name, a carriage return included, is one space');
+  assert.equal(d.status, null, 'no StatusDate: no note, and the latest actual date is used');
+  assert.equal(SH.analyze(d).status, SH.date('2026-06-01'));
+  assert.equal(SH.parse('<ms:Project xmlns:ms="x"><ms:Tasks><ms:Task><ms:UID>5</ms:UID><ms:ID>1</ms:ID></ms:Task></ms:Tasks></ms:Project>').format, 'mspdi');
+  // A CSV whose first cell starts with "<" is a CSV: only "<?xml" or "<Project" mean Project XML.
+  const csv = SH.parse('<id>,name\n1,A\n');
+  assert.deepEqual([csv.format, csv.errors.length, csv.tasks[0].name], ['csv', 0, 'A']);
+  // A comment that mentions a DTD is a comment.
+  assert.deepEqual(SH.parse('<Project><!-- do not add <!DOCTYPE here --><Tasks><Task><UID>1</UID><ID>1</ID><Name>A</Name></Task></Tasks></Project>').errors, []);
+});
+
+test('Project XML: refusals', () => {
+  assert.match(stopMsg('<?xml version="1.0"?><!DOCTYPE Project [<!ENTITY x "y">]><Project>&x;</Project>'), /declares a DTD or entities/);
+  assert.match(stopMsg('<Project>\n<Tasks></Project>'), /not well formed: <\/Project> closes <Tasks> on line 2/);
+  assert.match(stopMsg('<Project>\n<Tasks>\n'), /not well formed: <Tasks> is never closed on line 2/);
+  assert.match(stopMsg('<Project><Name>1 < 2</Name></Project>'), /there is a stray "<" on line 1/);
+  assert.match(stopMsg('<Project/><Project/>'), /there is a second top element/);
+  assert.match(stopMsg('<Project><Tasks><Task><UID>1</UID></Task></Tasks></Project>\njunk'), /there is text outside the top element on line 2/);
+  assert.match(stopMsg('<?xml version="1.0"?><Workbook><Sheet/></Workbook>'), /not a Microsoft Project XML file: its top element is <Workbook>/);
+  assert.equal(stopMsg('<Project><Tasks/></Project>'), 'This Project XML file has no tasks.');
+  assert.match(stopMsg('<Project><Tasks><Task><UID>1</UID><ID>1</ID><PredecessorLink><PredecessorUID>2</PredecessorUID><LinkLag>soon</LinkLag></PredecessorLink></Task></Tasks></Project>'),
+    /Task 1: the lag "soon" on the link from task UID 2 is not a number/);
+  assert.match(stopMsg('x'.repeat(5e7 + 1)), /more than the page reads \(50 million\)/);
+  // A value the page cannot read is reported with its line and column, like a CSV cell.
+  const bad = SH.parse('<Project><Tasks>\n<Task><UID>1</UID><ID>1</ID><Duration>P1Y</Duration></Task>\n</Tasks></Project>');
+  assert.deepEqual(bad.errors.map(e => [e.row, e.col]), [[2, 'duration']]);
+  assert.match(bad.errors[0].msg, /"P1Y" is not a duration/);
+  assert.equal(SH.xml('<a>&#65;&#x42;&amp;&foo;&#x110000;</a>').text, 'AB&&foo;&#x110000;', 'only the five XML entities and character numbers are expanded');
+});
+
+test('Project XML: the scanner is linear, and an unfinished tag is refused at once', () => {
+  // The review's hang: an unfinished tag followed by a long run of spaces.
+  const steps = n => { const stats = {}; assert.throws(() => SH.xml('<Project' + ' '.repeat(n), stats), /<Project> is never finished with ">"/); return stats.steps; };
+  const s = [20e3, 40e3, 80e3, 160e3].map(steps);
+  for (let k = 1; k < s.length; k++) assert.ok(s[k] <= 2.1 * s[k - 1], `doubling the input took ${s[k]} steps after ${s[k - 1]}`);
+  assert.ok(s[3] <= 160e3 + 10, `${s[3]} steps for 160,000 characters`);
+  assert.match(stopMsg('<Project' + ' '.repeat(160e3)), /is never finished/);
+  // The same holds for a well-formed file: steps grow with the length.
+  const body = n => project(Array.from({length: n}, (_, i) => `<Task><UID>${i + 1}</UID><ID>${i + 1}</ID><Name>T${i + 1}</Name></Task>`));
+  const big = [1000, 2000].map(n => { const stats = {}; SH.xml(body(n), stats); return stats.steps / body(n).length; });
+  assert.ok(big[1] <= 1.05 * big[0], `steps per character ${big}`);
+});
+
+// Calendar 1 has a 10-hour day: 50 hours are 5 days and a 15-hour lag is 1.5 days.
+const XER = ['﻿ERMHDR\t20.12\t2026-06-30\tProject\tuser\tuser\tdbxDatabaseNoName\tProject Management\tUSD',
+  '%T\tPROJECT', '%F\tproj_id\tproj_short_name\tclndr_id\tlast_recalc_date', '%R\t7\tDEMO\t1\t2026-07-01 08:00',
+  '%T\tCALENDAR', '%F\tclndr_id\tclndr_name\tday_hr_cnt', '%R\t1\tTen hour\t10',
+  '%T\tTASK', '%F\ttask_id\tproj_id\tclndr_id\ttask_code\ttask_name\ttask_type\tcomplete_pct_type\tphys_complete_pct\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttotal_float_hr_cnt'
+    + '\ttarget_start_date\ttarget_end_date\tearly_start_date\tearly_end_date\tact_start_date\tact_end_date\tcstr_type\tcstr_date',
+  '%R\t11\t7\t1\tW1\tDesign\tTT_WBS\tCP_Drtn\t\t100\t50\t\t2026-06-01 08:00\t2026-06-12 18:00\t2026-06-01 08:00\t2026-06-12 18:00\t2026-06-01 08:00\t\t\t',
+  '%R\t12\t7\t1\tA100\tStart\tTT_Mile\tCP_Phys\t100\t0\t0\t0\t2026-06-01 08:00\t2026-06-01 08:00\t2026-06-01 08:00\t2026-06-01 08:00\t2026-06-01 08:00\t2026-06-01 08:00\t\t',
+  '%R\t13\t7\t1\tA110\tBuild\tTT_Task\tCP_Drtn\t10\t50\t20\t30\t2026-06-24 08:00\t2026-07-02 18:00\t2026-06-24 08:00\t2026-07-02 18:00\t2026-06-24 08:00\t\tCS_MEOB\t2026-07-10 18:00',
+  '%R\t14\t7\t1\tA120\tOversight\tTT_LOE\tCP_Phys\t25\t100\t80\t0\t2026-06-01 08:00\t2026-06-12 18:00\t2026-06-01 08:00\t2026-06-12 18:00\t2026-06-01 08:00\t\t\t',
+  '%R\t15\t7\t1\tA130\tShip\tTT_FinMile\tCP_Drtn\t0\t0\t0\t0\t2026-07-02 18:00\t2026-07-02 18:00\t2026-07-02 18:00\t2026-07-02 18:00\t\t\t\t',
+  '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tpred_type\tlag_hr_cnt', '%R\t1\t13\t12\tPR_SS\t15', '%R\t2\t15\t13\tPR_FF\t-10', '%R\t3\t15\t14\tPR_FS\t',
+  '%T\tRSRC', '%F\trsrc_id\trsrc_name', '%R\t5\tWelder', '%T\tTASKRSRC', '%F\ttaskrsrc_id\ttask_id\trsrc_id', '%R\t1\t13\t5', '%E'].join('\r\n');
+// A small XER: activities as [task_id, task_code, extra fields...], links as [task_id, pred_task_id, pred_type, lag hours].
+const xerOf = (acts, links = [], head = ['%T\tPROJECT', '%F\tproj_id\tclndr_id\tlast_recalc_date', '%R\t1\t1\t2026-07-01 08:00', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8']) =>
+  ['ERMHDR\t20.12', ...head, '%T\tTASK', '%F\ttask_id\tclndr_id\ttask_code\ttask_name\ttask_type\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\tearly_start_date\tearly_end_date\ttotal_float_hr_cnt',
+    ...acts.map(([id, code]) => `%R\t${id}\t1\t${code}\tWork ${code}\tTT_Task\t40\t40\t2026-07-06 08:00\t2026-07-10 17:00\t0`),
+    '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tpred_type\tlag_hr_cnt', ...links.map((l, i) => `%R\t${i + 1}\t${l.join('\t')}`), '%E'].join('\n');
+
+test('P6 XER: each field, in working days of the activity\'s calendar, and no baseline', () => {
+  const d = SH.parse(XER);
+  assert.deepEqual([d.errors, d.format, SH.iso(d.status)], [[], 'xer', '2026-06-30'], 'the data date is 1 July, so the status date is 30 June');
+  assert.equal(d.warnings.length, 1);
+  assert.match(d.warnings[0], XER_NOTE);
+  assert.deepEqual(d.tasks.map(t => [t.id, t.type]), [['W1', 'summary'], ['A100', 'milestone'], ['A110', 'task'], ['A120', 'loe'], ['A130', 'milestone']]);
+  // 50 h ÷ 10 = 5 d; 20 h = 2 d; float 30 h = 3 d; duration percent (50 − 20) ÷ 50 = 60%; the SS lag of 15 h on the predecessor's 10-hour day = 1.5 d.
+  // Planned Start and Finish are not read as a baseline.
+  assert.deepEqual(pick(d.tasks[2]), {id: 'A110', name: 'Build', type: 'task', dur: 5, rem: 2, bdur: null, tf: 3, pct: 60, con: 'FNLT', hard: true, res: true,
+    s: '2026-06-24', f: '2026-07-02', as: '2026-06-24', af: null, bs: null, bf: null, cdate: '2026-07-10', preds: [{id: 'A100', type: 'SS', lag: 1.5}]});
+  assert.deepEqual(d.tasks[4].preds, [{id: 'A110', type: 'FF', lag: -1}, {id: 'A120', type: 'FS', lag: 0}]);
+  assert.deepEqual([d.tasks[1].pct, d.tasks[3].pct, d.tasks[1].af, d.tasks[3].res], [100, 25, SH.date('2026-06-01'), false], 'physical percent is read as it is');
+  assert.equal(d.tasks[2].row, lineOf(XER, '%R\t13\t'), 'a task\'s row is its line in the file');
+  for (const k of ['baseline_start', 'baseline_finish', 'baseline_duration']) assert.ok(!d.cols.has(k), k);
+});
+
+test('P6 XER: planned dates are not a baseline, so the baseline checks say No data', () => {
+  // The review's file: work slid six months, and the planned dates slid with it, as P6 sets them.
+  const d = SH.parse(['ERMHDR\t20.12', '%T\tPROJECT', '%F\tproj_id\tclndr_id\tlast_recalc_date', '%R\t1\t1\t2026-07-01 08:00', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8',
+    '%T\tTASK', '%F\ttask_id\tclndr_id\ttask_code\ttask_name\ttask_type\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttotal_float_hr_cnt\ttarget_start_date\ttarget_end_date\tearly_start_date\tearly_end_date',
+    '%R\t1\t1\tA10\tDesign\tTT_Task\t160\t160\t0\t2026-12-01 08:00\t2026-12-28 17:00\t2026-12-01 08:00\t2026-12-28 17:00',
+    '%R\t2\t1\tA20\tBuild\tTT_Task\t160\t160\t0\t2026-12-29 08:00\t2027-01-25 17:00\t2026-12-29 08:00\t2027-01-25 17:00',
+    '%R\t3\t1\tA30\tFinish\tTT_FinMile\t0\t0\t0\t2027-01-25 17:00\t2027-01-25 17:00\t2027-01-25 17:00\t2027-01-25 17:00',
+    '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tpred_type\tlag_hr_cnt', '%R\t1\t2\t1\tPR_FS\t0', '%R\t2\t3\t2\tPR_FS\t0', '%E'].join('\n'));
+  const res = SH.analyze(d), by = Object.fromEntries(res.checks.map(c => [c.key, c]));
+  for (const k of ['duration', 'missed', 'cpli', 'bei']) {
+    assert.equal(by[k].status, 'na', k);
+    assert.match(by[k].note, /^An XER file holds no baseline: P6 sets the planned dates of unstarted activities to their early dates/, k);
+  }
+  assert.deepEqual([by.logic.status, by.highfloat.status, by.cptest.status], ['fail', 'pass', 'pass'], 'the checks that need no baseline still run');
+  // A hard constraint date on the last activity is not a baseline, so check 13 runs against it.
+  const pinned = SH.analyze(SH.parse(xerOf([[1, 'A'], [2, 'B']], [[2, 1, 'PR_FS', 0]]).replace('total_float_hr_cnt', 'total_float_hr_cnt\tcstr_type\tcstr_date')
+    .replace(/(%R\t2\t.*)$/m, '$1\tCS_MANDFIN\t2026-07-17 17:00')));
+  const cpli = pinned.checks.find(c => c.key === 'cpli');
+  assert.deepEqual([cpli.status, cpli.value], ['pass', (8 + 5) / 8], 'from status Tuesday 30 June, finish Friday 10 July is 8 working days on; the constraint on 17 July is 5 more');
+});
+
+test('P6 XER: activity ids are kept whole, whatever characters they hold', () => {
+  const links = text => SH.parse(text).tasks.map(t => [t.id, t.preds]);
+  // A1 and A1FS: the FS link from A1 to B stays on A1.
+  assert.deepEqual(links(xerOf([[1, 'A1'], [2, 'A1FS'], [3, 'B']], [[3, 1, 'PR_FS', 0], [2, 1, 'PR_SS', 0]])),
+    [['A1', []], ['A1FS', [{id: 'A1', type: 'SS', lag: 0}]], ['B', [{id: 'A1', type: 'FS', lag: 0}]]]);
+  // PRE to PRESS start-to-start is a link, not a task linked to itself.
+  const pre = SH.parse(xerOf([[1, 'PRE'], [2, 'PRESS']], [[2, 1, 'PR_SS', 0]]));
+  assert.deepEqual([pre.errors, pre.tasks[1].preds], [[], [{id: 'PRE', type: 'SS', lag: 0}]]);
+  assert.deepEqual(links(xerOf([[1, 'K,9'], [2, 'B']], [[2, 1, 'PR_FS', 0]]))[1], ['B', [{id: 'K,9', type: 'FS', lag: 0}]]);
+  assert.deepEqual(links(xerOf([[1, 'X:'], [2, 'B'], [3, 'X']], [[2, 1, 'PR_FS', 8]]))[1], ['B', [{id: 'X:', type: 'FS', lag: 1}]]);
+  for (const t of [xerOf([[1, 'K,9'], [2, 'B']], [[2, 1, 'PR_FS', 0]]), xerOf([[1, 'X:'], [2, 'B'], [3, 'X']], [[2, 1, 'PR_FS', 8]])]) assert.equal(SH.parse(t).warnings.length, 1, 'only the baseline note');
+});
+
+test('P6 XER: what the page cannot represent is named, activity by activity', () => {
+  const task = (id, code, cal, type, extra = '') => `%R\t${id}\t${code}\t${code} work\t${cal}\t${type}\t16\t${extra}`;
+  const d = SH.parse(['ERMHDR\t20.12', '%T\tPROJECT', '%F\tproj_id\tclndr_id', '%R\t1\t1', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8', '%R\t2\t4',
+    '%T\tSCHEDOPTIONS', '%F\tproj_id\tsched_calendar_on_relationship_lag', '%R\t1\trcal_Successor',
+    '%T\tTASK', '%F\ttask_id\ttask_code\ttask_name\tclndr_id\ttask_type\ttarget_drtn_hr_cnt\tcstr_type\tcstr_type2\tcomplete_pct_type\tphys_complete_pct',
+    task(1, 'A1', 1, 'TT_Task', '\t\tCP_Units\t0'), task(2, 'A2', 2, 'TT_Task'), task(3, 'A3', 3, 'TT_Weird', 'CS_Odd\tCS_MSOA'),
+    '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tpred_type\tlag_hr_cnt', '%R\t1\t2\t1\tPR_XX\t8', '%R\t2\t3\t999\tPR_FS\t0', '%E'].join('\n'));
+  assert.deepEqual(d.errors, []);
+  assert.match(d.warnings[0], XER_NOTE);
+  assert.deepEqual(d.warnings.slice(1), [
+    'The file sets which calendar P6 counts lags on (sched_calendar_on_relationship_lag is rcal_Successor), and its calendars differ in hours a day. '
+      + 'P6 may count lags on another calendar: the page converted every lag on the predecessor\'s calendar.',
+    'More than one calendar. The page dates every task on one Monday-to-Friday calendar, so dates it works out itself may be off for the tasks on another calendar: Task A2 (A2 work), Task A3 (A3 work).',
+    'No hours a day in the file for the calendar of Task A3 (A3 work). The page counts 8 hours a day for them.',
+    'Relationship types the page does not know. It reads those links as finish-to-start: Task A2 (A2 work).',
+    'Predecessors in another project. The page leaves those links out: Task A3 (A3 work).',
+    'Constraint types the page does not know. It leaves those constraints out: Task A3 (A3 work).',
+    'Activity types the page does not know. It counts those activities as tasks: Task A3 (A3 work).',
+    'Secondary constraints. The page reads only the primary constraint, so check 5 can miss a hard secondary constraint on: Task A3 (A3 work).',
+    'Units percent complete, which the page cannot work out from an XER file. Their percent complete is left blank: Task A1 (A1 work).']);
+  // 16 hours: 2 days on the 8-hour calendar, 4 on the 4-hour one, and 2 on the unknown calendar at 8 hours. The 8-hour lag is on A1's 8-hour calendar.
+  assert.deepEqual(d.tasks.map(t => [t.id, t.type, t.dur, t.pct, t.preds]), [['A1', 'task', 2, null, []], ['A2', 'task', 4, null, [{id: 'A1', type: 'FS', lag: 1}]], ['A3', 'task', 2, null, []]]);
+  assert.equal(d.status, null, 'no data date: the page falls back to the latest actual date');
+  const odd = SH.parse(xerOf([[1, 'A']], [], ['%T\tPROJECT', '%F\tproj_id\tlast_recalc_date', '%R\t1\tsoon', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8']));
+  assert.deepEqual([odd.status, odd.warnings[1]], [null, 'The data date in the file, "soon", could not be read. The page uses the latest actual date in the file instead.']);
+  // One calendar, or no lag option in the file: no lag note.
+  assert.ok(!SH.parse(xerOf([[1, 'A']], [], ['%T\tSCHEDOPTIONS', '%F\tsched_calendar_on_relationship_lag', '%R\tx', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8'])).warnings.some(w => /lags on/.test(w)));
+});
+
+test('P6 XER: a data date on a Monday gives a Sunday status date, and the checks read the same as on Friday', () => {
+  // Done finished Friday 3 July. Late was forecast to start Friday 3 July and has not. Next starts Monday 6 July, the data date.
+  const text = ['ERMHDR\t20.12', '%T\tPROJECT', '%F\tproj_id\tclndr_id\tlast_recalc_date', '%R\t1\t1\t2026-07-06 08:00', '%T\tCALENDAR', '%F\tclndr_id\tday_hr_cnt', '%R\t1\t8',
+    '%T\tTASK', '%F\ttask_id\tclndr_id\ttask_code\ttask_name\ttask_type\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttotal_float_hr_cnt\tearly_start_date\tearly_end_date\tact_start_date\tact_end_date',
+    '%R\t1\t1\tD\tDone\tTT_Task\t40\t0\t0\t2026-06-29 08:00\t2026-07-03 17:00\t2026-06-29 08:00\t2026-07-03 17:00',
+    '%R\t2\t1\tL\tLate\tTT_Task\t40\t40\t0\t2026-07-03 08:00\t2026-07-09 17:00\t\t',
+    '%R\t3\t1\tN\tNext\tTT_Task\t40\t40\t0\t2026-07-06 08:00\t2026-07-10 17:00\t\t',
+    '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tpred_type\tlag_hr_cnt', '%R\t1\t2\t1\tPR_FS\t0', '%R\t2\t3\t1\tPR_FS\t0', '%E'].join('\n');
+  const d = SH.parse(text);
+  assert.equal(SH.iso(d.status), '2026-07-05');
+  // Sunday counts the same working days as Friday. The one difference is right: by Monday's data date, Late's Friday start has passed.
+  const sun = SH.analyze(d), fri = SH.analyze(d, {status: D('2026-07-03')}), other = r => r.checks.filter(c => c.key !== 'dates');
+  assert.deepEqual(other(sun), other(fri));
+  assert.deepEqual(sun.checks.find(c => c.key === 'dates').tasks.map(t => t.id), ['L'], 'Next, forecast to start on the data date, is not flagged');
+  assert.deepEqual(fri.checks.find(c => c.key === 'dates').tasks, []);
+});
+
+test('P6 XER: refusals', () => {
+  assert.match(stopMsg('ERMHDR\t20.12\n%T\tPROJECT\n%F\tproj_id\tproj_short_name\n%R\t1\tNORTH\n%R\t2\tSOUTH\n%E'), /holds 2 projects: NORTH, SOUTH\. Export one project at a time/);
+  assert.match(stopMsg('ERMHDR\t20.12\n%R\t1\tA\n'), /Line 2 of this XER file holds a record before its field names/);
+  assert.match(stopMsg('ERMHDR\t20.12\n%T\n%F\ttask_id\ttask_code\n%R\t1\tA\n%E'), /Line 2 of this XER file starts a table with no name/);
+  assert.match(stopMsg('ERMHDR\t20.12\n%F\ttask_id\ttask_code\n%R\t1\tA\n%E'), /Line 2 of this XER file lists field names before any table/);
+  assert.match(stopMsg('ERMHDR\t20.12\n%T\tPROJECT\n%F\tproj_id\n%R\t1\n%E'), /has no TASK table/);
+  assert.match(stopMsg('ERMHDR\t20.12\n%T\tTASK\n%F\ttask_id\ttask_code\n%E'), /has no activities to check: its TASK table is empty/);
+  assert.match(stopMsg('ERMHDR\n%T\tTASK\n%F\ttask_id\ttask_code\n%R\t1\tA\n%R\t2\tB\n%T\tTASKPRED\n%F\ttask_id\tpred_task_id\tlag_hr_cnt\n%R\t2\t1\tlots'),
+    /Task B: the lag "lots" on the link from A is not a number of hours/);
+});
+
+test('file bytes: UTF-8 when valid, Windows-1252 otherwise', () => {
+  assert.equal(SH.decodeFile(new Uint8Array([0x41, 0xc3, 0xa9]).buffer), 'Aé');
+  assert.equal(SH.decodeFile(new Uint8Array([0x41, 0xe9, 0x96]).buffer), 'Aé–', 'é and an en dash in Windows-1252');
+});
+
+const R2 = '/private/tmp/claude-501/s/086835368185/scratchpad/rv-readers/r2/';
+const r2 = f => fs.existsSync(R2 + f) ? fs.readFileSync(R2 + f, 'utf8') : null;   // the review's repro files, when they are on this machine
+
+test('check 13: the required finish is a finish constraint, else the baseline finish, else a start constraint plus the duration', () => {
+  // A: 20 days, 2 to 27 Nov. B follows: 20 days, Tue 1 Dec to Mon 28 Dec. Status Tue 30 June.
+  // From the status date to 28 Dec: July 23 + Aug 21 + Sep 22 + Oct 22 + Nov 21 + 1 to 28 Dec 20 = 129 working days.
+  const cpli = (con, cdate, {bf = '', started = '', dur = '20', start = '2026-12-01'} = {}) => SH.analyze(SH.parse(
+    'id,name,duration,start,finish,actual_start,baseline_finish,constraint_type,constraint_date,predecessors\n1,A,20,2026-11-02,2026-11-27,,2026-11-27,,,\n'
+    + `2,B,${dur},${start},2026-12-28,${started},${bf},${con},${cdate},1`), {status: D('2026-06-30')}).checks.find(c => c.key === 'cpli');
+  const late = [ 'fail', 118 / 129 ];   // 14 to 28 Dec is 11 working days after 11 Dec: (129 − 11) ÷ 129
+  for (const con of ['Must Start On', 'Start No Later Than', 'Mandatory Start', 'Start On', 'Start On or Before']) {
+    // No baseline finish: from Tue 1 Dec, 20 working days end Mon 28 Dec, the forecast finish.
+    const on = cpli(con, '2026-12-01');
+    assert.deepEqual([on.status, on.value], ['pass', 1], con);
+    assert.match(on.note, /on its required finish of 28 Dec 2026, worked out as its start constraint date of 1 Dec 2026 plus 20 working days\.$/, con);
+    // From Mon 16 Nov, 20 working days end Fri 11 Dec.
+    const c = cpli(con, '2026-11-16');
+    assert.deepEqual([c.status, c.value], late, con);
+    assert.match(c.note, /which is 11 working days after its required finish of 11 Dec 2026, worked out as its start constraint date of 16 Nov 2026 plus 20 working days\.$/, con);
+    // A baseline finish comes before the start constraint: 1 Dec plus 20 days would say on time, the baseline of 11 Dec says 11 days late.
+    for (const started of ['', '2026-06-29']) {
+      const b = cpli(con, '2026-12-01', {bf: '2026-12-11', started});
+      assert.deepEqual([b.status, b.value], late, `${con} ${started}`);
+      assert.match(b.note, /11 working days after its baseline finish of 11 Dec 2026\.$/, con);
+    }
+    // Neither: No data, and why.
+    const s = cpli(con, '2026-11-16', {started: '2026-06-29'}), n = cpli(con, '2026-11-16', {dur: '', start: ''});
+    assert.deepEqual([s.status, s.note], ['na', 'The last task (2) has no baseline finish, and its start constraint gives no required finish because the task has started.'], con);
+    assert.deepEqual([n.status, n.note], ['na', 'The last task (2) has no baseline finish, and its start constraint gives no required finish because the task has no duration.'], con);
+  }
+  // A finish constraint comes first, before a baseline finish of 28 Dec.
+  for (const con of ['Must Finish On', 'Finish No Later Than', 'Mandatory Finish', 'Finish On', 'Finish On or Before']) {
+    const c = cpli(con, '2026-12-11', {bf: '2026-12-28'});
+    assert.deepEqual([c.status, c.value], late, con);
+    assert.match(c.note, /11 working days after its constraint date of 11 Dec 2026\.$/, con);
+  }
+  // A constraint that is not a deadline is never the basis.
+  for (const con of ['Start No Earlier Than', 'Finish No Earlier Than', 'As Soon As Possible']) {
+    const c = cpli(con, '2026-11-16', {bf: '2026-12-28'});
+    assert.deepEqual([c.status, c.value], ['pass', 1], con);
+    assert.match(c.note, /on its baseline finish of 28 Dec 2026\.$/, con);
+    assert.equal(cpli(con, '2026-11-16').note, 'Needs a baseline finish on the last task (2).', con);
+  }
+  // The review's round-3 files. Status Mon 30 Nov, the latest actual. To Fri 29 Jan 2027: Dec 23 + Jan 21 = 44 working days.
+  const head = 'id,name,type,duration,start,finish,actual_start,baseline_finish,predecessors,constraint_type,constraint_date,total_float\n1,Prep,Task,5,2026-11-30,2026-12-04,2026-11-30,2026-12-04,,,,0\n';
+  // Grown from 20 to 40 days: the start constraint plus 40 days would say on time. Baseline Fri 1 Jan: 4 to 29 Jan is 20 days late, (44 − 20) ÷ 44.
+  const grown = SH.analyze(SH.parse(head + '2,Commission,Task,40,2026-12-07,2027-01-29,,2027-01-01,1,Start No Later Than,2026-12-07,0\n')).checks.find(c => c.key === 'cpli');
+  assert.deepEqual([grown.status, grown.value], ['fail', 24 / 44]);
+  // Started: baseline Fri 25 Dec; 28 to 31 Dec and 1 to 29 Jan are 4 + 21 = 25 days late, (44 − 25) ÷ 44.
+  const started = SH.analyze(SH.parse(head + '2,Commission,Task,20,2026-11-30,2027-01-29,2026-11-30,2026-12-25,1,Start No Later Than,2026-11-30,0\n')).checks.find(c => c.key === 'cpli');
+  assert.deepEqual([started.status, started.value], ['fail', 19 / 44]);
+  // The review's round-2 XER: no baseline in an XER file, so the start constraint is used, and the activity is not late.
+  const repro = r2('xer-cpli-start-constraint.xer');
+  if (repro) {
+    const c = SH.analyze(SH.parse(repro)).checks.find(k => k.key === 'cpli');
+    assert.deepEqual([c.status, c.value], ['pass', 1]);
+    const fin = SH.analyze(SH.parse(r2('xer-cpli-mandatory-finish.xer'))).checks.find(k => k.key === 'cpli');
+    assert.equal(fin.status, 'na', 'the activity that finishes last, A20, has no constraint, and an XER file has no baseline');
+  }
+});
+
+test('check text rounds lags and float to one decimal, as the task table does; the arithmetic does not', () => {
+  // Cure ends Mon 30 Nov. Strip must start Tue 1 Dec after an elapsed lag of 2ed = 10/7 = 1.43 working days, so Cure's float is −10/7.
+  const d = SH.parse('id,name,duration,start,finish,actual_start,actual_finish,predecessors,constraint_type,constraint_date\n'
+    + '1,Pour,5,2026-11-23,2026-11-27,2026-11-23,2026-11-27,,,\n2,Cure,1,2026-11-30,2026-11-30,,,1,,\n3,Strip,5,2026-12-01,2026-12-07,,,"2FS+2ed",Must Start On,2026-12-01\n'
+    + '4,Frame,10,2026-12-08,2026-12-21,,,"3FS+1ed, 3SS+2ed",,\n5,Done,0,2026-12-21,2026-12-21,,,4FF+1ed,,\n');
+  assert.equal(d.tasks[2].preds[0].lag, 10 / 7, 'full precision is kept');
+  const r = SH.analyze(d), why = k => r.checks.find(c => c.key === k).tasks.map(t => t.why);
+  assert.deepEqual(why('lags'), ['Lag: 2 FS+1.4d', 'Lag: 3 FS+0.7d', 'Lag: 3 SS+1.4d']);   // 10/7, 5/7, 10/7
+  assert.deepEqual(why('negfloat'), ['−1.4 working days of float']);
+});
+
+test('Project XML after comments or processing instructions; CSV that starts with "<" stays CSV', () => {
+  const tasks = '<Tasks><Task><UID>1</UID><ID>1</ID><Name>A</Name></Task></Tasks>';
+  for (const head of ['<!-- saved by a script -->', '﻿ \r\n<?mso-application progid="MSProject.Project"?>\n<!-- a -->\n<!-- b -->'])
+    assert.deepEqual([SH.parse(`${head}<Project>${tasks}</Project>`).format, SH.parse(`${head}<ms:Project xmlns:ms="x">${tasks}</ms:Project>`).errors], ['mspdi', []], head);
+  if (r2('xml-leading-comment.xml')) assert.deepEqual(SH.parse(r2('xml-leading-comment.xml')).tasks.map(t => t.id), ['1']);
+  for (const csv of ['<!-- note -->,id\n1,A\n', '<!-- never closed,id\n1,A\n', '<?x?>,id\n1,A\n', '<Projects>,id\n1,A\n'])
+    assert.equal(SH.parse(csv).format, 'csv', csv);
+});
+
+test('Project XML: links through an inactive task are not carried, and the tasks that lost one are named', () => {
+  // A to X (inactive) to B; C follows B and a task that is not in the file.
+  const text = r2('xml-inactive-bridge.xml');
+  if (!text) return;
+  const d = SH.parse(text);
+  assert.deepEqual(d.tasks.map(t => [t.id, t.preds.map(p => p.id)]), [['1', []], ['3', []], ['4', ['3', 'UID 99']]], 'no link from A to B is invented');
+  assert.equal(d.warnings[0], 'Inactive tasks, left out with their links: Task 2 (X dropped scope). Links through inactive tasks are not carried, '
+    + 'so these tasks lost a predecessor or successor, and check 1 counts any of them left with none: Task 1 (A), Task 3 (B).');
+  // Check 1: A has neither, B has no predecessor, C has no successor.
+  assert.deepEqual(SH.analyze(d).checks.find(c => c.key === 'logic').tasks.map(t => t.id), ['1', '3', '4']);
+});
+
+test('elapsed lags: 7 elapsed days are 5 working days, in every reader, with a note', () => {
+  const lagOf = p => SH.parse(`id,predecessors\n1,\n2,${p}\n`);
+  // 1ew = 7 elapsed days = 5; 3ed = 15/7; 12eh = half a day = 5/14; 1emo = 30 days = 150/7; a 2-day elapsed lead = -10/7. Plain units are unchanged.
+  const cases = [['"1FS+1ew"', 5], ['"1SS+3ed"', 15 / 7], ['"1FF+12eh"', 5 / 14], ['"1FS+1emo"', 150 / 7], ['"1FS-2 edays"', -10 / 7], ['1+7ed', 5], ['"1FS+1w"', 5], ['"1FS+3d"', 3]];
+  for (const [p, lag] of cases) {
+    const d = lagOf(p), e = !/\+\d[dw]"/.test(p) && /e/.test(p);
+    assert.ok(Math.abs(d.tasks[1].preds[0].lag - lag) < 1e-12, `${p}: ${d.tasks[1].preds[0].lag}`);
+    assert.equal(d.warnings.some(w => w === '1 elapsed lag was converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: Task 2.'), e, p);
+  }
+  assert.equal(SH.parse('id,duration\n1,5ed\n').tasks[0].dur, 5, 'an elapsed duration in a CSV is unchanged: read as working days');
+  for (const [f, note] of [['csv-elapsed-week-lag.csv', 'Task 2'], ['xml-elapsed-week-lag.xml', 'Task 2 (Strip)']]) {
+    const text = r2(f);
+    if (!text) continue;
+    const d = SH.parse(text);
+    assert.deepEqual([d.tasks[1].preds, d.warnings.filter(w => /elapsed lag/.test(w))], [[{id: '1', type: 'FS', lag: 5}],
+      [`1 elapsed lag was converted at 5 working days for every 7 elapsed days. That is an average: the exact figure depends on which weekdays a lag crosses. On: ${note}.`]], f);
+  }
+});
+
+test('format is judged on the content, and CSV is unchanged', () => {
+  assert.equal(SH.parse('  \r\n<Project><Tasks><Task><UID>1</UID><ID>1</ID></Task></Tasks></Project>').format, 'mspdi');
+  assert.equal(SH.parse('﻿ERMHDR\t20.12\n%T\tTASK\n%F\ttask_id\ttask_code\n%R\t1\tA\n%E').format, 'xer');
+  assert.equal(SH.parse('id,name\n1,A\n').format, 'csv');
+  assert.equal(SH.parse('id,name\n1,A\n').status, null);
+});
+
+test('the CSV and XML samples load to the same analysis; the XER agrees where no baseline is needed', () => {
+  const read = ext => SH.parse(fs.readFileSync(path.join(root, 'samples', `schedule-dunlin.${ext}`), 'utf8'));
+  const csv = read('csv'), mspdi = read('xml'), xer = read('xer');
+  assert.deepEqual([mspdi.errors, mspdi.warnings, xer.errors, xer.warnings.length], [[], [], [], 1]);
+  const a = SH.analyze(csv), b = SH.analyze(mspdi), c = SH.analyze(xer);
+  assert.deepEqual([a.status, b.status, c.status], Array(3).fill(D('2026-11-30')));
+  assert.deepEqual([a.pop.tasks, b.pop.tasks, c.pop.tasks], [70, 70, 70]);
+  assert.equal(b.pop.loe, 0, 'Project has no level-of-effort type, so the XML sample leaves those two rows out');
+  assert.deepEqual(b.checks, a.checks, 'same result, value, wording and tasks on all 14');
+  // The XER names constraints its own way, so findings are compared by task.
+  const BASE = ['duration', 'missed', 'cpli', 'bei'], by = r => r.checks.map(k => ({...k, tasks: k.tasks.map(t => [t.id, t.name])}));
+  assert.deepEqual(by(c).filter(k => !BASE.includes(k.key)), by(a).filter(k => !BASE.includes(k.key)));
+  assert.deepEqual(c.checks.filter(k => BASE.includes(k.key)).map(k => k.status), ['na', 'na', 'na', 'na']);
+  // The CSV passes lags, types, highfloat and cptest among those 10, and fails the other 6.
+  assert.deepEqual([c.passed, c.failed, c.nodata], [4, 6, 4]);
+});

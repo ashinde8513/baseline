@@ -69,6 +69,14 @@ test('every script block in the page compiles', () => {
   assert.match(coreSrc.trim(), /if \(typeof module !== 'undefined'\) module\.exports = Baseline;$/);
 });
 
+test('all three pages carry the same top bar, each marking itself as current', () => {
+  const links = [['index.html', 'Earned value'], ['schedule.html', 'Schedule health'], ['risk.html', 'Risk']];
+  for (const [file] of links) {
+    const nav = links.map(([f, label]) => `<a href="${f}"${f === file ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes(`<nav class="pages" aria-label="Baseline pages">${nav}</nav>`), file);
+  }
+});
+
 test('the page is self-contained: one-line CSP, shared nav, no network or storage code', () => {
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">`;
   const lines = html.split('\n');
@@ -76,7 +84,7 @@ test('the page is self-contained: one-line CSP, shared nav, no network or storag
   assert.ok(at > 0, 'the CSP meta is on one line of its own');
   assert.match(lines[at - 1], /name="viewport"/);
   assert.match(lines[at - 2], /charset="utf-8"/);
-  assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a></nav>'));
+  assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a><a href="risk.html">Risk</a></nav>'));
   for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource', 'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', '<link', '@import', 'url(', ' src=', '<iframe', '<form'])
     assert.ok(!html.includes(banned), `the page must not contain ${banned}`);
   assert.ok(html.includes('Runs entirely in this browser tab. Nothing is uploaded.'));
@@ -629,12 +637,15 @@ test('formatting: money, percent, index and the CSV formula guard', () => {
 test('templates: the files match the page, load cleanly and tell the same story in both shapes', () => {
   assert.equal(fs.readFileSync(path.join(root, 'samples', 'evm-template.csv'), 'utf8'), B.TEMPLATE_A);
   assert.equal(fs.readFileSync(path.join(root, 'samples', 'evm-snapshot-template.csv'), 'utf8'), B.TEMPLATE_B);
-  const a = ok(B.TEMPLATE_A), b = ok(B.TEMPLATE_B);
-  assert.equal(a.raw.shape, 'A'); assert.equal(b.raw.shape, 'B');
+  assert.equal(fs.readFileSync(path.join(root, 'samples', 'evm-wide-template.csv'), 'utf8'), B.TEMPLATE_W);
+  const a = ok(B.TEMPLATE_A), b = ok(B.TEMPLATE_B), w = ok(B.TEMPLATE_W);
+  assert.equal(a.raw.shape, 'A'); assert.equal(b.raw.shape, 'B'); assert.equal(w.raw.shape, 'A');
   assert.deepEqual(a.warnings, []); assert.deepEqual(b.warnings, []);
-  const A = B.analyze(a.raw), S = B.analyze(b.raw);
-  assert.equal(A.status, '2026-02');
-  for (const M of [A, S]) {
+  assert.deepEqual(w.warnings, ['The file has one column per month (3 months, Jan 2026 to Mar 2026), so it was read as one row per work package per month.']);
+  assert.equal(w.raw.count, 9);   // nine source rows: three measures and three hours rows for 1.1.1, three measures for 1.1.2
+  const A = B.analyze(a.raw), S = B.analyze(b.raw), W = B.analyze(w.raw);
+  assert.equal(A.status, '2026-02'); assert.equal(W.status, '2026-02');
+  for (const M of [A, S, W]) {
     const t = M.total.m;
     assert.deepEqual([t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.cur.bcws, t.cur.bcwp, t.cur.acwp, t.bac, t.eac], [45000, 45000, 45900, 35000, 36000, 36100, 85000, 86100]);
     near(t.cum.cpi, 0.980392157, 1e-9);            // 45000 / 45900
@@ -877,7 +888,8 @@ test('one period with a bac column is a snapshot, whether the columns are cumula
 test('a snapshot with the same bac on every element row of a work package says so', () => {
   // 1.1 carries 1,000 on its Labor and Material rows, 1.2 carries 2,000 on both. Read row by row BAC is 2 x 1,000 + 2 x 2,000 = 6,000.
   // If those are work package budgets repeated, the true BAC is 3,000, so the page names the work packages and the fix.
-  const rows = '1.1,Labor,2026-03,300,250,260,1000\n1.1,Material,2026-03,200,150,160,1000\n1.2,Labor,2026-03,500,400,420,2000\n1.2,Material,2026-03,300,250,240,2000\n';
+  // 1.2 Labor's ACWP is 437, not 420: at 420 every figure of it is the sum of the two lines above it, which the page leaves out as a subtotal.
+  const rows = '1.1,Labor,2026-03,300,250,260,1000\n1.1,Material,2026-03,200,150,160,1000\n1.2,Labor,2026-03,500,400,437,2000\n1.2,Material,2026-03,300,250,240,2000\n';
   const r = ok('wbs,element,period,bcws,bcwp,acwp,bac\n' + rows);
   assert.equal(r.raw.shape, 'B');
   assert.equal(r.warnings[1], "2 work packages carry the same bac on every element row (1.1, 1.2). Each row's bac was read as that row's own budget. If it is the work package budget repeated, keep it on one row only: BAC is overstated otherwise.");
@@ -888,14 +900,15 @@ test('a snapshot with the same bac on every element row of a work package says s
 });
 
 test('a bac column well above the BCWS in a time-phased file is called out', () => {
-  // bac column 1,000 + 500 = 1,500. BCWS in the file 100 + 200 + 50 = 350.
-  const M = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n1,2026-02,200,150,160,1000\n2,2026-01,50,50,40,500\n');
-  assert.deepEqual(M.warnings, ['The bac column totals $1,500 but the BCWS in the file totals $350. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.']);
-  assert.equal(M.total.m.bac, 350);   // BAC is still the BCWS in the file
-  // Cumulative columns: the BCWS in the file is the last cumulative value, 300.
-  assert.match(model('wbs,period,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,2026-01,100,90,95,1000\n1,2026-02,300,240,255,1000\n').warnings[0], /^The bac column totals \$1,000 but the BCWS in the file totals \$300\./);
-  // BCWS 400 + 600 = 1,000. 1,006 is 0.6% above: warned. 1,004 is 0.4%: not. Nor a lower bac, a snapshot, or a file with no bac column.
-  const two = bac => model(`wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,400,90,95,${bac}\n1,2026-02,600,90,95,${bac}\n`).warnings;
+  // Each file has BCWS after the status period (February), so the budget-from-bac rule is off and BAC stays the BCWS in the file.
+  // bac column 1,000 + 500 = 1,500. BCWS in the file 100 + 200 + 50 + 50 (March) = 400.
+  const M = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n1,2026-02,200,150,160,1000\n2,2026-01,50,50,40,500\n1,2026-03,50,,,1000\n');
+  assert.deepEqual(M.warnings, ['The bac column totals $1,500 but the BCWS in the file totals $400. BAC is taken from BCWS, so the at-completion figures assume the file holds the whole baseline. If your export stops at the status period, add the future BCWS or use the snapshot layout.']);
+  assert.equal(M.total.m.bac, 400);   // BAC is still the BCWS in the file
+  // Cumulative columns: the BCWS in the file is the last cumulative value, 350.
+  assert.match(model('wbs,period,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,2026-01,100,90,95,1000\n1,2026-02,300,240,255,1000\n1,2026-03,350,,,1000\n').warnings[0], /^The bac column totals \$1,000 but the BCWS in the file totals \$350\./);
+  // BCWS 400 + 500 + 100 = 1,000. 1,006 is 0.6% above: warned. 1,004 is 0.4%: not. Nor a lower bac, a snapshot, or a file with no bac column.
+  const two = bac => model(`wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,400,90,95,${bac}\n1,2026-02,500,90,95,${bac}\n1,2026-03,100,,,${bac}\n`).warnings;
   assert.equal(two(1006).length, 1);
   assert.deepEqual(two(1004), []);
   assert.deepEqual(two(900), []);
@@ -940,13 +953,692 @@ test('a column whose brackets say WBS is the WBS column only when the file has n
     const r = ok(`WBS ID,${h},Period,BCWS,BCWP,ACWP,BAC\n1.1,Design,2026-01,100,90,95,500\n`);
     assert.deepEqual(r.raw.leaves.map(l => [l.wbs, l.name]), [['1.1', 'Design']], h);
   }
-  // Only a column already read as a name can stand in. A column the page does not know is never the id, whatever its brackets say.
+  // Only a column already read as a name can stand in. Another column is never the id, whatever its brackets say: "Level (WBS)" is the level.
   const lv = ok('Level (WBS),Work Package (WBS ID),Period,BCWS,BCWP,ACWP,EAC\n2,1.1,2026-01,100,90,95,1200\n2,1.1,2026-02,100,90,95,1200\n2,1.2,2026-01,50,40,45,600\n2,1.2,2026-02,50,40,45,600\n');
-  assert.deepEqual(lv.raw.leaves.map(l => l.wbs), ['1.1', '1.2']);
-  assert.ok(lv.warnings.some(w => /not used: .*Level \(WBS\)/.test(w)), lv.warnings.join(' | '));
+  assert.deepEqual(lv.raw.leaves.map(l => [l.wbs, l.level]), [['1.1', '2'], ['1.2', '2']]);
   const wt = ok('Actual Cost (wbs),Weight (wbs),Work Package (wbs),Earned Value ($K),Planned Value ($K),Period End\n95,8,WP1,90,100,2026-01\n45,9,WP2,40,50,2026-01\n');
   assert.deepEqual(wt.raw.leaves.map(l => l.wbs), ['WP1', 'WP2']);
   for (const h of ['Cost (WBS)', 'Task (WBS)']) assert.match(B.load(`${h},Work Package,Period,BCWS,BCWP,ACWP\n999,Design,2026-01,100,90,95\n`).errors[0].msg, /No WBS column/, h);
   // Two candidates are two WBS columns: the file is refused, not guessed at.
   assert.match(B.load('Description (WBS),Work Package (WBS),Period,BCWS,BCWP,ACWP\nDesign,1.1,2026-01,100,90,95\n').errors[0].msg, /Two columns both read as WBS/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Wide layout: one column per month.
+const LONG = 'wbs,name,period,bcws,bcwp,acwp\n1.1,Design,2026-01,100,90,95\n1.1,Design,2026-02,200,210,220\n1.1,Design,2026-03,50,,\n1.2,Build,2026-02,300,240,260\n1.2,Build,2026-03,100,,\n';
+const totals = M => { const t = M.total.m; return [t.cum.bcws, t.cum.bcwp, t.cum.acwp, t.cur.bcws, t.cur.bcwp, t.cur.acwp, t.bac]; };
+// Status February. Cumulative BCWS 100 + 200 + 300 = 600, BCWP 90 + 210 + 240 = 540, ACWP 95 + 220 + 260 = 575.
+// February alone: BCWS 200 + 300 = 500, BCWP 210 + 240 = 450, ACWP 220 + 260 = 480. BAC 100 + 200 + 50 + 300 + 100 = 750.
+const WANT = [600, 540, 575, 500, 450, 480, 750];
+
+test('wide: the measure in each month header reads as the long rows it stands for', () => {
+  const r = ok('WBS,Name,BCWS Jan-26,BCWP Jan-26,ACWP Jan-26,BCWS Feb-26,BCWP Feb-26,ACWP Feb-26,BCWS Mar-26\n1.1,Design,100,90,95,200,210,220,50\n1.2,Build,,,,300,240,260,100\n');
+  assert.equal(r.raw.shape, 'A'); assert.equal(r.raw.count, 2);
+  assert.match(r.warnings[0], /^The file has one column per month \(3 months, Jan 2026 to Mar 2026\)/);
+  const M = B.analyze(r.raw);
+  assert.equal(M.status, '2026-02'); assert.deepEqual(totals(M), WANT);
+  assert.deepEqual(totals(M), totals(model(LONG)));
+  // The measure may come after the month, and a header may carry a qualifier: Cum BCWS is read as cumulative.
+  const c = ok('wbs,2026-01 Cum BCWS,2026-01 Cum BCWP,2026-01 Cum ACWP,2026-02 Cum BCWS,2026-02 Cum BCWP,2026-02 Cum ACWP\n1,100,90,95,300,240,255\n');
+  assert.equal(c.raw.forcedCum, true);
+  assert.deepEqual(totals(B.analyze(c.raw)), [300, 240, 255, 200, 150, 160, 300]);   // February alone: 300 - 100, 240 - 90, 255 - 95
+});
+
+test('wide: a measure column, under any alias and header, reads the same as the long rows', () => {
+  // Tab-separated, as pasted from Excel. PV, EV and AC name the measures; the month headers are ISO months.
+  const tsv = ['WBS\tName\tType\t2026-01\t2026-02\t2026-03', '1.1\tDesign\tPV\t100\t200\t50', '1.1\tDesign\tEV\t90\t210\t', '1.1\tDesign\tAC\t95\t220\t',
+    '1.2\tBuild\tPlanned Value\t\t300\t100', '1.2\tBuild\tEarned Value\t\t240\t', '1.2\tBuild\tActual Cost\t\t260\t'].join('\n') + '\n';
+  const r = ok(tsv);
+  assert.equal(r.raw.count, 6); assert.equal(r.raw.leaves.length, 2);
+  assert.deepEqual(r.warnings.slice(1), []);   // no repeated-row note: the three rows of a work package fill one long row per month
+  assert.deepEqual(totals(B.analyze(r.raw)), WANT);
+  // A measure column headed Cost Type, which would otherwise be the element column, is still the measure.
+  const ct = ok('wbs,Cost Type,Jan 2026,Feb 2026\n1,BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n');
+  assert.deepEqual(ct.raw.leaves.map(l => l.element), ['']);
+  assert.deepEqual(totals(B.analyze(ct.raw)), [300, 300, 315, 200, 210, 220, 300]);
+  // EAC and ETC rows are read month by month: February's EAC 450, or ACWP to date 95 + 220 plus February's ETC 150 = 465.
+  const more = m => model(`wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n1,${m}\n`).total.m.eac;
+  assert.equal(more('EAC,400,450'), 450); assert.equal(more('ETC,100,150'), 465);
+});
+
+test('wide: running totals follow the per-period or cumulative setting', () => {
+  // BCWS 100, 300, 600 never falls and rises, over three months: read as cumulative. February: 300 - 100 = 200 of BCWS.
+  const r = ok('wbs,measure,Jan-26,Feb-26,Mar-26\n1,BCWS,100,300,600\n1,BCWP,90,280,\n1,ACWP,100,310,\n');
+  assert.equal(r.raw.guessCum, true);
+  const M = B.analyze(r.raw);
+  assert.equal(M.mode, 'cumulative'); assert.deepEqual(totals(M), [300, 280, 310, 200, 190, 210, 600]);
+  // Switched to per period, the same cells are each month's own value: BCWS 100 + 300 + 600 = 1,000.
+  assert.deepEqual(totals(B.analyze(r.raw, {mode: 'period'})), [400, 370, 410, 300, 280, 310, 1000]);
+});
+
+test('wide: totals rows, blank WBS cells and bad numbers are reported against the source rows and month columns', () => {
+  const t = ok('wbs,name,measure,Jan-26,Feb-26\n1,A,BCWS,100,200\n1,A,BCWP,90,210\n1,A,ACWP,95,220\nTotal,,BCWS,100,200\n,Grand Total,,1,2\n');
+  assert.ok(t.warnings.includes('2 total rows left out (rows 5, 6): totals are computed from the work packages. Rename a row if it is a work package.'), t.warnings.join(' | '));
+  assert.equal(t.raw.count, 3);
+  const bad = B.load('wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,12,5\n1,ACWP,95,220\n');
+  assert.deepEqual(bad.errors.map(e => [e.row, e.col]), [[3, undefined]]);   // "12,5" unquoted is an extra cell
+  const nan = B.load('wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,"12,5"\n1,ACWP,95,220\n');
+  assert.deepEqual(nan.errors.map(e => [e.row, e.col, e.msg]), [[3, 'Feb-26', '"12,5" is not a number.']]);
+  const blank = B.load('wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n,BCWP,90,210\n1,ACWP,95,220\n');
+  assert.deepEqual(blank.errors.map(e => [e.row, e.col, e.msg]), [[3, 'wbs', 'The WBS cell is blank.']]);   // once, not once per month
+});
+
+test('wide: an ambiguous layout is refused with the row or column and the fix', () => {
+  const err = text => { const r = B.load(text); assert.equal(r.raw, null); return r.errors[0]; };
+  let e = err('wbs,BCWS Jan-26,Feb-26\n1,100,200\n');
+  assert.equal(e.col, 'Feb-26'); assert.match(e.msg, /names a measure and this month column does not/);
+  e = err('wbs,name,Jan-26,Feb-26\n1,Design,100,200\n');
+  assert.equal(e.row, 1); assert.match(e.msg, /2 month columns, but nothing says which measure/); assert.match(e.fix, /BCWS Jan-26/);
+  e = err('wbs,measure,Jan-26,Feb-26\n1,BCWS,1,2\n1,BCWP,1,2\n1,Forecast,1,2\n1,ACWP,1,2\n');
+  assert.deepEqual([e.row, e.col, e.msg], [4, 'measure', '"Forecast" is not BCWS, BCWP or ACWP.']);
+  e = err('wbs,measure,Jan-26,Feb-26\n1,BWCS,100,200\n1,BCWP,90,210\n');   // one typo in two rows: half the column, still named
+  assert.deepEqual([e.row, e.col, e.msg], [2, 'measure', '"BWCS" is not BCWS, BCWP or ACWP.']);
+  e = err('wbs,measure,kind,Jan-26,Feb-26\n1,BCWS,PV,1,2\n');
+  assert.match(e.msg, /Two columns both hold the measure: "measure" and "kind"/);
+  e = err('wbs,measure,BCWS Jan-26,BCWP Jan-26,BCWS Feb-26,BCWP Feb-26\n1,BCWS,1,2,3,4\n');
+  assert.equal(e.col, 'measure'); assert.match(e.msg, /month headers name the measure/);
+  e = err('wbs,measure,Jan-26,2026-01\n1,BCWS,1,2\n');
+  assert.match(e.msg, /Two columns are both Jan 2026: "Jan-26" and "2026-01"/);
+  e = err('wbs,measure,Jan-26,Feb-26\n1,BCWS,1,2\n1,BCWP,1,2\n');
+  assert.deepEqual([e.msg, e.fix], ['No ACWP found.', 'Add a row for each work package with ACWP in column "measure".']);
+  e = err('wbs,measure,Jan-26,Feb-26\n1,BCWS,1,2\n1,,1,2\n1,BCWP,1,2\n1,ACWP,1,2\n');
+  assert.deepEqual([e.row, e.col, e.msg], [3, 'measure', 'The measure cell is blank.']);
+  // The months must run without a gap: January and March with no February is refused, naming the March column.
+  e = err('wbs,measure,Jan-26,Mar-26\n1,BCWS,1,2\n1,BCWP,1,2\n1,ACWP,1,2\n');
+  assert.deepEqual([e.col, e.msg], ['Mar-26', 'There is no column for Feb 2026, between Jan 2026 and Mar 2026.']);
+  // One month is not enough for a wide file (e11): the fix points to the snapshot layout.
+  e = err('wbs,measure,Jan-26\n1,BCWS,100\n1,BCWP,90\n1,ACWP,95\n');
+  assert.match(e.msg, /^The month columns cover one month, Jan 2026/); assert.match(e.fix, /at least two months.*snapshot layout/);
+  // A column holding EAC and a row holding EAC give it twice (e6): both are named, and no column the file lacks.
+  e = err('wbs,eac,measure,Jan-26,Feb-26\n1,500,BCWS,100,200\n1,500,BCWP,90,210\n1,500,ACWP,95,220\n1,500,EAC,480,490\n');
+  assert.deepEqual([e.col, e.msg], ['eac', 'Column "eac" and row 5 both give the EAC.']);
+});
+
+test('wide: a file is wide only when it cannot load as long or snapshot', () => {
+  // A period column, or a BCWS, BCWP or ACWP column, means long or snapshot. Month-like headers there stay unused, as at fd49279.
+  const r = ok('wbs,period,bcws,bcwp,acwp,Mar 2026\n1,2026-01,100,90,95,x\n1,2026-02,100,90,95,\n');
+  assert.ok(!r.warnings.some(w => /one column per month/.test(w)));
+  assert.deepEqual(r.raw.ignored, ['Mar 2026']);
+  const l1 = ok('wbs,name,Cum BCWS,Cum BCWP,Cum ACWP,bac,EAC Jan-26,EAC Feb-26\n1.1,Design,500,450,480,1000,1040,1060\n1.2,Build,300,300,310,800,820,815\n');
+  assert.equal(l1.raw.shape, 'B'); assert.deepEqual(l1.warnings, ['Columns not used: EAC Jan-26, EAC Feb-26.']);
+  const t1 = B.analyze(l1.raw).total.m;
+  assert.deepEqual([t1.cum.bcws, t1.cum.bcwp, t1.cum.acwp, t1.bac], [800, 750, 790, 1800]);   // 500 + 300, 450 + 300, 480 + 310; bac 1000 + 800
+  const l2 = ok('wbs,period,bcws,bcwp,acwp,Mar 2026,Apr 2026\n1,2026-01,100,90,95,,\n1,2026-02,100,90,95,,\n');
+  assert.deepEqual(l2.warnings, ['Columns not used: Mar 2026, Apr 2026.']);
+  const l3 = ok('wbs,period,bcws,bcwp,acwp,Dec 31,Jun 30\n1,2026-01,100,90,95,x,y\n1,2026-02,100,90,95,,\n');
+  assert.deepEqual(l3.warnings, ['Columns not used: Dec 31, Jun 30.']);
+  // A period column beside month columns is long: refused for want of a BCWS column, as it always was.
+  assert.match(B.load('wbs,period,measure,Jan-26,Feb-26\n1,2026-01,BCWS,1,2\n').errors[0].msg, /No BCWS column found/);
+});
+
+test('wide: per-period and cumulative measures in one file are refused, naming the row or column', () => {
+  // Work package 1 per period, work package 2 cumulative (m): read together, one kind would go unread.
+  let e = B.load('wbs,measure,Jan-26,Feb-26,Mar-26\n1,BCWS,100,100,100\n1,BCWP,90,90,\n1,ACWP,95,95,\n2,Cum BCWS,500,1000,1500\n2,Cum BCWP,400,900,\n2,Cum ACWP,450,950,\n').errors[0];
+  assert.deepEqual([e.row, e.col, e.msg], [5, 'measure', 'Row 5 holds cumulative values and row 2 holds per-period values.']);
+  e = B.load('wbs,BCWS Jan-26,BCWS Feb-26,BCWP Jan-26,BCWP Feb-26,Cum ACWP Jan-26,Cum ACWP Feb-26\n1,1,2,1,2,1,3\n').errors[0];
+  assert.deepEqual([e.col, e.msg], ['Cum ACWP Jan-26', 'Column "Cum ACWP Jan-26" holds cumulative values and column "BCWS Jan-26" holds per-period values.']);
+  // m2: current and cumulative headers for one month. One month is not a wide file.
+  assert.match(B.load('wbs,BCWS Feb-26,BCWP Feb-26,ACWP Feb-26,Cum BCWS Feb-26,Cum BCWP Feb-26,Cum ACWP Feb-26\n1,100,90,95,1000,900,950\n').errors[0].msg, /cover one month, Feb 2026/);
+  // "Current BCWS" and "BCWS" are both per period: they read together.
+  assert.deepEqual(totals(model('wbs,measure,Jan-26,Feb-26\n1,Current BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n')), [300, 300, 315, 200, 210, 220, 300]);
+});
+
+test('long: the Cum set settles what plain BCWS, BCWP and ACWP beside it are', () => {
+  const N = s => s.warnings.find(w => /cumulative columns|Cum/.test(w));
+  // Plain 100, 200, 300 never falls, so fd49279 guessed cumulative. Each is the month's change in Cum (100, 300, 600): per period.
+  // Status February: cumulative BCWS 100 + 200 = 300, BCWP 90 + 190 = 280, ACWP 95 + 210 = 305. BAC 100 + 200 + 300 = 600.
+  const per = ok('wbs,period,bcws,bcwp,acwp,cum bcws,cum bcwp,cum acwp\n1,2026-01,100,90,95,100,90,95\n1,2026-02,200,190,210,300,280,305\n1,2026-03,300,,,600,,\n');
+  assert.deepEqual(per.warnings, ["The cumulative columns agree with BCWS, BCWP and ACWP: each value is that period's change, so they were read as values per period."]);
+  assert.equal(per.raw.settled, true);
+  let M = B.analyze(per.raw);
+  assert.equal(M.mode, 'period'); assert.deepEqual(totals(M), [300, 280, 305, 200, 190, 210, 600]);
+  assert.equal(B.analyze(per.raw, {mode: 'cumulative'}).total.m.bac, 300);   // the setting still overrides: read as running totals, BAC is the last BCWS, 300
+  // n2: plain equals Cum every month, so it is a copy and reads as cumulative, as fd49279 read it: BAC 300, not 600.
+  // Status March: BCWS 300, BCWP 270, ACWP 285; March alone 300 - 200, 270 - 180, 285 - 190.
+  const n2 = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-01,100,90,95,100,90,95\n1,2026-02,200,180,190,200,180,190\n1,2026-03,300,270,285,300,270,285\n');
+  assert.deepEqual(n2.warnings, ['BCWS, BCWP and ACWP equal the cumulative columns beside them, so they were read as cumulative.']);
+  M = B.analyze(n2.raw); assert.equal(M.mode, 'cumulative'); assert.deepEqual(totals(M), [300, 270, 285, 100, 90, 95, 300]);
+  // Neither: February BCWS 100 is not the change in Cum BCWS (250 - 100 = 150) and not 250. Read as fd49279 did, per period, with a note.
+  const apart = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-01,100,90,95,100,90,95\n1,2026-02,100,90,95,250,180,190\n');
+  assert.deepEqual(apart.warnings, ['Row 3, column "bcws": 100 is neither the period\'s change in "Cum BCWS" (150) nor equal to it (250). The cumulative columns were not used, and BCWS, BCWP and ACWP were read by the per-period or cumulative setting.']);
+  assert.equal(apart.raw.settled, undefined);
+  assert.deepEqual(totals(B.analyze(apart.raw)), [200, 180, 190, 100, 90, 95, 200]);
+  // n3: a snapshot whose plain values differ from Cum: they are the current period. n4: equal on every row, a copy: no current figures.
+  const n3 = ok('wbs,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,60000,30000,90000,100000,90000,150000,500000\n');
+  assert.deepEqual(n3.warnings, ["BCWS, BCWP and ACWP differ from the cumulative columns beside them, so they were read as the current period's values."]);
+  assert.deepEqual(totals(B.analyze(n3.raw)), [100000, 90000, 150000, 60000, 30000, 90000, 500000]);
+  const n4 = ok('wbs,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,100000,90000,150000,100000,90000,150000,500000\n');
+  assert.deepEqual(n4.warnings, ['BCWS, BCWP and ACWP equal the cumulative columns beside them on every row, so they are a copy: no current-period figures are shown.']);
+  M = B.analyze(n4.raw); assert.equal(M.total.m.cur, null); assert.ok(M.total.trips.every(t => t.basis !== 'current'));
+  // m3: one period, plain and Cum sets that differ, no bac. It is a snapshot, and the message says why it needs a bac.
+  const m3 = B.load('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-02,100,90,95,1000,900,950\n').errors[0];
+  assert.equal(m3.msg, 'No BAC column found.'); assert.match(m3.fix, /so it was read as a snapshot, one month's report\. A snapshot needs a bac column/);
+  const s3 = model('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP,bac\n1,2026-02,100,90,95,1000,900,950,5000\n2,2026-02,200,210,220,2000,1900,2100,4000\n');
+  assert.deepEqual(totals(s3), [3000, 2800, 3050, 300, 300, 315, 9000]);   // cumulative 1000 + 2000, 900 + 1900, 950 + 2100; current 100 + 200, 90 + 210, 95 + 220
+  // A second column for a measure already read is named in a note.
+  assert.ok(ok('wbs,period,bcws,current bcws,bcwp,acwp\n1,2026-01,100,100,90,95\n1,2026-02,100,100,90,95\n').warnings.includes('Not used: current bcws. The file has other columns for the same measure, and those were read.'));
+});
+
+test('long: Cum hours are cumulative whatever the dollars are, and are never added up as they stand', () => {
+  // h2: per-period dollars, Cum hours 1, 2, 3. Each month adds one hour: 3 earned and 3 actual hours at March, not 1 + 2 + 3 = 6.
+  const h2 = model('wbs,period,bcws,bcwp,acwp,Cum BCWP hours,Cum ACWP hours\n1,2026-01,100,90,95,1,1\n1,2026-02,100,90,95,2,2\n1,2026-03,100,90,95,3,3\n');
+  assert.equal(h2.mode, 'period'); assert.deepEqual([h2.total.m.labor.earnedHours, h2.total.m.labor.actualHours], [3, 3]);
+  // Plain hours 1, 2, 3 beside Cum hours 1, 3, 6 agree as per period: the Cum hours are read, 6 at March.
+  const r = ok('wbs,period,bcws,bcwp,acwp,bcwp hours,acwp hours,cum bcwp hours,cum acwp hours\n1,2026-01,100,90,95,1,1,1,1\n1,2026-02,100,90,95,2,2,3,3\n1,2026-03,100,90,95,3,3,6,6\n');
+  assert.deepEqual(r.warnings, ["The cumulative columns agree with BCWP hours and ACWP hours: each value is that period's change, so they were read as values per period."]);
+  assert.deepEqual(r.raw.cumHours, ['hp', 'ha']); assert.equal(B.analyze(r.raw).total.m.labor.earnedHours, 6);
+  // Wide (m4): per-period dollars with Cum hours rows. February earned hours 30 and actual 31, read as running totals.
+  const m4 = model('wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n1,BCWS hours,10,20\n1,Cum BCWP hours,9,30\n1,Cum ACWP hours,9,31\n');
+  assert.deepEqual([m4.total.m.labor.earnedHours, m4.total.m.labor.actualHours], [30, 31]);
+  // Per-period and cumulative rows of the same hours measure are still refused.
+  assert.match(B.load('wbs,measure,Jan-26,Feb-26\n1,BCWS,1,2\n1,BCWP,1,2\n1,ACWP,1,2\n1,BCWP hours,1,2\n1,Cum BCWP hours,1,3\n').errors[0].msg, /^Row 6 holds cumulative values and row 5 holds per-period values\.$/);
+});
+
+// Sum rows: rollups by id (A), totals by name (B), totals by figures (C), never silent (D).
+const KEEP = ' If one of these is a work package of its own, change what matched it, as its reason says (its id, a total word in its name, its level, or its place next to the lines it equals), and paste again.';
+const LEFT = r => r.warnings.filter(w => /left out as sums|Kept as work packages|total rows? left out/.test(w));
+const kids = '1.1,A,2026-01,100,90,95\n1.2,B,2026-01,200,150,160\n';   // BCWS 300, BCWP 240, ACWP 255 between them
+
+test('A: a parent id is a rollup when its figures tie to the rows under it, period by period', () => {
+  // A1/A3: "1." is "1"; 1 holds 300, 240, 255, the sum of 1.1 and 1.2. Left out: BAC 300, not 600.
+  let r = ok('wbs,name,period,bcws,bcwp,acwp\n1.,Air vehicle,2026-01,300,240,255\n' + kids.replace(/^1\.(\d),/gm, '1.$1.,'));
+  assert.deepEqual(LEFT(r), ['1 line left out as sums of other rows, which the page adds up itself: row 2 (WBS 1. Air vehicle, a rollup of the rows under it).' + KEEP]);
+  assert.equal(B.analyze(r.raw).total.m.bac, 300);
+  // A2: a blank or zero parent is a heading, left out with the note, never refused. BAC 300 as before, 2 lines.
+  for (const f of [',,', '0,0,0']) {
+    r = ok(`wbs,name,period,bcws,bcwp,acwp\n1,Air vehicle,2026-01,${f === ',,' ? ',,' : f}\n` + kids);
+    assert.match(LEFT(r)[0], /row 2 \(WBS 1 Air vehicle, a heading with no figures\)/); assert.equal(B.analyze(r.raw).total.m.bac, 300);
+  }
+  // Snapshot: bac 600 = 200 + 400 is compared too; a blank parent bac is not a figure, so it is not compared. BAC 600 either way.
+  for (const bac of ['600', '']) assert.equal(model(`wbs,name,bcws,bcwp,acwp,bac\n1,AV,300,240,255,${bac}\n1.1,A,100,90,95,200\n1.2,B,200,150,160,400\n`).total.m.bac, 600);
+  // Three levels: 1 = 1.1.1 + 1.1.2 + 1.2 (600) and 1.1 = 1.1.1 + 1.1.2 (300). BAC 600, not 1,500.
+  r = ok('wbs,name,period,bcws,bcwp,acwp\n1,AV,2026-01,600,480,510\n1.1,Frame,2026-01,300,240,255\n1.1.1,A,2026-01,100,90,95\n1.1.2,B,2026-01,200,150,160\n1.2,Wing,2026-01,300,240,255\n');
+  assert.match(LEFT(r)[0], /^2 lines left out .*row 2 \(WBS 1 AV, a rollup .*row 3 \(WBS 1.1 Frame, a rollup/);
+  assert.equal(B.analyze(r.raw).total.m.bac, 600);
+  // Within tolerance, never quietly: 300,050 against 300,000 is 0.017%, left out, and the note gives the $50.
+  r = ok('wbs,name,period,bcws,bcwp,acwp\n1,AV,2026-01,300050,240000,255000\n1.1,A,2026-01,100000,90000,95000\n1.2,B,2026-01,200000,150000,160000\n');
+  assert.match(LEFT(r)[0], /Not every sum is exact: the largest difference is \$50, on row 2 \(BCWS in Jan 2026\)\. If one of these/);
+  // Wide: the parent's rows are unpivoted and judged the same way; a blank heading row with no measure loads. BAC 300.
+  for (const p of ['1,AV,BCWS,150,150\n1,AV,BCWP,120,120\n1,AV,ACWP,130,125\n', '1,AV,,,\n'])
+    assert.equal(model('wbs,name,measure,Jan-26,Feb-26\n' + p + '1.1,A,BCWS,50,50\n1.1,A,BCWP,45,45\n1.1,A,ACWP,48,47\n1.2,B,BCWS,100,100\n1.2,B,BCWP,75,75\n1.2,B,ACWP,82,78\n').total.m.bac, 300);
+  // Element lines under one id are not rollups of each other, and a control account column makes no rollup. BAC 600.
+  assert.equal(model('wbs,ca,element,period,bcws,bcwp,acwp\n1.1,1,Labor,2026-01,100,90,95\n1.1,1,Material,2026-01,200,150,160\n1.2,1,Labor,2026-01,300,240,255\n').total.m.bac, 600);
+});
+
+test('A4: a dotted parent that does not tie stops the load with its figure, the sum and the difference', () => {
+  // 1 holds 350: the 300 of its children and 50 of its own. Above the sum on every figure, so the fix keeps the difference as a row.
+  const e = B.load('wbs,name,period,bcws,bcwp,acwp\n1,AV,2026-01,350,280,300\n' + kids).errors;
+  assert.deepEqual(e, [{row: 2, col: 'wbs', msg: 'WBS 1 has rows under it (1.1, 1.2), but its BCWS in Jan 2026 is $350 and the rows under it add up to $300: $50 more.',
+    fix: 'Add a row under it for the difference, with an id not used yet (for example 1.0), and leave WBS 1 as it is. Or delete WBS 1 and put the difference on a row of its own, with such an id.'}]);
+  assert.equal(model('wbs,name,period,bcws,bcwp,acwp\n1.0,AV own,2026-01,50,40,45\n' + kids).total.m.bac, 350);
+  // Ties over the months but not in each month: January 300 against 100 + 0. Refused, naming January.
+  assert.match(B.load('wbs,period,bcws,bcwp,acwp\n1,2026-01,300,240,255\n1,2026-02,0,0,0\n1.1,2026-01,100,90,95\n1.1,2026-02,0,0,0\n1.2,2026-01,0,0,0\n1.2,2026-02,200,150,160\n').errors[0].msg, /its BCWS in Jan 2026 is \$300 and the rows under it add up to \$100: \$200 more\.$/);
+  // Filtered to one child: 300 against 1.1 alone, 100.
+  assert.match(B.load('wbs,period,bcws,bcwp,acwp\n1,2026-01,300,240,255\n1.1,2026-01,100,90,95\n').errors[0].msg, /^WBS 1 has rows under it \(1\.1\)/);
+});
+
+test('A5: a loose parent ties and is left out, or stays an ordinary row', () => {
+  // 1 over 1-1, 1_2 or 1/2, and 1.0 over 1.1 and 1.2: 300 ties, BAC 300.
+  for (const [p, a, b] of [['1', '1-1', '1-2'], ['1', '1_1', '1_2'], ['1', '1/1', '1/2'], ['1.0', '1.1', '1.2']]) {
+    const r = ok(`wbs,name,period,bcws,bcwp,acwp\n${p},AV,2026-01,300,240,255\n${a},A,2026-01,100,90,95\n${b},B,2026-01,200,150,160\n`);
+    assert.match(LEFT(r)[0], /a rollup of the rows under it/, p + a); assert.equal(B.analyze(r.raw).total.m.bac, 300, p + a);
+  }
+  // 1.0 with 50 of its own does not tie: an ordinary row, no refusal, no note. BAC 50 + 300 = 350.
+  const r = ok('wbs,name,period,bcws,bcwp,acwp\n1.0,Integration,2026-01,50,40,45\n' + kids);
+  assert.deepEqual(LEFT(r), []); assert.equal(B.analyze(r.raw).total.m.bac, 350);
+});
+
+test('B: a row named as a total is left out when it ties to a set it may sum, and named when kept', () => {
+  // B2: Program total, Program totals, Program subtotal, CA 3 sub-total: 300 = 100 + 200. BAC 300.
+  for (const n of ['Program total', 'Program totals', 'Program subtotal', 'CA 3 sub-total']) {
+    const r = ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + `9,${n},2026-01,300,240,255\n`);
+    assert.match(LEFT(r)[0], new RegExp(`row 4 \\(WBS 9 ${n}, the sum of`), n); assert.equal(B.analyze(r.raw).total.m.bac, 300, n);
+  }
+  // B3: Total général and Total program cost tie to two rows: left out. Total station survey equal to one row only: kept and named. BAC 200.
+  for (const n of ['Total général', 'Total program cost']) assert.equal(model('wbs,name,period,bcws,bcwp,acwp\n' + kids + `9,${n},2026-01,300,240,255\n`).total.m.bac, 300, n);
+  let r = ok('wbs,name,period,bcws,bcwp,acwp\n1,Survey,2026-01,100,90,95\n2,Total station survey,2026-01,100,90,95\n');
+  assert.deepEqual(LEFT(r), ['Kept as work packages although the name holds a total word: row 3 (WBS 2 Total station survey).']);
+  assert.equal(B.analyze(r.raw).total.m.bac, 200);
+  // B2 that misses: kept and named. 350 is not 300: BAC 650.
+  r = ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + '9,Program total,2026-01,350,280,300\n');
+  assert.deepEqual(LEFT(r), ['Kept as work packages although the name holds a total word: row 4 (WBS 9 Program total).']);
+  // B4: two totals in a row both sum 1.1 and 1.2 (the rows above them), BAC 300, not 900.
+  r = ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + '9,Program total,2026-01,300,240,255\n10,Contract total,2026-01,300,240,255\n');
+  assert.equal(B.analyze(r.raw).total.m.bac, 300); assert.match(LEFT(r)[0], /^2 lines left out/);
+  // B4: the rest of its control account (CA1 total = 100 + 200, not 700), and the other element rows of its work package (Total = 100 + 50).
+  assert.equal(model('wbs,name,control_account,period,bcws,bcwp,acwp\n1.1,A,CA1,2026-01,100,90,95\n1.2,B,CA1,2026-01,200,150,160\n2.1,C,CA2,2026-01,400,300,320\n9,CA1 total,CA1,2026-01,300,240,255\n').total.m.bac, 700);
+  r = ok('wbs,name,element,period,bcws,bcwp,acwp\n1.1,A,Labor,2026-01,100,90,95\n1.1,A,Material,2026-01,50,40,45\n1.1,A,Total,2026-01,150,130,140\n1.2,B,Labor,2026-01,200,150,160\n');
+  assert.match(LEFT(r)[0], /row 4 \(WBS 1\.1 A, Total, the sum of its other element rows\)/); assert.equal(B.analyze(r.raw).total.m.bac, 350);
+  // Nested: subtotals and a grand total named "Program total" tie at every level. 100 + 200 = 300, 400 + 500 = 900, all 1,200.
+  r = ok('wbs,name,period,bcws,bcwp,acwp\n1.1,A,2026-01,100,100,100\n1.2,B,2026-01,200,200,200\n8,CA1 subtotal,2026-01,300,300,300\n2.1,C,2026-01,400,400,400\n2.2,D,2026-01,500,500,500\n9,CA2 subtotal,2026-01,900,900,900\n10,Program total,2026-01,1200,1200,1200\n');
+  assert.equal(B.analyze(r.raw).total.m.bac, 1200); assert.match(LEFT(r)[0], /^3 lines left out/);
+});
+
+test('B4 cascade: one missed subtotal is still a boundary, so the next subtotals tie', () => {
+  // Three control account subtotals, no control account column. The first holds 3,009 against 1,000 + 2,000 = 3,000: 0.3% off, kept and named.
+  // The second (3,000 + 4,000) and third (5,000 + 6,000) sum the rows back to the subtotal before them and are left out. BAC 3,009 + 21,000.
+  const r = ok('wbs,name,period,bcws,bcwp,acwp\n1.1,A,2026-01,1000,1001,1002\n1.2,B,2026-01,2000,2001,2002\n7,CA1 subtotal,2026-01,3009,3002,3004\n' +
+    '2.1,C,2026-01,3000,3001,3002\n2.2,D,2026-01,4000,4001,4002\n8,CA2 subtotal,2026-01,7000,7002,7004\n3.1,E,2026-01,5000,5001,5002\n3.2,F,2026-01,6000,6001,6002\n9,CA3 subtotal,2026-01,11000,11002,11004\n');
+  assert.deepEqual(LEFT(r), ['2 lines left out as sums of other rows, which the page adds up itself: row 7 (WBS 8 CA2 subtotal, the sum of the rows above it); row 10 (WBS 9 CA3 subtotal, the sum of the rows above it).' + KEEP,
+    'Kept as work packages although the name holds a total word: row 4 (WBS 7 CA1 subtotal).']);
+  assert.equal(B.analyze(r.raw).total.m.bac, 24009);
+  // Rounded to thousands: each row may be off by half a unit. 2,000 + 3,000 + 4,000 = 9,000 against 10,000 is 1,000 apart, over half a unit
+  // a row (1,500) for three rows: a tie, stated. Same figures in whole dollars: 1,000 is over $1 and 0.1%, no tie, kept and named.
+  const t = 'wbs,name,period,bcws,bcwp,acwp\n1.1,A,2026-01,2000,2000,2000\n1.2,B,2026-01,3000,3000,3000\n1.3,C,2026-01,4000,4000,4000\n9,Program total,2026-01,10000,9000,9000\n';
+  assert.match(LEFT(ok(t))[0], /largest difference is \$1,000/);
+  assert.match(LEFT(ok(t.replace(/000/g, '001')))[0], /^Kept as work packages/);
+  // The unit stops at 1,000: 700,000 over 400,000 + 200,000 is $100,000 apart, far over $500 a row. Refused, not left out.
+  assert.match(B.load('wbs,period,bcws,bcwp,acwp\n1,2026-01,700000,600000,600000\n1.1,2026-01,400000,400000,400000\n1.2,2026-01,200000,200000,200000\n').errors[0].msg, /is \$700,000 and the rows under it add up to \$600,000: \$100,000 more\.$/);
+});
+
+test('C: a row equal to the sum of the others under any name is a total on four figures or more', () => {
+  // Program over two months: 100 + 200 and 110 + 210 in BCWS, BCWP the same: 4 non-zero figures (ACWP blank). Left out, BAC 620.
+  const two = n => `wbs,name,period,bcws,bcwp,acwp\n1.1,A,2026-01,100,100,\n1.1,A,2026-02,110,110,\n1.2,B,2026-01,200,200,\n1.2,B,2026-02,210,210,\n9,${n},2026-01,300,300,\n9,${n},2026-02,320,320,\n`;
+  for (const n of ['Program', 'Sum', 'Gesamt', '合計']) { const r = ok(two(n)); assert.match(LEFT(r)[0], /row(s)? 6.*the sum of all other rows/, n); assert.equal(B.analyze(r.raw).total.m.bac, 620, n); }
+  // One period: 3 figures, too few. Kept with a note, BAC 600 as before.
+  const r = ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + '9,Program,2026-01,300,240,255\n');
+  assert.deepEqual(LEFT(r), ['Kept as work packages although each equals the sum of all other rows, on fewer than four figures, too few to be sure it is a total: row 4 (WBS 9 Program).']);
+  assert.equal(B.analyze(r.raw).total.m.bac, 600);
+  // Inside a longer name only total, totals, subtotal and sub-total are total words: Lump sum travel is summed like any row, no note.
+  assert.deepEqual(LEFT(ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + '1.3,Lump sum travel,2026-01,50,40,45\n')), []);
+  // No total and nothing odd: no note at all.
+  assert.deepEqual(ok('wbs,name,period,bcws,bcwp,acwp\n' + kids + '1.3,C,2026-01,50,40,45\n').warnings, []);
+});
+
+test('sum rows: thousands of total rows that miss load in linear time', () => {
+  // 3,000 work packages with Labor, Material and a Total element 10 to 14 above their sum, over three months. Each Total is kept and named.
+  const r = ['wbs,element,period,bcws,bcwp,acwp'];
+  for (let w = 0; w < 3000; w++) for (const p of ['2026-01', '2026-02', '2026-03']) r.push(`1.${w},Labor,${p},${100 + w % 7},10,10`, `1.${w},Material,${p},50,5,5`, `1.${w},Total,${p},${160 + w % 5},15,15`);
+  const c0 = process.cpuUsage(), x = ok(r.join('\n')), ms = process.cpuUsage(c0).user / 1000;
+  assert.ok(ms < 5000, `took ${ms} ms of CPU`);   // the first build of this rule took 4.2 s here and grew with the square of the totals
+  assert.equal(x.raw.leaves.length, 9000);
+});
+
+test('E: a wide total column is left out only when it ties to its months', () => {
+  // Total 300 = 100 + 100 + 100: left out with its note. Total Budget 1,200 against 300: refused, pointing to bac.
+  const f = h => `wbs,name,measure,Jan-26,Feb-26,Mar-26,${h}\n1.1,A,BCWS,100,100,100,${h === 'Total' ? 300 : 1200}\n1.1,A,BCWP,90,90,,\n1.1,A,ACWP,95,95,,\n`;
+  assert.deepEqual(ok(f('Total')).warnings.slice(1), ['Total column left out (Total): totals are computed from the months.']);
+  assert.deepEqual(B.load(f('Total Budget')).errors, [{row: 2, col: 'Total Budget', msg: 'Column "Total Budget" holds 1200 on row 2, but the months on that row add up to 300.', fix: 'If it is the budget at completion, rename it bac. Otherwise correct it or remove it: totals are computed from the months.'}]);
+  // Measure in the headers: Total BCWS sums the BCWS months only, 100 + 200 = 300.
+  assert.equal(ok('wbs,BCWS Jan-26,BCWS Feb-26,BCWP Jan-26,BCWP Feb-26,ACWP Jan-26,ACWP Feb-26,Total BCWS\n1,100,200,90,90,95,95,300\n').raw.leaves.length, 1);
+});
+
+test('F and G: plain beside Cum in a file that starts mid-program, and whole-dollar rounding', () => {
+  // F: July plain 100 against Cum 1,100: Cum holds 1,000 from before the file. August and September each add 100.
+  // The Cum columns are read: cumulative BCWS at September 1,300, BCWP 1,170, ACWP 1,235; September alone 100, 90, 95.
+  const r = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-07,100,90,95,1100,990,1045\n1,2026-08,100,90,95,1200,1080,1140\n1,2026-09,100,90,95,1300,1170,1235\n');
+  assert.deepEqual(r.warnings, ['Each value of BCWS, BCWP and ACWP is that period\'s change in the cumulative columns, except in the first period of one line, where the cumulative columns also hold an amount from before the file: row 2 (BCWS 1,000, BCWP 900, ACWP 950). That amount counts in the cumulative figures only, not in that period\'s own. A typing error in the first month\'s cumulative cell looks the same: if that line starts with its first month in the file, correct the cell.']);
+  assert.deepEqual(totals(B.analyze(r.raw)), [1300, 1170, 1235, 100, 90, 95, 1300]);
+  // The disagreement note never prints one number twice: a first-period miss says it is not the Cum value.
+  const d = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-01,100,90,95,1100,990,1045\n1,2026-02,100,90,95,1500,1080,1140\n').warnings[0];
+  assert.match(d, /^Row 2, column "bcws": 100 is not the value in "Cum BCWS" \(1,100\), in the first period of its line\./);
+  // G: Cum 10, 21, 31 against plain 10, 10, 10: February's change is 11, a rounding difference of 1 (three whole dollars): per period.
+  assert.match(ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-01,10,10,10,10,10,10\n1,2026-02,10,10,10,21,21,21\n1,2026-03,10,10,10,31,31,31\n').warnings[0], /^The cumulative columns agree/);
+});
+
+test('wide: only a header made of an outside word over numbers holds amounts outside the months', () => {
+  // q repros: text, dates, durations and percents under such words are ordinary columns: carried, listed as not used, never refused.
+  for (const [h, v] of [['Previous CAM', 'B. Jones'], ['Prior Period Comments', 'late vendor'], ['Past Due', 'Y'], ['Later Start', '2026-05-01'], ['Inception Date', '2025-10-01'],
+    ['Future Use', 'x'], ['Cumulative Notes', 'ok'], ['Remaining Work Description', 'wiring'], ['Remaining Duration', '12'], ['Cum % Complete', '40'], ['Total Float', '5']]) {
+    const r = ok(`wbs,${h},measure,Jan-26,Feb-26\n1,${v},BCWS,100,200\n1,${v},BCWP,90,210\n1,${v},ACWP,95,220\n`);
+    assert.deepEqual(r.warnings.slice(1), [`Columns not used: ${h}.`], h);
+    assert.deepEqual(totals(B.analyze(r.raw)), [300, 300, 315, 200, 210, 220, 300], h);
+  }
+  // A true Prior column with an amount still refuses; Prior Periods and Cum to Date BCWS are outside words too.
+  for (const h of ['Prior', 'Prior Periods', 'Cum to Date BCWS', 'Future Cost']) assert.match(B.load(`wbs,${h},measure,Jan-26,Feb-26\n1,500,BCWS,100,200\n1,,BCWP,90,210\n1,,ACWP,95,220\n`).errors[0].msg, /holds amounts outside the month columns: "500"/, h);
+  // A true Total column is still left out with its note, and FY26 Total and Total BCWS read as totals.
+  for (const h of ['Total', 'FY26 Total', 'Total BCWS', 'Grand Total']) assert.deepEqual(ok(`wbs,measure,Jan-26,Feb-26,${h}\n1,BCWS,100,200,300\n1,BCWP,90,210,300\n1,ACWP,95,220,315\n`).warnings.slice(1), [`Total column left out (${h}): totals are computed from the months.`], h);
+});
+
+test('wide: a column read as a measure beside the months is refused with its own message', () => {
+  // n1: Budget reads as BCWS. The file is still wide (it lacks BCWP and ACWP columns), so the message speaks to that column.
+  const e = B.load('wbs,Budget,measure,Jan-26,Feb-26,Mar-26\n1,1200,BCWS,100,100,100\n1,1200,BCWP,90,90,\n1,1200,ACWP,95,95,\n').errors;
+  assert.deepEqual(e.map(x => [x.col, x.msg, x.fix]), [['Budget', 'Column "Budget" reads as BCWS, but this file has one column per month.', 'If it is the budget at completion, rename it bac. Otherwise remove it: each month is read from its own column.']]);
+  assert.equal(model('wbs,bac,measure,Jan-26,Feb-26,Mar-26\n1,1200,BCWS,100,100,100\n1,1200,BCWP,90,90,\n1,1200,ACWP,95,95,\n').total.m.bac, 300);   // renamed bac: BCWS 300 runs to March, after the status month
+  assert.match(B.load('wbs,Actual Cost,measure,Jan-26,Feb-26\n1,1,BCWS,1,2\n1,1,BCWP,1,2\n1,1,ACWP,1,2\n').errors[0].fix, /^Remove it, or rename it/);
+});
+
+test('wide: Prior, Future and Total columns are refused or left out, never dropped silently', () => {
+  // e8: Prior holds 5,000 of BCWS before January. Read without it, cumulative BCWP would be 300 against a true 5,100.
+  const e = B.load('wbs,measure,Prior,Jan-26,Feb-26,Future,Total\n1,BCWS,5000,100,200,4700,10000\n1,BCWP,4800,90,210,,5100\n1,ACWP,5200,95,220,,5515\n').errors;
+  assert.deepEqual(e.map(x => [x.row, x.col, x.msg]), [[2, 'Prior', 'Column "Prior" holds amounts outside the month columns: "5000".']]);
+  assert.match(e[0].fix, /as month columns, or use the snapshot layout/);
+  assert.equal(B.load('wbs,measure,Jan-26,Feb-26,To Date\n1,BCWS,100,200,\n1,BCWP,90,210,300\n1,ACWP,95,220,\n').errors[0].row, 3);
+  // Blank or zero amounts outside the months, and a total, are left out with a note.
+  const r = ok('wbs,measure,Prior,Jan-26,Feb-26,Future,Total\n1,BCWS,0,100,200,,300\n1,BCWP,,90,210,0,300\n1,ACWP,0,95,220,,315\n');
+  assert.deepEqual(r.warnings.slice(1), ['Total column left out (Total): totals are computed from the months.', 'Columns with no amounts left out (Prior, Future).']);
+  assert.deepEqual(totals(B.analyze(r.raw)), [300, 300, 315, 200, 210, 220, 300]);
+});
+
+test('wide: one line per WBS and element, repeated rows counted once, budgets checked on their own rows', () => {
+  const W = 'The file has one column per month (2 months, Jan 2026 to Feb 2026), so it was read as one row per work package per month.';
+  // e4: a blank CAM on one measure row, and e9: a line-number column, do not split the line or raise a repeated-row note.
+  assert.deepEqual(ok('wbs,cam,measure,Jan-26,Feb-26\n1,A. Smith,BCWS,100,200\n1,,BCWP,90,210\n1,A. Smith,ACWP,95,220\n').warnings, [W]);
+  const e9 = ok('Line,wbs,measure,Jan-26,Feb-26\n1,1,BCWS,100,200\n2,1,BCWP,90,210\n3,1,ACWP,95,220\n');
+  assert.deepEqual(e9.warnings, [W, 'Columns not used: Line.']); assert.equal(e9.raw.leaves.length, 1);
+  // e10: one repeated BCWS row is one note, and it is added in: BCWS 100 + 10 + 200 + 20 = 330.
+  const e10 = ok('wbs,measure,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n1,BCWS,10,20\n');
+  assert.deepEqual(e10.warnings, [W, '1 repeated row for the same work package, element and measure was added together.']);
+  assert.equal(B.analyze(e10.raw).total.m.bac, 330);
+  // e1, e3: a bad bac is named by its own row. e2: a bac that disagrees with another row of the line refuses the file, naming both.
+  for (const first of ['1000', '']) assert.deepEqual(B.load(`wbs,bac,measure,Jan-26,Feb-26\n1,${first},BCWS,100,200\n1,abc,BCWP,90,210\n1,${first},ACWP,95,220\n`).errors.map(x => [x.row, x.col, x.msg]), [[3, 'bac', '"abc" is not a number.']]);
+  assert.deepEqual(B.load('wbs,bac,measure,Jan-26,Feb-26\n1,1000,BCWS,100,200\n1,5000,BCWP,90,210\n1,1000,ACWP,95,220\n').errors.map(x => [x.row, x.msg]), [[3, 'BAC 5000 differs from 1000 on row 2 for the same work package line.']]);
+  // e12: two bad cells give two errors.
+  assert.equal(B.load('wbs,bac,eac,measure,Jan-26,Feb-26,Mar-26,Apr-26\n1,x1,y1,BCWS,100,200,1,1\n1,,,BCWP,90,210,1,1\n1,,,ACWP,95,220,1,1\n').errors.length, 2);
+  // e5: the measure column may have a blank header, as the README says.
+  assert.deepEqual(totals(model('wbs,,Jan-26,Feb-26\n1,BCWS,100,200\n1,BCWP,90,210\n1,ACWP,95,220\n')), [300, 300, 315, 200, 210, 220, 300]);
+});
+
+test('wide: thousands of repeated rows load in linear time', () => {
+  const head = 'wbs,measure,' + Array.from({length: 12}, (_, i) => B.periodLabel(B.addMonths('2026-01', i), true).replace(' ', '-')).join(',');
+  const row = m => `1,${m},` + Array(12).fill(10).join(',');
+  const text = [head, ...Array(4000).fill(row('BCWS')), row('BCWP'), row('ACWP')].join('\n');
+  const c0 = process.cpuUsage(), r = ok(text), ms = process.cpuUsage(c0).user / 1000;   // CPU time: a busy machine does not fail it
+  assert.ok(ms < 5000, `took ${ms} ms of CPU`);   // the reviewed build took 25 s on this shape
+  assert.ok(r.warnings.includes('3999 repeated rows for the same work package, element and measure were added together.'));
+  assert.equal(B.analyze(r.raw).total.m.bac, 4000 * 12 * 10);
+});
+
+test('wide: hours rows sorted after every dollar row load in linear time', () => {
+  // 5,000 work packages, all BCWS rows, then BCWP, ACWP and the two hours measures. The round-2 kind check searched from the top for each row: 27 s.
+  const rows = ['wbs,measure,Jan-26,Feb-26'];
+  for (const m of ['BCWS', 'BCWP', 'ACWP', 'BCWS hours', 'BCWP hours']) for (let w = 0; w < 5000; w++) rows.push(`1.${w},${m},1,2`);
+  const c0 = process.cpuUsage(), r = ok(rows.join('\n')), ms = process.cpuUsage(c0).user / 1000;
+  assert.ok(ms < 5000, `took ${ms} ms of CPU`);
+  assert.equal(r.raw.leaves.length, 5000);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Budget from bac: a time-phased file that stops at the status period.
+test('bac rule: a file with no BCWS after the status period takes each line budget from its bac', () => {
+  // Status February, the last period. BCWS in the file: 1 has 100 + 200 = 300, 2 has 50. bac 1,000 and 500 are above: BAC 1,500.
+  const text = 'wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n1,2026-02,200,150,160,1000\n2,2026-01,50,50,40,500\n';
+  const M = model(text), t = M.total.m;
+  assert.deepEqual(M.warnings, ['There is no BCWS after Feb 2026, the last period with BCWP or ACWP, and the bac column is above the BCWS in the file, so the bac column was used as the budget and no planned finish is shown. That is right if the export stops at the status period. If the baseline does end in Feb 2026, the bac column and the BCWS disagree, and one of them needs correcting. The bac column totals $1,500 and the BCWS in the file $350. BAC is $1,500: the bac column for 2 work packages (1, 2) and the BCWS in the file for the rest.']);
+  assert.equal(t.bac, 1500);
+  near(t.eac, 295 + 1210 * 295 / 290, 1e-9);   // ACWP 295 + (BAC 1,500 - BCWP 290) / CPI (290 / 295)
+  near(t.complete, 290 / 1500, 1e-12);
+  // The BAC check does not pass silently: it is a note listing both lines.
+  assert.equal(check(M, 'bac-column').level, 'note');
+  assert.deepEqual(check(M, 'bac-column').items.map(i => i.detail), ['budget $1,000 taken from the bac column, against $300 of BCWS in the file, which has none after the status period', 'budget $500 taken from the bac column, against $50 of BCWS in the file, which has none after the status period']);
+  assert.equal(model(text, {status: '2026-01'}).total.m.bac, 1500);   // stepping back to January does not change the budget
+  // The same file in wide form gets the same budget.
+  assert.equal(model('wbs,bac,measure,Jan-26,Feb-26\n1,1000,BCWS,100,200\n1,1000,BCWP,90,150\n1,1000,ACWP,95,160\n2,500,BCWS,50,\n2,500,BCWP,50,\n2,500,ACWP,40,\n').total.m.bac, 1500);
+});
+
+test('bac rule: no planned or forecast finish when a budget comes from bac', () => {
+  // a-truncated: BCWS 100 a month through March, bac 1,200. Earned 80 + 90 + 90 = 260.
+  // ES: cumulative BCWS 100, 200, 300; 260 lies between 200 and 300, so ES = 2 + (260 - 200) / 100 = 2.6 months, of 3 elapsed.
+  const M = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,80,100,1200\n1,2026-02,100,90,110,1200\n1,2026-03,100,90,120,1200\n');
+  assert.equal(M.truncated, true); assert.equal(M.total.m.bac, 1200);
+  near(M.es.es, 2.6, 1e-9); near(M.es.svt, -0.4, 1e-9); near(M.es.spit, 2.6 / 3, 1e-9);
+  assert.equal(M.es.pd, null); assert.equal(M.es.forecast, null);
+  // Earned value at or past the last planned month in the file: ES would need months the file does not hold, so none is given.
+  assert.equal(B.earnedSchedule([100, 200, 300], 300, 2, true), null);
+  assert.equal(B.earnedSchedule([100, 200, 300], 300, 2).pd, 3);   // a full baseline keeps its planned finish
+  // The page shows no finish date: the S-curve has no projection and the forecast pane says why.
+  assert.match(html, /function finishOf\(M, es\) \{ return M\.truncated \? M\.si :/);
+  assert.ok(html.split('The file has no BCWS after the status period and its bac is higher, so the budget came from bac and no planned finish is shown.').length >= 5);
+  assert.match(html, /A && !M\.truncated \? `month \$\{M\.si \+ 1\} of/);
+});
+
+test('bac rule: a gap of more than 0.5% is needed, and one message carries the whole-file totals', () => {
+  const bac = text => model(text).total.m.bac;
+  // BCWS 500 + 500 = 1,000 through the status period. bac 1,005 is 0.5% above: not used. 1,006 is above 0.5%: used.
+  const f = b => `wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,500,500,500,${b}\n1,2026-02,500,400,400,${b}\n`;
+  assert.equal(bac(f(1005)), 1000); assert.equal(bac(f(1006)), 1006);
+  // b2: a full plan with one bac $10 high (310 against 300, 3.3%) still takes it, but the BAC check lists it as a note.
+  const b2 = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,100,110,310\n1,2026-02,100,100,110,310\n1,2026-03,100,95,110,310\n2,2026-01,200,200,190,600\n2,2026-02,200,200,190,600\n2,2026-03,200,200,190,600\n');
+  assert.equal(b2.total.m.bac, 910); assert.equal(check(b2, 'bac-column').level, 'note'); assert.deepEqual(check(b2, 'bac-column').items.map(i => i.id), ['1']);
+  // d: work package 1 takes 1,000; 2 has a blank bac on Material, so it keeps BCWS 200 + 200 = 400. BAC 1,400.
+  // bac column 1,000 + 900 = 1,900; BCWS in the file 200 + 400 = 600.
+  const d = model('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,100,90,95,1000\n1,Labor,2026-02,100,90,95,1000\n2,Labor,2026-01,100,90,95,900\n2,Labor,2026-02,100,90,95,900\n2,Material,2026-01,100,90,95,\n2,Material,2026-02,100,90,95,\n');
+  assert.equal(d.total.m.bac, 1400);
+  assert.deepEqual(d.warnings, ['There is no BCWS after Feb 2026, the last period with BCWP or ACWP, and the bac column is above the BCWS in the file, so the bac column was used as the budget and no planned finish is shown. That is right if the export stops at the status period. If the baseline does end in Feb 2026, the bac column and the BCWS disagree, and one of them needs correcting. The bac column totals $1,900 and the BCWS in the file $600. BAC is $1,400: the bac column for 1 work package (1) and the BCWS in the file for the rest. 1 work package (2) keeps its BCWS because an element line has no bac or every line carries the same bac.']);
+  assert.equal(check(d, 'bac-column').level, 'fail');   // 2's Labor bac 900 against 200 of BCWS is still a finding
+});
+
+test('bac rule: every other case keeps BAC as the BCWS in the file', () => {
+  const bac = text => model(text).total.m.bac;
+  // BCWS after the status period (March): 100 + 200 + 50 = 350.
+  assert.equal(bac('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n1,2026-02,200,150,160,1000\n1,2026-03,50,,,1000\n'), 350);
+  // The same 1,500 on every element line may be the work package budget repeated: BCWS 300 + 200 + 300 + 200 = 1,000, and the old warning stands.
+  const rep = model('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,300,90,95,1500\n1,Material,2026-01,200,90,95,1500\n1,Labor,2026-02,300,90,95,1500\n1,Material,2026-02,200,90,95,1500\n');
+  assert.equal(rep.total.m.bac, 1000); assert.match(rep.warnings[0], /^The bac column totals \$1,500 but the BCWS in the file totals \$1,000\./);
+  // k: the same 1,000 on two of three lines is each line's own budget: 1,000 + 1,000 + 500 = 2,500.
+  assert.equal(bac('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,100,90,95,1000\n1,Material,2026-01,100,90,95,1000\n1,ODC,2026-01,50,40,45,500\n1,Labor,2026-02,100,90,95,1000\n'), 2500);
+  // One element line has no bac: the work package is left alone. BCWS 100 + 100 + 200 = 400.
+  assert.equal(bac('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,100,90,95,900\n1,Material,2026-01,100,90,95,\n1,Labor,2026-02,200,90,95,900\n'), 400);
+  // Different budgets on each line are each line's own: Labor 900 (BCWS 300) and Material 400 (BCWS 100). 1,300.
+  assert.equal(bac('wbs,element,period,bcws,bcwp,acwp,bac\n1,Labor,2026-01,100,90,95,900\n1,Material,2026-01,100,90,95,400\n1,Labor,2026-02,200,90,95,900\n'), 1300);
+  // A bac below the BCWS in the file is not used, and the BAC check fails on it: 2 keeps BCWS 300, 1 takes 1,000.
+  const low = model('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,1000\n2,2026-01,300,90,95,200\n2,2026-02,,10,10,200\n');
+  assert.equal(low.total.m.bac, 1300);
+  assert.equal(check(low, 'bac-column').level, 'fail'); assert.deepEqual(check(low, 'bac-column').items.map(i => i.id), ['2', '1']);
+  // A zero or negative bac is never a budget (j): BCWS -100 against bac 0 stays -100.
+  assert.equal(bac('wbs,period,bcws,bcwp,acwp,bac\n1,2026-01,100,90,95,0\n2,2026-01,-100,0,0,0\n2,2026-02,,0,5,0\n'), 0);
+  // No bac column, or a snapshot: unchanged.
+  assert.equal(bac('wbs,period,bcws,bcwp,acwp\n1,2026-01,100,90,95\n'), 100);
+  assert.equal(bac('wbs,bcws,bcwp,acwp,bac\n1,100,90,95,2000\n'), 2000);
+});
+
+// ---------- round 4 ----------
+const rows4 = (...ls) => 'wbs,name,period,bcws,bcwp,acwp\n' + ls.join('\n') + '\n';
+const AV = ['AV,Air vehicle,2026-01,300,240,255', 'AV,Air vehicle,2026-02,600,480,510'], GS = ['GS,Ground,2026-01,450,340,365', 'GS,Ground,2026-02,900,680,730'];
+const AVk = ['1.1,Frame,2026-01,100,90,95', '1.1,Frame,2026-02,200,180,190', '1.2,Wing,2026-01,200,150,160', '1.2,Wing,2026-02,400,300,320'];
+const GSk = ['2.1,Radar,2026-01,400,300,320', '2.1,Radar,2026-02,800,600,640', '2.2,Comms,2026-01,50,40,45', '2.2,Comms,2026-02,100,80,90'];
+
+test('round 4, item 1: a sum row with an ordinary name and an unrelated id ties the lines directly above or below it', () => {
+  // The four work packages hold BCWS 100 + 200 + 200 + 400 + 400 + 800 + 50 + 100 = 2,250. AV (300 + 600) is 1.1 + 1.2 in each figure,
+  // GS (450 + 900) is 2.1 + 2.2. Each sum row has six non-zero figures, so it is left out, and the note names the lines it sums.
+  const above = ok(rows4(...AV, ...AVk, ...GS, ...GSk));
+  assert.equal(B.analyze(above.raw).total.m.bac, 2250);
+  assert.match(LEFT(above)[0], /rows 2 and 3 \(WBS AV Air vehicle, the sum of the 2 lines directly below it \(WBS 1\.1 to 1\.2\)\)/);
+  // Below its lines, and a grand total under both: P (750 + 1,500) is the sum of the four lines that remain once AV and GS are out.
+  const P = ['P,Program,2026-01,750,580,620', 'P,Program,2026-02,1500,1160,1240'];
+  assert.equal(model(rows4(...AVk, ...AV, ...GSk, ...GS, ...P)).total.m.bac, 2250);
+  // Nested above: the program row first, each group's row above its lines. Runs below resolve from the bottom, so GS, then AV, then P.
+  assert.equal(model(rows4(...P, ...AV, ...AVk, ...GS, ...GSk)).total.m.bac, 2250);
+  // Ids in hundreds with no dots (100 over 110 and 120): the same rule.
+  const h = t => t.replace(/^AV/gm, '100').replace(/^1\.1/gm, '110').replace(/^1\.2/gm, '120').replace(/^GS/gm, '200').replace(/^2\.1/gm, '210').replace(/^2\.2/gm, '220');
+  assert.equal(model(h(rows4(...AV, ...AVk, ...GS, ...GSk))).total.m.bac, 2250);
+  // One figure only: X (300, 0, 0) is A + B, but on one non-zero figure it is kept, counted, and named. BAC 100 + 200 + 300 + 50 = 650.
+  const weak = ok(rows4('A,A,2026-01,100,0,0', 'B,B,2026-01,200,0,0', 'X,X,2026-01,300,0,0', 'C,C,2026-01,50,40,45'));
+  assert.equal(B.analyze(weak.raw).total.m.bac, 650);
+  assert.deepEqual(LEFT(weak), ['Kept as work packages although each equals lines next to it, on fewer than four figures, too few to be sure it is a total: row 4 (WBS X X, the sum of the 2 lines directly above it (WBS A to B)).']);
+  // A sum only within rounding is not a sum for an ordinary name: 1.2 Labor (500, 400, 430) against 300 + 200, 250 + 150, 260 + 160 = 420.
+  assert.deepEqual(LEFT(ok('wbs,element,bcws,bcwp,acwp,bac\n1.1,Labor,300,250,260,1000\n1.1,Material,200,150,160,1000\n1.2,Labor,500,400,430,2000\n1.2,Material,300,250,240,2000\n')), []);
+});
+
+test('round 4, item 1: a level column makes the row before deeper rows their parent', () => {
+  // A (300) over F (100) and W (200): it ties, on one figure, and is left out. G (500) over R (400) and C (50) does not tie: kept and named.
+  // BAC 100 + 200 + 500 + 400 + 50 = 1,250.
+  const r = ok('wbs,name,level,period,bcws,bcwp,acwp\nA,Air vehicle,1,2026-01,300,0,0\nF,Frame,2,2026-01,100,0,0\nW,Wing,2,2026-01,200,0,0\nG,Ground,1,2026-01,500,0,0\nR,Radar,2,2026-01,400,0,0\nC,Comms,2,2026-01,50,0,0\n');
+  assert.equal(B.analyze(r.raw).total.m.bac, 1250);
+  assert.deepEqual(LEFT(r), ['1 line left out as sums of other rows, which the page adds up itself: row 2 (WBS A Air vehicle, the sum of the 2 lines under it by level (WBS F to W)).' + KEEP,
+    'Kept as work packages although the level column puts rows under them, as their figures are not the sum of those rows: row 5 (WBS G Ground).']);
+  // A level column with no numbers in it is not used, and the note says so.
+  assert.deepEqual(ok('wbs,level,period,bcws,bcwp,acwp\n1,high,2026-01,100,90,95\n2,low,2026-01,50,40,45\n').warnings, ['Columns not used: level.']);
+});
+
+test('round 4, item 2: each fix the refusal gives loads with the right BAC when followed', () => {
+  const head = 'wbs,name,period,bcws,bcwp,acwp\n', fix = t => B.load(t).errors[0].fix;
+  // a. 1 at 350, 280, 300 over 300, 240, 255: above on every figure. True BAC 350.
+  assert.match(fix(head + '1,AV,2026-01,350,280,300\n' + kids), /^Add a row under it for the difference, with an id not used yet \(for example 1\.0\), and leave WBS 1 as it is\. Or delete WBS 1/);
+  assert.equal(model(head + '1,AV,2026-01,350,280,300\n1.0,AV own,2026-01,50,40,45\n' + kids).total.m.bac, 350);   // add 1.0, keep 1
+  assert.equal(model(head + '1.0,AV own,2026-01,50,40,45\n' + kids).total.m.bac, 350);                              // delete 1, keep 1.0
+  // b. 1 at 50 under 300 (r3 h-own-cost-only): below. As a work package of its own, renamed 1.0: 50 + 300 = 350. As a rollup: deleted or corrected, 300.
+  const b = head + '1,Integration,2026-01,50,40,45\n' + kids;
+  assert.equal(fix(b), 'If WBS 1 is a work package of its own, give it an id that is not above the others (for example 1.0 in place of 1). If it is a rollup, delete it or correct it.');
+  assert.equal(model(b.replace('\n1,', '\n1.0,')).total.m.bac, 350);
+  assert.equal(model(head + kids).total.m.bac, 300);
+  assert.equal(model(b.replace('1,Integration,2026-01,50,40,45', '1,Integration,2026-01,300,240,255')).total.m.bac, 300);
+  // r4 fix-own-plus-moved-to-1.0: 1 at 300 over 1.0 (50), 1.1 and 1.2 (350): below. 1.0 is taken, so the example id is 1.00.
+  const c = head + '1,Air vehicle,2026-01,300,240,255\n1.0,AV own cost,2026-01,50,40,45\n' + kids;
+  assert.equal(fix(c), 'If WBS 1 is a work package of its own, give it an id that is not above the others (for example 1.00 in place of 1). If it is a rollup, delete it or correct it.');
+  assert.equal(model(c.replace('\n1,', '\n1.00,')).total.m.bac, 650);
+  assert.equal(model(head + '1.0,AV own cost,2026-01,50,40,45\n' + kids).total.m.bac, 350);
+  assert.equal(model(c.replace('1,Air vehicle,2026-01,300,240,255', '1,Air vehicle,2026-01,350,280,300')).total.m.bac, 350);
+});
+
+test('round 4, item 3: total rows that miss, with a zero first month on every line, load in linear time', () => {
+  // 3,000 work packages over four months, January zero everywhere. Keyed on January, every boundary would match every total.
+  const r = ['wbs,element,period,bcws,bcwp,acwp'];
+  for (let w = 0; w < 3000; w++) for (const [i, p] of ['2026-01', '2026-02', '2026-03', '2026-04'].entries()) { const on = i > 0;
+    r.push(`1.${w},Labor,${p},${on ? 100 + w % 7 : 0},${on ? 10 : 0},${on ? 10 : 0}`, `1.${w},Material,${p},${on ? 50 : 0},${on ? 5 : 0},${on ? 5 : 0}`, `1.${w},Total,${p},${on ? 160 + w % 5 : 0},${on ? 15 : 0},${on ? 15 : 0}`); }
+  const c0 = process.cpuUsage(), x = ok(r.join('\n')), ms = process.cpuUsage(c0).user / 1000;
+  assert.ok(ms < 5000, `took ${ms} ms of CPU`);
+  assert.equal(x.raw.leaves.length, 9000);
+});
+
+test('round 4, item 4: an amount from before the file counts in cumulative figures only', () => {
+  // Line 1 carries 1,000, 900, 950 from before July; line 2 none. At July: current 100 + 50 = 150, 90 + 40 = 130, 95 + 45 = 140;
+  // cumulative 1,100 + 50 = 1,150, 990 + 40 = 1,030, 1,045 + 45 = 1,090. BAC 1,300 + 150 = 1,450.
+  const r = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-07,100,90,95,1100,990,1045\n1,2026-08,100,90,95,1200,1080,1140\n1,2026-09,100,90,95,1300,1170,1235\n2,2026-07,50,40,45,50,40,45\n2,2026-08,50,40,45,100,80,90\n2,2026-09,50,40,45,150,120,135\n');
+  assert.deepEqual(totals(B.analyze(r.raw, {status: '2026-07'})), [1150, 1030, 1090, 150, 130, 140, 1450]);
+  // A line that starts in August with 500, 400, 450 behind it: August's current figures are its own 60, 50, 55 plus line 1's.
+  const late = ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-07,100,90,95,100,90,95\n1,2026-08,100,90,95,200,180,190\n3,2026-08,60,50,55,560,450,505\n');
+  assert.deepEqual(totals(B.analyze(late.raw, {status: '2026-08'})), [760, 630, 695, 160, 140, 150, 760]);
+  // A typing error in the first month's Cum looks the same, and the note says so, naming the row and the amount.
+  assert.deepEqual(ok('wbs,period,bcws,bcwp,acwp,Cum BCWS,Cum BCWP,Cum ACWP\n1,2026-07,100,90,95,110,90,95\n1,2026-08,100,90,95,210,180,190\n').warnings,
+    ['Each value of BCWS, BCWP and ACWP is that period\'s change in the cumulative columns, except in the first period of one line, where the cumulative columns also hold an amount from before the file: row 2 (BCWS 10). That amount counts in the cumulative figures only, not in that period\'s own. A typing error in the first month\'s cumulative cell looks the same: if that line starts with its first month in the file, correct the cell.']);
+});
+
+// ---------- round 5 ----------
+test('round 5, item 1: generated files in $M with decimals and in small $K lose no work package', () => {
+  // 400 snapshots of 3 to 12 work packages each. In $M with two decimals a floor of 1 is a whole unit, so nearly every row was the sum of
+  // two others (6ddec3e: 400 of 400 lost lines). In $K whole numbers, a tie must be exact: 1 off is rounding, not a sum (6ddec3e: 27 of 400).
+  let seed = 5; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const mk = (n, div, dp, lo, span) => ['wbs,name,bcws,bcwp,acwp,bac', ...Array.from({length: n}, (_, w) => { const f = x => (Math.round(x / div * 10 ** dp) / 10 ** dp).toFixed(dp), s = lo + rnd() * span, p = s * (0.7 + 0.5 * rnd()), a = p * (0.9 + 0.4 * rnd());
+    return `1.${w + 1},WP ${w + 1},${f(s)},${f(p)},${f(a)},${f(s * (1.5 + 2 * rnd()))}`; })].join('\n');
+  for (const [g, div, dp, lo, span] of [['$M', 1e6, 2, 20000, 400000], ['$K', 1000, 0, 2000, 10000]])
+    for (let f = 0; f < 400; f++) assert.equal(ok(mk(3 + f % 10, div, dp, lo, span)).raw.leaves.length, 3 + f % 10, `${g} file ${f}`);
+  // Reviewer's repro: four work packages in $M, BAC 1.10 + 0.60 + 0.95 + 0.40 = 3.05.
+  assert.ok(Math.abs(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,Frame,0.42,0.38,0.41,1.10\n1.2,Wing,0.25,0.22,0.24,0.60\n1.3,Radar,0.31,0.27,0.30,0.95\n1.4,Engine,0.18,0.15,0.17,0.40\n').total.m.bac - 3.05) < 1e-9);
+});
+
+test('round 5, item 2: an unnamed subtotal that ties only within rounding is kept and named with both figures', () => {
+  // AV 64,000 against 23,000 + 40,000 = 63,000: off by one rounding unit on BCWS. Over ids with no dots it is kept, so BAC is
+  // 150,000 + 51,000 + 98,000 + 70,000 + 26,000.
+  const t = 'wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,64000,55000,60000,150000\nF1,Frame,23000,20000,22000,51000\nF2,Wing,40000,34000,37000,98000\nR1,Radar,30000,25000,27000,70000\nR2,Engine,12000,9000,10000,26000\n';
+  const r = ok(t);
+  assert.equal(B.analyze(r.raw).total.m.bac, 395000);
+  assert.deepEqual(LEFT(r), ['Kept as work packages, though each may be a subtotal: it equals other lines only within rounding. If it is a subtotal, delete it: row 2 (WBS AV Air vehicle: BCWS $64,000 against $63,000, the sum of the 2 lines directly below it (WBS F1 to F2)).']);
+  // Over every line of one dotted group (1.1 and 1.2, and no other 1.x) it is a group row rounded from the source: left out. BAC 245,000.
+  const g = ok(t.replace('F1,', '1.1,').replace('F2,', '1.2,').replace('R1,', '2.1,').replace('R2,', '2.2,'));
+  assert.equal(B.analyze(g.raw).total.m.bac, 245000);
+  assert.match(LEFT(g)[0], /^1 line left out as sums .*row 2 \(WBS AV Air vehicle, the sum of the 2 lines directly below it \(WBS 1\.1 to 1\.2\)\)\. Not every sum is exact: the largest difference is \$1,000/);
+  // A third 1.x elsewhere in the file: the run is not the whole group, so the row is kept and named.
+  const p = ok(t.replace('F1,', '1.1,').replace('F2,', '1.2,') + '1.3,Tail,5000,4000,4000,9000\n');
+  assert.equal(B.analyze(p.raw).total.m.bac, 404000);
+  assert.match(LEFT(p).join(' '), /may be a subtotal.*WBS AV Air vehicle: BCWS \$64,000 against \$63,000/);
+});
+
+test('round 5, item 3: following the refusal round by round ends at the true BAC', () => {
+  // WBS 1 (750) holds 20 of its own over 1.1 (330) and 1.2 (400); 1.1 holds 30 of its own over 1.1.1 (100) and 1.1.2 (200). True BAC 750.
+  let t = 'wbs,name,period,bcws,bcwp,acwp\n1,AV,2026-01,750,600,640\n1.1,Frame,2026-01,330,260,280\n1.1.1,A,2026-01,100,80,85\n1.1.2,B,2026-01,200,160,170\n1.2,Wing,2026-01,400,320,340\n';
+  // Round 1: the deepest parent first. 1.1 is 330, 260, 280 against 300, 240, 255: add 1.1.0 for 30, 20, 25.
+  let e = B.load(t).errors[0];
+  assert.match(e.msg, /^WBS 1\.1 has rows under it \(1\.1\.1, 1\.1\.2\), but its BCWS in Jan 2026 is \$330 and the rows under it add up to \$300: \$30 more\.$/);
+  assert.match(e.fix, /for example 1\.1\.0\), and leave WBS 1\.1 as it is/);
+  t += '1.1.0,Frame own,2026-01,30,20,25\n';
+  // Round 2: 1.1 now ties and is left out. 1 is 750, 600, 640 against 730, 580, 620: add 1.0 for 20, 20, 20. BCWS and BCWP are within
+  // rounding (figures in tens, four rows: 20), so the message names ACWP, in fives: 640 against 85 + 170 + 340 + 25 = 620.
+  e = B.load(t).errors[0];
+  assert.match(e.msg, /^WBS 1 has rows under it .*its ACWP in Jan 2026 is \$640 and the rows under it add up to \$620: \$20 more\.$/);
+  assert.match(e.fix, /for example 1\.0\), and leave WBS 1 as it is/);
+  t += '1.0,AV own,2026-01,20,20,20\n';
+  // Round 3: loads. 20 + 30 + 100 + 200 + 400 = 750.
+  assert.equal(model(t).total.m.bac, 750);
+});
+
+test('round 5, items 4 and 5: dotted siblings are never a run, and a level parent of one line must equal it exactly', () => {
+  // 1.4 (40,000, 40,000, 37,000, 80,000) is 1.2 + 1.3 on every figure, but they are side by side under 1. BAC 40 + 20 + 60 + 80 thousand.
+  assert.equal(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,PM support,20000,20000,21000,40000\n1.2,QA support,10000,10000,9000,20000\n1.3,CM support,30000,30000,28000,60000\n1.4,Safety support,40000,40000,37000,80000\n').total.m.bac, 200000);
+  // Three siblings, 1.3 = 1.1 + 1.2 on every figure: nor is it the sum of all other rows. BAC 60 + 30 + 90 thousand.
+  assert.equal(model('wbs,name,bcws,bcwp,acwp,bac\n1.1,WP,20000,20000,20000,60000\n1.2,WP,20000,20000,20000,30000\n1.3,WP,40000,40000,40000,90000\n').total.m.bac, 180000);
+  // A level parent over one line equal to it is left out, worded for one line. BAC 40,000 + 100,000.
+  const dup = ok('wbs,name,level,bcws,bcwp,acwp,bac\n1.1,QA support,1,20000,20000,21000,40000\n1.2,CM support,2,20000,20000,21000,40000\n1.3,Radar,1,50000,40000,45000,100000\n');
+  assert.equal(B.analyze(dup.raw).total.m.bac, 140000);
+  assert.match(LEFT(dup)[0], /row 2 \(WBS 1\.1 QA support, equal to the line under it by level \(WBS 1\.2\)\)/);
+  // 400 off over one line is within rounding, not equal: kept and named. BAC 40,000 + 39,600 + 100,000.
+  const near1 = ok('wbs,name,level,bcws,bcwp,acwp,bac\n1.1,QA support,1,20000,20000,21000,40000\n1.2,CM support,2,19600,19600,20600,39600\n1.3,Radar,1,50000,40000,45000,100000\n');
+  assert.equal(B.analyze(near1.raw).total.m.bac, 179600);
+  assert.match(LEFT(near1)[0], /^Kept as work packages although the level column puts rows under them/);
+});
+
+test('round 6: the rounding unit follows the decimals the figures use, and a sum row carries its own rounding', () => {
+  // $K with one decimal: a step of 0.1, not a cent. Reviewer's repros; true BAC 51.3 + 99.0 + 70.1 + 26.2 = 246.6.
+  const k1 = '1.1,Frame,23.4,20.1,22.0,51.3\n1.2,Wing,40.6,35.1,38.1,99.0\n', k2 = '2.1,Radar,30.2,25.4,27.3,70.1\n2.2,Engine,12.5,9.6,10.4,26.2\n', H = 'wbs,name,bcws,bcwp,acwp,bac\n';
+  const roll = ok(`${H}1,Air vehicle,64.1,55.3,60.2,150.4\n${k1}2,Ground,42.7,35.0,37.7,96.3\n${k2}`);
+  assert.ok(Math.abs(B.analyze(roll.raw).total.m.bac - 246.6) < 1e-9);
+  assert.match(LEFT(roll)[0], /^2 lines left out as sums .* largest difference is \$0\.1, on row 2 \(ACWP\)\. If one of these is a work package of its own/);
+  const named = model(`${H}${k1}S1,Air vehicle subtotal,64.1,55.3,60.2,150.4\n${k2}S2,Ground subtotal,42.7,35.0,37.7,96.3\nT,Program total,106.8,90.3,97.9,246.7\n`);
+  assert.ok(Math.abs(named.total.m.bac - 246.6) < 1e-9);
+  // An unnamed group row 0.1 off over every line of one dotted group is a group row rounded from the source: left out.
+  const sub = ok(`${H}AV,Air vehicle,64.1,55.3,60.2,150.4\n${k1}${k2}`);
+  assert.ok(Math.abs(B.analyze(sub.raw).total.m.bac - 246.6) < 1e-9);
+  assert.match(LEFT(sub)[0], /^1 line left out as sums .*WBS AV Air vehicle, the sum of the 2 lines directly below it/);
+  // Over lines that are not one whole dotted group (ids with no dots) it is kept and named, never doubled with no note.
+  const flat = ok(`${H}AV,Air vehicle,64.1,55.3,60.2,150.4\n${k1}${k2}`.replace(/\n1\.1,/, '\nF1,').replace(/\n1\.2,/, '\nF2,'));
+  assert.match(LEFT(flat)[0], /WBS AV Air vehicle: bac \$150\.4 against \$150\.3, the sum of the 2 lines directly below it/);
+  // $M with two decimals: 0.29 against 0.10 + 0.20 is within half a unit times (2 lines + 1), and binary noise (0.1 + 0.2) does not refuse it.
+  const m2 = ok('wbs,name,bcws,bcwp,acwp,bac\n1,Air vehicle,0.29,0.19,0.21,0.59\n1.1,Frame,0.10,0.07,0.08,0.20\n1.2,Wing,0.20,0.13,0.14,0.40\n2.1,Radar,0.15,0.11,0.12,0.30\n');
+  assert.ok(Math.abs(B.analyze(m2.raw).total.m.bac - 0.9) < 1e-9);
+  assert.match(LEFT(m2)[0], /largest difference is \$0\.01, on row 2/);
+  // A group row equal within rounding on one figure only is still named.
+  const one = ok('wbs,name,bcws,bcwp,acwp,bac\nG3,Support,0.00,0.00,0.00,0.28\n3.1,WP 3-1,0.00,0.00,0.00,0.01\n3.2,WP 3-2,0.00,0.00,0.00,0.01\n3.3,WP 3-3,0.00,0.00,0.00,0.27\n');
+  assert.match(LEFT(one).join(' '), /WBS G3 Support: bac \$0\.28 against \$0\.29/);
+});
+
+test('round 6: a line alone in its months is not the sum of its group row', () => {
+  // G1 states Jan to Apr; 1.1 runs Jan and Feb, 1.2 Mar and Apr. True BAC 130 + 120 + 190 + 180 + 55 + 50 + 40 + 35 = 800.
+  const r = ok('wbs,name,period,bcws,bcwp,acwp\nG1,Air vehicle,2026-01,130,125,140\nG1,Air vehicle,2026-02,120,110,115\nG1,Air vehicle,2026-03,190,170,175\nG1,Air vehicle,2026-04,180,,\n' +
+    '1.1,Design,2026-01,130,125,140\n1.1,Design,2026-02,120,110,115\n1.2,Build,2026-03,190,170,175\n1.2,Build,2026-04,180,,\n' +
+    'G2,Ground station,2026-01,95,90,92\nG2,Ground station,2026-02,85,75,80\n2.1,Radar,2026-01,55,50,52\n2.1,Radar,2026-02,50,45,47\n2.2,Shelter,2026-01,40,40,40\n2.2,Shelter,2026-02,35,30,33\n');
+  assert.equal(B.analyze(r.raw).total.m.bac, 800);
+  assert.match(LEFT(r)[0], /WBS G1 Air vehicle, the sum of the 2 lines directly below it \(WBS 1\.1 to 1\.2\)/);
+});
+
+test('round 6: a Total column in a file in $M is checked to its cents', () => {
+  // Total holds the BAC (1.60), not the months (0.75): refused, as a whole-dollar file is.
+  const r = B.load('wbs,name,measure,Jan-26,Feb-26,Mar-26,Total\n1.1,Frame,BCWS,0.30,0.20,0.25,1.60\n1.1,Frame,BCWP,0.28,0.15,0.20,0.63\n1.1,Frame,ACWP,0.30,0.18,0.22,0.70\n' +
+    '1.2,Wing,BCWS,0.12,0.08,0.10,0.95\n1.2,Wing,BCWP,0.11,0.07,0.09,0.27\n1.2,Wing,ACWP,0.12,0.08,0.10,0.30\n');
+  assert.equal(r.errors[0].msg, 'Column "Total" holds 1.60 on row 2, but the months on that row add up to 0.75.');
+  assert.match(r.errors[0].fix, /^If it is the budget at completion, rename it bac/);
+});
+
+test('round 7: a sum row that states only BCWS is judged on BCWS', () => {
+  // Plan-only group rows: BCWP and ACWP blank in every month. True BAC 4,428, the BCWS of the four work packages.
+  const wide = 'wbs,name,measure,Jan 2026,Feb 2026,Mar 2026,Apr 2026,May 2026,Jun 2026,Jul 2026,Aug 2026\nG1,Air vehicle,BCWS,208,271,338,212,347,201,282,242\n' +
+    '1.1,Frame,BCWS,121,163,185,126,196,84,133,91\n1.1,Frame,BCWP,89,76,138,144,134,81,78,140\n1.1,Frame,ACWP,176,93,99,89,129,186,136,183\n' +
+    '1.2,Wing,BCWS,87,108,153,86,151,117,149,151\n1.2,Wing,BCWP,175,150,144,98,179,123,85,174\n1.2,Wing,ACWP,106,90,176,86,109,111,153,121\n' +
+    'G2,Ground station,BCWS,183,274,325,300,324,330,325,266\n2.1,Radar,BCWS,93,127,152,143,179,154,126,181\n2.1,Radar,BCWP,144,82,77,157,110,188,108,93\n' +
+    '2.1,Radar,ACWP,123,91,127,184,194,191,138,137\n2.2,Engine,BCWS,90,147,173,157,145,176,199,85\n2.2,Engine,BCWP,143,133,127,79,123,113,132,155\n2.2,Engine,ACWP,151,162,148,105,117,113,182,94\n';
+  assert.equal(model(wide).total.m.bac, 4428);
+  // The same lines one row per month: group rows, dotted parents and a named total.
+  const rows = wide.trim().split('\n').slice(1).map(l => l.split(',')), lines = [...new Set(rows.map(r => r[0]))];
+  const long = (ids, total) => 'wbs,name,period,bcws,bcwp,acwp\n' + [...lines.map(id => [ids(id), id]), ...(total ? [['T', null]] : [])].filter(([x]) => x).flatMap(([x, id]) => Array.from({length: 8}, (_, m) => {
+    const of = (w, me) => (rows.find(r => r[0] === w && r[2] === me) || [])[3 + m] ?? '', s = id ? of(id, 'BCWS') : of('G1', 'BCWS') - -of('G2', 'BCWS');
+    return `${x},${id ? rows.find(r => r[0] === id)[1] : 'Program total'},2026-0${m + 1},${s},${id ? of(id, 'BCWP') : ''},${id ? of(id, 'ACWP') : ''}`; })).join('\n') + '\n';
+  assert.equal(model(long(id => id)).total.m.bac, 4428);
+  assert.equal(model(long(id => id.replace(/^G/, ''))).total.m.bac, 4428);   // 1 over 1.1 and 1.2: was refused, "$208 ... $208: $0 less"
+  const t = ok(long(id => /^G/.test(id) ? null : id, true));
+  assert.equal(B.analyze(t.raw).total.m.bac, 4428);
+  assert.match(LEFT(t)[0], /WBS T Program total, the sum of all other rows/);
+});
+
+test('round 7: one cell with an extra decimal does not set the rounding unit', () => {
+  // 10.45 among tenths, 22,000.50 among round thousands: the group row is still a group row rounded from the source.
+  const k1 = model('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,64.1,55.3,60.2,150.4\n1.1,Frame,23.4,20.1,22.0,51.3\n1.2,Wing,40.6,35.1,38.1,99.0\n2.1,Radar,30.2,25.4,27.3,70.1\n2.2,Engine,12.5,9.6,10.45,26.2\n');
+  assert.ok(Math.abs(k1.total.m.bac - 246.6) < 1e-9);
+  const c = model('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,64000,55000,60000,150000\n1.1,Frame,23000,20000,22000.50,51000\n1.2,Wing,40000,34000,37000,98000\n2.1,Radar,30000,25000,27000,70000\n2.2,Engine,12000,9000,10000,26000\n');
+  assert.equal(c.total.m.bac, 245000);
+});
+
+test('round 8: a group row written with fewer decimals than its lines is still a group row', () => {
+  // 38.6 over 14.76 + 12.76 + 11.05 = 38.57: the group row rounds to its own tenth, not the lines' cent. Read as lines it was 216.73.
+  const r = ok('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,17.1,16.3,19.5,38.6\n1.1,WP 1.1,7.68,6.94,4.07,14.76\n1.2,WP 1.2,4.85,3.94,7.16,12.76\n1.3,WP 1.3,4.55,5.46,8.22,11.05\nGS,Ground station,10.8,11.4,15.6,24.7\n2.1,WP 2.1,2.63,8.23,8.85,6.64\n2.2,WP 2.2,8.17,3.14,6.70,18.04\nSP,Support,17.4,13.9,14.2,45.1\n3.1,WP 3.1,1.36,4.19,5.69,2.85\n3.2,WP 3.2,8.72,4.55,7.86,23.86\n3.3,WP 3.3,7.34,5.16,0.62,18.37\n');
+  assert.ok(Math.abs(B.analyze(r.raw).total.m.bac - 108.33) < 1e-9);
+  assert.ok(r.warnings.some(w => /3 lines left out as sums/.test(w)));
 });
