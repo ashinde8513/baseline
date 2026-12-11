@@ -6,7 +6,7 @@ The page is one HTML file with no dependencies. It works when opened from disk a
 
 ## What you do with it
 
-1. Export the task table from your scheduling tool, or copy its rows. The page also reads a whole Microsoft Project XML file or a Primavera P6 XER file.
+1. Export the task table from your scheduling tool, or copy its rows. The page also reads a whole Microsoft Project XML file or a Primavera P6 XER file. Both readers were tested only on files this project generated itself, never on a file exported by Project or P6: see "Loading a Microsoft Project XML file" and "Loading a Primavera P6 XER file".
 2. Choose **Load your schedule**, then paste the rows, pick the file, or drop the file on the page. The page tells CSV, Project XML and XER apart by their content, not by the file name.
 3. Read the verdict, open any check to see its tasks, and filter the task table by check.
 4. Copy the summary, download the findings as a CSV file, or print the page.

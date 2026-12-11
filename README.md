@@ -1,18 +1,18 @@
 # Baseline
 
-Earned value analysis in your browser. Baseline takes a month of earned value data by work package and does the month-end pass in one go: it finds the accounts that tripped a variance threshold, drafts their variance analysis reports, tests the estimate at completion against independent estimates, and checks the data for the usual errors.
+Earned value, schedule health and cost and schedule risk in your browser, as three pages. The earned value page takes a month of earned value data by work package and does the month-end pass in one go: it finds the accounts that tripped a variance threshold, drafts their variance analysis reports, tests the estimate at completion against independent estimates, and checks the data for the usual errors. The schedule page runs the DCMA 14-point check on a schedule export. The risk page runs a Monte Carlo simulation on three-point estimates.
 
-It is one HTML file with no dependencies. Open `index.html` and it runs. Nothing is uploaded: the page has no code that sends data anywhere, and its Content-Security-Policy blocks network requests.
+Each page is one HTML file with no dependencies and no build step. Open it and it runs. Nothing is uploaded: the pages have no code that sends data anywhere, and their Content-Security-Policy blocks network requests. Every page opens with an invented sample program, Dunlin-2, so none is empty. All sample data in this repository is invented: no real program, company or person appears in it.
 
-**Who it is for:** a program finance or cost analyst on a cost-reporting program, a control account manager who has to explain a variance, or a small contractor doing earned value in Excel. It mirrors public standards only (EIA-748 as read by the DoD interpretation guide, the DCMA program analysis pamphlet and the GAO cost guide).
+**Who it is for:** a program finance or cost analyst on a cost-reporting program, a control account manager who has to explain a variance, or a small contractor doing earned value in Excel. It mirrors public standards only (EIA-748 as read by the DoD interpretation guide, the DCMA program analysis pamphlet and the GAO cost and schedule guides).
 
 The repository holds three pages that share a top bar:
 
 | Page | File | What it does |
 | --- | --- | --- |
-| Earned value | `index.html` | Cost and schedule performance, variance drafts, estimates at completion, data checks. This README covers it. |
-| Schedule health | `schedule.html` | The DCMA 14-point check on a schedule export: CSV, Microsoft Project XML or Primavera P6 XER. Its notes are in `docs/schedule-method.md`. |
-| Risk | `risk.html` | A Monte Carlo simulation on three-point estimates: the chance of finishing within a cost and by a date, the contingency a confidence level needs, and the estimates that drive the spread. Its notes are in `docs/risk-method.md`. |
+| Earned value | `index.html` | Cost and schedule performance, variance drafts, estimates at completion, data checks. Most of this README covers it. |
+| Schedule health | `schedule.html` | The DCMA 14-point check on a schedule export: CSV, Microsoft Project XML or Primavera P6 XER. See [The schedule health page](#the-schedule-health-page) and `docs/schedule-method.md`. |
+| Risk | `risk.html` | A Monte Carlo simulation on three-point estimates: the chance of finishing within a cost and by a date, the contingency a confidence level needs, and the estimates that drive the spread. See [The risk page](#the-risk-page) and `docs/risk-method.md`. |
 
 ## What the earned value page shows
 
@@ -33,9 +33,9 @@ Copy any draft, copy all drafts, copy the table for Excel, download the table as
 
 To try it without installing anything, open the hosted [earned value page](https://ashinde8513.github.io/baseline/), [schedule health page](https://ashinde8513.github.io/baseline/schedule.html) or [risk page](https://ashinde8513.github.io/baseline/risk.html). GitHub Pages serves them from this repository's `main` branch, and each opens with the invented sample program. Read [Using this with work data](#using-this-with-work-data) before you load anything of your own.
 
-To run your own copy, open `index.html` in a browser. That is the whole install. It works offline, from a file share or from any static host.
+To run your own copy, open `index.html`, `schedule.html` or `risk.html` in a browser. That is the whole install. They work offline, from a file share or from any static host.
 
-The sample program loads by default, so the page is never empty. Select **Load your data** to paste rows from Excel, paste a CSV, choose a file, or drop a file anywhere on the page.
+On the earned value page the sample program loads by default, so the page is never empty. Select **Load your data** to paste rows from Excel, paste a CSV, choose a file, or drop a file anywhere on the page.
 
 To serve it locally instead of opening the file:
 
@@ -43,7 +43,7 @@ To serve it locally instead of opening the file:
 python3 -m http.server 8841
 ```
 
-## Input
+## Earned value input
 
 One table with a header row. Paste it straight from Excel (tab-separated), or as CSV with commas or semicolons. The first line decides the separator: a tab if it has one, then a comma, then a semicolon. Windows, Unix and old Mac line endings all work. An Excel workbook itself (`.xlsx`) is not read: save the sheet as CSV, or copy the cells and paste them.
 
@@ -220,7 +220,7 @@ Checks 10 to 12 are rules of thumb and are shown as notes, not failures. Checks 
 
 Percent complete = ACWP ÷ EAC. Revenue to date = price × percent complete. Booking rate = (price − EAC) ÷ price. Profit to date = revenue − ACWP while the EAC is at or below the price. Above it, the whole expected loss, price − EAC, is recognized, with a provision of (EAC − price) × (1 − percent complete). The cumulative catch-up is profit to date at the new EAC less profit to date at the prior EAC. This is a simplified illustration of over-time revenue recognition (ASC 606) with the loss provision of ASC 605-35. It is not accounting advice.
 
-## The sample program
+## The earned value sample program
 
 `samples/dunlin-evm.csv` is the "Dunlin-2 satellite bus": an invented cost-type program with 24 monthly periods from January 2026, 14 work packages in 7 control accounts, a budget of $48.4M and status at November 2026. Every name and number in it is made up. `samples/make-dunlin.js` generates it, and running that script also refreshes the copy inside `index.html`.
 
@@ -236,6 +236,28 @@ It is built to give the page something to say:
 - **The reported EAC looks optimistic.** At $48.70M it is below all six independent estimates ($50.16M to $52.69M), and finishing at it needs a TCPI of 1.08 against a CPI of 0.94.
 - **Earned schedule** puts the program half a month behind, with a forecast finish of February 2028 against a plan of December 2027.
 
+## The schedule health page
+
+`schedule.html` runs the 14 checks of the DCMA program analysis pamphlet on a task export, shows which pass, fail or have no data, and lists the tasks behind each result. It reads a CSV or pasted cells, a Microsoft Project XML file or a Primavera P6 XER file, and tells them apart by content, not by file name. The XML and XER readers turn the file into the same rows the CSV reader gives, so one parser and the same 14 checks serve all three. What a reader cannot represent is named in a note above the checks, task by task, and a file it cannot read is refused with the line of the fault. Columns, formats, the checks and every choice the page makes are in `docs/schedule-method.md`.
+
+**The Project XML and P6 XER readers were tested only on files this project generated itself.** `samples/make-schedule.js` wrote `samples/schedule-dunlin.xml` and `samples/schedule-dunlin.xer` from the published schema documentation and from memory. No file exported by Microsoft Project or Primavera P6 has been loaded. The menu steps for exporting, the XER file layout and the XER code values (such as TT_Task, PR_FS and CS_MSO) are from memory, and the method doc marks each one unchecked. Until the readers are tried on real exports, expect a real file to be refused or misread in ways the tests could not show, and compare a first result with your scheduling tool before you rely on it.
+
+- **Sum rows.** A summary row is recognised by what the file says, not by its figures: a Summary column, a type that holds "summary", the P6 type TT_WBS, or the project summary task in a Project XML file. Summary rows are left out of every count and links to them are ignored, with a warning. A file with no Summary or Type column gets a warning, because every row then counts as a task and summary rows distort each percentage. Add a Summary column or remove those rows. Level of effort rows and zero-duration milestones are left out of the task count too.
+- **An XER file holds no baseline.** P6 sets the planned dates of unstarted work to its early dates each time it schedules, so they are not a baseline. Checks 8, 11 and 14 say No data for an XER file, and check 13 runs only when the last activity has a hard finish constraint with a date. To check against the baseline, paste the BL Project Start and BL Project Finish columns as CSV.
+- **Project XML.** Elapsed durations are taken as the working days from start to finish, percent lags are read as no lag, links through an inactive task are not carried, and a level of effort task counts as a task, because Project has no such type. Each case is named in a note.
+- **Calendar.** One Monday-to-Friday calendar with no holidays, whatever the file's calendars say. The page calculates dates in one place only, the critical path test, and calculates float only when the file has none. Elapsed lags are converted at 5 working days for every 7 elapsed days, an average, so a lag can leave a small negative float that your scheduling tool would not show.
+- **The goals are prompts for a closer look, not pass marks.** A sound schedule can trip a check for a good reason. Check the pamphlet before you quote a goal in a formal review.
+- Never checked for any of the pages: Firefox, real Safari, a real screen reader and a real print.
+
+## The risk page
+
+`risk.html` runs a Monte Carlo simulation on three-point estimates, a low, a most likely and a high value for each cost element or task. The cost side gives the confidence of the point estimate, of the reported EAC and of the budget, the P50 and P80 estimates at completion, the contingency to a chosen confidence, and each element's share of the variance. The schedule side gives the finish distribution, the confidence of a planned finish, the schedule contingency, a criticality index for each task and the durations that drive the finish. The distribution is triangular or PERT, one setting ties every row together (0.3 to start), and a seed makes a run repeat. Input columns, formulas and the full list of limits are in `docs/risk-method.md`.
+
+- **Sum rows.** A row that adds up other rows would double the figures if it were counted as one more element or task, so the page judges rows on their figures or their links, never on the name alone. A rollup, total or summary row it recognises is left out and named in a note with its row number. A row it cannot settle is refused, with the figures and the fixes, or kept with a note. The rules by id, by name and by position are in the method doc.
+- **Measured limits that stay open.** An ordinary-named subtotal is counted twice with no note when its low or high is more than 10% from the sum of its rows, or when it is not next to them. On generated files with no sum rows at all (3,000 per cell, commit 5d10950), a false "equals the sum" note appeared on 1.4% of realistic files in $1,000 steps and 12.5% in $10,000 steps. For real subtotals with ordinary names, the page notes 100% of exact sums, 89% to 92% of root-sum-of-squares ranges and 96% of ranges rounded up to $10,000. Flat zero-padded codes and an outline file sorted by start date can leave out or refuse a real element. The method doc has the rest.
+- **Not modelled.** The joint confidence of cost and schedule, discrete risk events from a register, resource calendars and levelling. Cost and schedule are separate runs. The schedule models remaining work only, on one Monday-to-Friday calendar with no holidays.
+- **The simulation measures sampling error, not estimate quality.** The plus-or-minus beside a percentile says nothing about whether the three-point estimates are right. The page's own wording never gives a cause.
+
 ## Tests
 
 ```bash
@@ -244,11 +266,11 @@ node --test
 
 No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<script id="core">` block and checks every formula against numbers worked out by hand, with the arithmetic written beside each expected value. It also covers the edge cases: zero denominators give no value rather than NaN or infinity, blank cells, negatives, both input shapes, cumulative detection, and bad rows reported with their row number. It compiles every script block as a syntax check, confirms the page holds no network or storage calls, and confirms the embedded sample and templates match the files in `samples/`. `tests/schedule.test.js` and `tests/risk.test.js` do the same for the schedule health and risk pages. The same command runs in GitHub Actions on every push.
 
-## Limitations
+## Earned value limitations
 
 - **Monthly periods only.** Every period is mapped to a calendar month. Weekly periods and fiscal calendars that do not follow calendar months are not supported. `Mar-26` is read as March 2026, and `3/4/2026` as March.
 - **One currency, in dollars.** Numbers use the US format: a comma for thousands and a point for decimals. A file written with decimal commas, as many semicolon-separated exports are, is refused cell by cell rather than misread. Convert the numbers before loading it.
-- **Sum rows are recognized by id, by name, by position, by level and by figures** (see **Sum rows**). A sum row is still counted, with no note, when nothing ties it to the rows it sums: its id is not related to theirs, its name holds no total word, there is no `level` column, it is not next to the lines it sums (rows of other groups sit between) and it does not sum every other row or its control account; or when its run ends past the search cap, which happens when five or more lines whose first figure is zero sit between the row and the far end of its run. A row that ties only within rounding is counted with a note. It is counted with a note when it ties on fewer than four non-zero figures, or when its name holds a total word and it ties nothing. A sum row whose figures differ from the rows it sums by more than the tolerance is kept as a work package (a dotted parent stops the load). The other way round, a real work package that equals the lines next to it, or all other rows, on four figures or more is left out, and the note names it. In a file of three or four lines in round thousands that happens by chance: the reviewer found it in 20 of 20,000 random such files, and in none of 80,000 realistic ones. In a snapshot in $M with two decimals, where most figures are a few hundredths, it happened in 13 of 2,000 generated files. The other way, an unnamed group row rounded from the source (its figure is the rounded true sum, not the sum of the rounded lines) is often off by a unit or more. Over one whole dotted group it is left out; otherwise it is kept with the may-be-a-subtotal note. The whole-group rule can also leave out a lone work package next to a whole dotted group when tiny figures in $M with two decimals happen to equal it within rounding, always named: in a reviewer's sets of 400 files where every row is a work package, the files losing one rose from 8 to 26 snapshots and from 7 to 55 time-phased files, and none in $K with one decimal or round thousands. In generated files with such a group row above or below dotted lines (120 snapshots and 120 time-phased files per scale, 60 wide files), 106 to 119 of 120 and 53 to 58 of 60 read right at every scale but $M with two decimals. In $M with two decimals 73 of 120 snapshots, 45 of 120 time-phased files and 23 of 60 wide files read right in our runs; a reviewer's runs gave 30 to 40 of 120 for time-phased and wide files. The rest carry the note. None kept a group row with a non-zero figure with no note; a group row whose figures are all zero is kept with no note, which changes no total. On files with no sum rows at all the note appears by chance on tiny figures: in our sets of 500 per scale, 70 snapshots and 36 time-phased files in $M with two decimals, 1 whole $K snapshot, none at the other scales; a reviewer saw it on 2 of 300 round-thousand snapshots. A stray cell does not set the rounding unit, but when more than about one figure in ten carries the extra decimal the unit drops to it, and a group row rounded from the source then reads as a work package with no note (246.6 read as 397). In a reviewer's sets of 320 files that happened in none with one stray cell, 12 and 26 with three (in BCWP and ACWP, in BCWS and BAC), 100 with six and 180 with ten. A group row written with fewer decimals than its lines is judged on its own step (see **Sum rows**), but only when it has decimals: a group row in whole numbers rounded to $10K over lines in $1K still reads as a work package with no note (3,704,000 against a true 2,424,000). Windows of rows above or below a total follow the order of each line's first row, so a total row in a long file is placed by its first period.
+- **Sum rows are recognized by id, by name, by position, by level and by figures** (see **Sum rows**). A sum row is still counted, with no note, when nothing ties it to the rows it sums: its id is not related to theirs, its name holds no total word, there is no `level` column, it is not next to the lines it sums (rows of other groups sit between) and it does not sum every other row or its control account; or when its run ends past the search cap, which happens when five or more lines whose first figure is zero sit between the row and the far end of its run. A row that ties only within rounding is counted with a note. It is counted with a note when it ties on fewer than four non-zero figures, or when its name holds a total word and it ties nothing. A sum row whose figures differ from the rows it sums by more than the tolerance is kept as a work package (a dotted parent stops the load). The other way round, a real work package that equals the lines next to it, or all other rows, on four figures or more is left out, and the note names it. In a file of three or four lines in round thousands that happens by chance: the reviewer found it in 20 of 20,000 random such files, and in none of 80,000 realistic ones. In a snapshot in $M with two decimals, where most figures are a few hundredths, it happened in 13 of 2,000 generated files. The other way, an unnamed group row rounded from the source (its figure is the rounded true sum, not the sum of the rounded lines) is often off by a unit or more. Over one whole dotted group it is left out; otherwise it is kept with the may-be-a-subtotal note. The whole-group rule can also leave out a lone work package next to a whole dotted group when tiny figures in $M with two decimals happen to equal it within rounding, always named: in a reviewer's sets of 400 files where every row is a work package (commit 234ad78), the files losing one rose from 8 to 26 snapshots and from 7 to 55 time-phased files, and none in $K with one decimal or round thousands. In generated files with such a group row above or below dotted lines (120 snapshots and 120 time-phased files per scale, 60 wide files), 106 to 119 of 120 and 53 to 58 of 60 read right at every scale but $M with two decimals. In $M with two decimals 73 of 120 snapshots, 45 of 120 time-phased files and 23 of 60 wide files read right in our runs on commit 9aac8e1, the newest measured. A reviewer's earlier runs, on commit 234ad78, gave 30 to 40 of 120 for time-phased and wide files, and they were not repeated on 9aac8e1. The rest carry the note. None kept a group row with a non-zero figure with no note; a group row whose figures are all zero is kept with no note, which changes no total. On files with no sum rows at all the note appears by chance on tiny figures: in our sets of 500 per scale, 70 snapshots and 36 time-phased files in $M with two decimals, 1 whole $K snapshot, none at the other scales; on 234ad78 a reviewer saw it on 2 of 300 round-thousand snapshots, on 33 of 300 snapshots in $M with two decimals and on 25 of 300 time-phased files in $M with two decimals. A stray cell does not set the rounding unit, but when more than about one figure in ten carries the extra decimal the unit drops to it, and a group row rounded from the source then reads as a work package with no note (246.6 read as 397). In a reviewer's sets of 320 files (commit 234ad78) that happened in none with one stray cell, 12 and 26 with three (in BCWP and ACWP, in BCWS and BAC), 100 with six and 180 with ten. A group row written with fewer decimals than its lines is judged on its own step (see **Sum rows**), but only when it has decimals: a group row in whole numbers rounded to $10K over lines in $1K still reads as a work package with no note (3,704,000 against a true 2,424,000). Windows of rows above or below a total follow the order of each line's first row, so a total row in a long file is placed by its first period.
 - **A snapshot with a date is recognized in two layouts:** a single period with both current-period and cumulative columns, or a single period with a `bac` column that has at least one value. Any other file with a period column is read as time-phased, where BAC is the sum of the BCWS in the file. A time-phased export that stops at the status period understates BAC unless it has a `bac` column (see **Budget from bac**).
 - **No baseline history.** BAC is whatever the file says. The page cannot see replans, reserve draws or an over-target baseline. Undistributed budget and management reserve are typed in by hand.
 - **The WBS hierarchy comes from dotted ids.** Other numbering schemes still group by control account, CAM, organization and element.
@@ -266,26 +288,34 @@ No packages are needed. `tests/evm.test.js` reads `index.html`, pulls out the `<
 
 ## Using this with work data
 
-The page keeps your data in the browser tab. It is held in memory, never written to storage, and gone when the tab closes. There is no server, no account and no analytics, and you can confirm that by reading the source or by disconnecting from the network and reloading.
+The pages keep your data in the browser tab. It is held in memory, never written to storage, and gone when the tab closes. There is no server, no account and no analytics, and you can confirm that by reading the source or by disconnecting from the network and reloading.
 
 That does not make it right to load any data anywhere. Program cost and schedule data is often proprietary, controlled unclassified or export-controlled, and your employer's rules decide where it may be opened. Get approval before you use this page on real program data. Never put such data on a personal machine or a public site, and never commit it to a repository: `.gitignore` leaves data files dropped beside the page out of commits as a backstop, not as permission.
 
-The samples in this repository are invented. No real program, company or person appears in them.
+All sample data in this repository is invented: the Dunlin-2 program, its work packages, tasks, dates and amounts. No real program, company or person appears in it, and the samples describe no real program.
 
 ## Files
 
 | Path | What it is |
 | --- | --- |
 | `index.html` | The earned value page: styles, core math, interface and the embedded sample |
-| `tests/evm.test.js` | Tests for the core math and the page's guarantees |
+| `schedule.html` | The schedule health page |
+| `risk.html` | The risk page |
+| `tests/evm.test.js`, `tests/schedule.test.js`, `tests/risk.test.js` | Tests for the core math and the guarantees of each page |
+| `docs/schedule-method.md` | How the schedule page and its three readers work, with their limits |
+| `docs/risk-method.md` | How the risk page works, with its limits |
 | `samples/dunlin-evm.csv` | The invented sample program, time-phased |
-| `samples/make-dunlin.js` | Generator for the sample |
+| `samples/make-dunlin.js` | Generator for the earned value sample |
 | `samples/evm-template.csv` | Blank layout for time-phased data |
 | `samples/evm-snapshot-template.csv` | Blank layout for a snapshot |
 | `samples/evm-wide-template.csv` | Blank layout for a wide export, one column per month |
+| `samples/schedule-dunlin.csv`, `samples/schedule-dunlin.xml`, `samples/schedule-dunlin.xer` | The invented schedule in the three formats. The XML and XER files were written by the generator, not exported by a scheduling tool |
+| `samples/schedule-template.csv` | Blank layout for a schedule |
+| `samples/make-schedule.js` | Generator for the schedule samples |
+| `samples/risk-dunlin-cost.csv`, `samples/risk-dunlin-schedule.csv` | The invented risk samples |
+| `samples/risk-cost-template.csv`, `samples/risk-schedule-template.csv` | Blank layouts for the risk page |
+| `samples/make-risk.js` | Generator for the risk samples |
 | `PROJECT_STATE.md` | Current status and the exact next step |
-
-The schedule health and risk pages keep their own files: `schedule.html` and `risk.html`, their tests in `tests/`, their samples in `samples/` and their notes in `docs/`.
 
 ## License
 
