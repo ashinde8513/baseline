@@ -540,7 +540,9 @@ const RK = (() => {
         for (const [len, run] of [[p, L => S.span(p - L, p)], [N - q, L => S.span(q, q + L)]]) {
           let lo = min, hi = len + 1;
           while (lo < hi) { const L = (lo + hi) >> 1, g = run(L); if (g.ml + allow(g.ml, 'ml', L, r) >= e.ml) hi = L; else lo = L + 1; }
-          for (let L = lo; L <= len; L++) { const g = run(L); if (fit(g)) return g; if (g.ml - allow(g.ml, 'ml', L, r) > e.ml) break; }
+          let near = null;   // an exact run wins over a shorter one that ties only within rounding (zero rows widen the allowance)
+          for (let L = lo; L <= len; L++) { const g = run(L); if (fit(g)) { if (figs.every(k => Math.abs(e[k] - g[k]) < 1e-9)) return g; near = near || g; } if (g.ml - allow(g.ml, 'ml', L, r) > e.ml) break; }
+          if (near) return near;
         }
         if (!p || q >= N) return null;
         const a = S.span(0, p), b = S.span(q, N), g = {n: a.n + b.n, all: true, ...Object.fromEntries(K.map(k => [k, a[k] + b[k]]))};
@@ -580,13 +582,14 @@ const RK = (() => {
       // A kept row that holds a total word is never silent.
       if (kept.length) notes.push(kept.length === 1 ? `Row ${kept[0].row} ("${kept[0].name}") holds a total word: counted as a cost element; remove it if it is a total.`
         : `${rowsOf(kept).replace('rows', 'Rows')} hold a total word: counted as cost elements; remove any that is a total.`);
-      // T4: a row with any other name equal on most likely to the run of two or more rows directly above or below it, or to all the
-      // other rows, is kept, since round estimates tie by chance (50, 100, 150 twice against 100, 200, 300), but it is named. Equal
-      // means within $1 here: with the 0.1% and rounding allowances it would name a row for every near miss.
+      // T4: a row with any other name equal on low, most likely and high to the run of two or more rows directly above or below it,
+      // or to all the other rows, is kept, since round estimates tie by chance (50, 100, 150 twice against 100, 200, 300), but it is
+      // named. Equal means within $1 on each figure: on most likely alone, or with the rounding allowance, it named a row in half of
+      // the files with no sum rows at all.
       const same = [];
-      rows.forEach((e, i) => { if (cls[i] !== 4 || F.seq.length < 3) return; const g = match(F, i, ['ml'], 2, 0); if (g) same.push([e, g]); });
-      for (const [e, g] of same.slice(0, 5)) notes.push(`Row ${e.row} ("${e.name}") equals the sum of ${g.all ? `the other ${g.n} rows` : `rows ${F.seq[g.a].row} to ${F.seq[g.b - 1].row}`} on the most likely value (${n2(e.ml)} against ${n2(g.ml)}): counted as a cost element; remove it if it is a subtotal.`);
-      if (same.length > 5) notes.push(`${plural(same.length - 5, 'more row')} (${ids(same.slice(5).map(([e]) => e), 'row')}) also equal the sum of the rows beside them on the most likely value: counted as cost elements; remove any that is a subtotal.`);
+      rows.forEach((e, i) => { if (cls[i] !== 4 || F.seq.length < 3) return; const g = match(F, i, K, 2, 0); if (g) same.push([e, g]); });
+      for (const [e, g] of same.slice(0, 5)) notes.push(`Row ${e.row} ("${e.name}") equals the sum of ${g.all ? `the other ${g.n} rows` : `rows ${F.seq[g.a].row} to ${F.seq[g.b - 1].row}`} on all three figures (most likely ${n2(e.ml)} against ${n2(g.ml)}): counted as a cost element; remove it if it is a subtotal.`);
+      if (same.length > 5) notes.push(`${plural(same.length - 5, 'more row')} (${ids(same.slice(5).map(([e]) => e), 'row')}) also equal the sum of the rows beside them on all three figures: counted as cost elements; remove any that is a subtotal.`);
     }
     const seen = new Map(), items = all.filter(e => !out.has(e) && !(!judged && c.strict(e.r)) && c.unique(e.r, 'wbs', seen, 'WBS') != null);
     return c.done('items', items, notes);
@@ -615,32 +618,53 @@ const RK = (() => {
     // a task whatever its codes. (b) Else an outline level or outline number column: a row directly followed by a deeper row is a
     // summary. (c) Else WBS codes or dotted ids, only where no two rows share a code: a row whose code is above another row's code.
     // Repeated codes (P6 gives each activity its WBS node, shared by many) decide nothing. Level of effort is left out, as there.
+    // A Type the page does not know as a task type, such as Project's Fixed Units, decides nothing either, and one note says so.
     const said = t => { const ty = norm(c.get(t.r, 'type')), s = c.get(t.r, 'summary');
-      return /^(y|yes|true|1)$/i.test(s) || ty.includes('summary') ? 'summary' : /loe|levelofeffort|hammock/.test(ty) ? 'loe' : ty || s ? 'task' : null; };
+      return /^(y|yes|true|1)$/i.test(s) || ty.includes('summary') ? 'summary' : /loe|levelofeffort|hammock/.test(ty) ? 'loe'
+        : /task|mile|resourcedependent/.test(ty) || /^(n|no|false|0)$/i.test(s) ? 'task' : null; };
+    const odd = [...new Set(all.filter(t => c.get(t.r, 'type') && !said(t)).map(t => c.get(t.r, 'type')))];
     const lv = c.col.level != null, outline = lv || c.col.outline != null;
     const D = outline ? all.map(t => { const v = idKey(c.get(t.r, lv ? 'level' : 'outline')); return !v ? null : lv ? Number(v) : v.split('.').length; }) : [];
+    const after = [];   // the next row with an outline value: a row with none between a summary and its tasks does not hide it
+    for (let i = all.length - 1, j = -1; i >= 0; i--) { after[i] = j; if (D[i] != null) j = i; }
     const twice = k => { const at = new Map(); for (const t of all) { const v = idKey(c.get(t.r, k)); if (!v) continue; if (at.has(v)) return [at.get(v), t, v]; at.set(v, t); } return null; };
     const codes = outline ? [] : ['wbs', 'id'].filter(k => c.col[k] != null && !twice(k)), trees = codes.map(k => tree(all.map(t => c.get(t.r, k)), false));
     const out = new Set(), summ = [], loe = [], totals = [], notes = [];
     const dup = !outline && c.col.wbs != null && twice('wbs');
+    if (odd.length) notes.push(`The ${c.label('type')} column holds ${odd.slice(0, 3).map(v => `"${v}"`).join(', ')}${odd.length > 3 ? ' and more' : ''}, which are not task types, so those cells are not read. Task types are Task, Milestone, Summary and Level of effort.`);
     if (dup) notes.push(`WBS codes repeat (rows ${dup[0].row} and ${dup[1].row} share ${dup[2]}), so they do not mark summary rows. Mark summaries in a Type or Summary column.`);
     const asTask = c.col.type != null ? 'mark it as a task in the Type column' : 'add a Type column that marks it as a task';
     all.forEach((t, i) => {
-      const s = said(t), deeper = !s && outline && D[i] != null && D[i + 1] != null && D[i + 1] > D[i];
+      const s = said(t), deeper = !s && outline && D[i] != null && after[i] >= 0 && D[after[i]] > D[i];
       const u = s || outline ? [] : trees.map(tr => tr[i].under).find(x => x.length) || [];
       const kind = s || (deeper || u.length ? 'summary' : 'task');
       if (kind === 'loe') out.add(t), loe.push(t);
       else if (kind === 'summary' && linked(t)) {
         out.add(t);
         c.bad(t.r, 'id', `Task ${t.id || t.name} ${s ? `is marked as a summary in its ${c.label(c.col.summary != null && c.get(t.r, 'summary') ? 'summary' : 'type')} column`
-          : deeper ? `reads as a summary: the next row, row ${all[i + 1].row}, is deeper in the outline` : `reads as a summary of the rows under it (${ids(u.map(j => all[j]), 'id')})`}, but it carries links. `
+          : deeper ? `reads as a summary: row ${all[after[i]].row}, next in the outline, is deeper` : `reads as a summary of the rows under it (${ids(u.map(j => all[j]), 'id')})`}, but it carries links. `
           + `Move the links to and from it onto the tasks under it, or ${s ? 'mark it as a task in that column' : asTask}.`);
       }
       else if (kind === 'summary') out.add(t), summ.push(t);
       else if (c.strict(t.r) && !linked(t)) out.add(t), totals.push(t);
     });
     if (summ.length) notes.push(`Left out ${plural(summ.length, 'summary row')} (${rowsOf(summ)}): each sums the rows under it, so counted as a task it would double the work. Their durations are not read.`);
-    if (loe.length) notes.push(`Left out ${plural(loe.length, 'level of effort row')} (${rowsOf(loe)}): as on the schedule page, level of effort runs beside the work and does not drive it. Their durations and links are not read.`);
+    if (loe.length) notes.push(`Left out ${plural(loe.length, 'level of effort row')} (${rowsOf(loe)}): as on the schedule page, level of effort runs beside the work and does not drive it. Their durations are not read.`);
+    // A task that follows a level of effort row follows that row's own predecessors instead, so it starts no earlier than they
+    // allow: from their anchor (start or finish) to the task's anchor, with both lags. A link that bounds only the row's finish
+    // cannot carry over to a link from the row's start, and is dropped. Each task that changes is named.
+    const isLoe = new Set(loe.map(t => t.id)), moved = [];
+    const via = (p, seen) => !isLoe.has(p.id) ? [p] : seen.has(p.id) ? [] : (seen.add(p.id), by.get(p.id).preds
+      .filter(q => by.has(q.id) && !Number.isNaN(q.lag) && (p.type[0] === 'F' || q.type[1] === 'S'))
+      .flatMap(q => via({id: q.id, type: q.type[0] + p.type[1], lag: q.lag + p.lag}, seen)));
+    for (const t of all) if (!out.has(t) && t.preds.some(p => isLoe.has(p.id))) {
+      const raw = raws.get(t), keep = new Map(), was = t.preds.filter(p => isLoe.has(p.id)).map(p => p.id);
+      t.preds.forEach((p, i) => { for (const q of via(p, new Set())) if (q.id !== t.id) keep.set(`${q.id} ${q.type} ${q.lag}`, [q, isLoe.has(p.id) ? q.id : raw[i]]); });
+      t.preds = [...keep.values()].map(x => x[0]); raws.set(t, [...keep.values()].map(x => x[1]));
+      const now = t.preds.filter(p => !raw.includes(p.id)).map(p => p.id);
+      moved.push(`${t.id} followed ${was.join(' and ')}, so it now follows ${now.length ? now.join(', ') : 'nothing in their place'}`);
+    }
+    if (moved.length) notes.push(`Links through level of effort: task ${moved.slice(0, 5).join('; task ')}${moved.length > 5 ? `; and ${moved.length - 5} more` : ''}. A task keeps the start the work before the level of effort allows.`);
     if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as a task, a total would double the figures.`);
     const seen = new Map(), tasks = [];
     for (const t of all) {   // durations are read for the rows that stay, so a summary row may leave them blank
