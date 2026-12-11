@@ -1627,3 +1627,10 @@ test('round 7: one cell with an extra decimal does not set the rounding unit', (
   const c = model('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,64000,55000,60000,150000\n1.1,Frame,23000,20000,22000.50,51000\n1.2,Wing,40000,34000,37000,98000\n2.1,Radar,30000,25000,27000,70000\n2.2,Engine,12000,9000,10000,26000\n');
   assert.equal(c.total.m.bac, 245000);
 });
+
+test('round 8: a group row written with fewer decimals than its lines is still a group row', () => {
+  // 38.6 over 14.76 + 12.76 + 11.05 = 38.57: the group row rounds to its own tenth, not the lines' cent. Read as lines it was 216.73.
+  const r = ok('wbs,name,bcws,bcwp,acwp,bac\nAV,Air vehicle,17.1,16.3,19.5,38.6\n1.1,WP 1.1,7.68,6.94,4.07,14.76\n1.2,WP 1.2,4.85,3.94,7.16,12.76\n1.3,WP 1.3,4.55,5.46,8.22,11.05\nGS,Ground station,10.8,11.4,15.6,24.7\n2.1,WP 2.1,2.63,8.23,8.85,6.64\n2.2,WP 2.2,8.17,3.14,6.70,18.04\nSP,Support,17.4,13.9,14.2,45.1\n3.1,WP 3.1,1.36,4.19,5.69,2.85\n3.2,WP 3.2,8.72,4.55,7.86,23.86\n3.3,WP 3.3,7.34,5.16,0.62,18.37\n');
+  assert.ok(Math.abs(B.analyze(r.raw).total.m.bac - 108.33) < 1e-9);
+  assert.ok(r.warnings.some(w => /3 lines left out as sums/.test(w)));
+});
