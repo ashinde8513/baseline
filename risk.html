@@ -537,13 +537,13 @@ const RK = (() => {
       const match = (S, i, figs, min, r = 1) => {   // r = 0: within $1, no rounding allowance
         const e = rows[i], p = S.at[i], q = S.seq[p] === e ? p + 1 : p, N = S.seq.length;
         const fit = g => g.n >= min && figs.every(k => tie(e[k], g[k], k, g.n, r));
+        let near = null;   // an exact run, above or below, wins over one that ties only within rounding (zero rows widen the allowance)
         for (const [len, run] of [[p, L => S.span(p - L, p)], [N - q, L => S.span(q, q + L)]]) {
           let lo = min, hi = len + 1;
           while (lo < hi) { const L = (lo + hi) >> 1, g = run(L); if (g.ml + allow(g.ml, 'ml', L, r) >= e.ml) hi = L; else lo = L + 1; }
-          let near = null;   // an exact run wins over a shorter one that ties only within rounding (zero rows widen the allowance)
           for (let L = lo; L <= len; L++) { const g = run(L); if (fit(g)) { if (figs.every(k => Math.abs(e[k] - g[k]) < 1e-9)) return g; near = near || g; } if (g.ml - allow(g.ml, 'ml', L, r) > e.ml) break; }
-          if (near) return near;
         }
+        if (near) return near;
         if (!p || q >= N) return null;
         const a = S.span(0, p), b = S.span(q, N), g = {n: a.n + b.n, all: true, ...Object.fromEntries(K.map(k => [k, a[k] + b[k]]))};
         return fit(g) ? g : null;
@@ -582,14 +582,14 @@ const RK = (() => {
       // A kept row that holds a total word is never silent.
       if (kept.length) notes.push(kept.length === 1 ? `Row ${kept[0].row} ("${kept[0].name}") holds a total word: counted as a cost element; remove it if it is a total.`
         : `${rowsOf(kept).replace('rows', 'Rows')} hold a total word: counted as cost elements; remove any that is a total.`);
-      // T4: a row with any other name equal on low, most likely and high to the run of two or more rows directly above or below it,
-      // or to all the other rows, is kept, since round estimates tie by chance (50, 100, 150 twice against 100, 200, 300), but it is
-      // named. Equal means within $1 on each figure: on most likely alone, or with the rounding allowance, it named a row in half of
-      // the files with no sum rows at all.
+      // T4: a row with any other name whose most likely equals, within $1, the sum of two or more rows directly above or below it,
+      // or of all the other rows, and whose low and high are each within 10% of theirs, is kept, since round estimates tie by chance
+      // (50, 100, 150 twice against 100, 200, 300), but it is named. Within 10% catches a subtotal whose range is a root sum of
+      // squares or rounded; most likely alone, or with the rounding allowance, named a row in half of the files with no sum rows.
       const same = [];
-      rows.forEach((e, i) => { if (cls[i] !== 4 || F.seq.length < 3) return; const g = match(F, i, K, 2, 0); if (g) same.push([e, g]); });
-      for (const [e, g] of same.slice(0, 5)) notes.push(`Row ${e.row} ("${e.name}") equals the sum of ${g.all ? `the other ${g.n} rows` : `rows ${F.seq[g.a].row} to ${F.seq[g.b - 1].row}`} on all three figures (most likely ${n2(e.ml)} against ${n2(g.ml)}): counted as a cost element; remove it if it is a subtotal.`);
-      if (same.length > 5) notes.push(`${plural(same.length - 5, 'more row')} (${ids(same.slice(5).map(([e]) => e), 'row')}) also equal the sum of the rows beside them on all three figures: counted as cost elements; remove any that is a subtotal.`);
+      rows.forEach((e, i) => { if (cls[i] !== 4 || F.seq.length < 3) return; const g = match(F, i, ['ml'], 2, 0); if (g && ['low', 'high'].every(k => Math.abs(e[k] - g[k]) <= 0.1 * g[k])) same.push([e, g]); });
+      for (const [e, g] of same.slice(0, 5)) notes.push(`Row ${e.row} ("${e.name}") equals the sum of ${g.all ? `the other ${g.n} rows` : `rows ${F.seq[g.a].row} to ${F.seq[g.b - 1].row}`} on most likely (${n2(e.ml)} against ${n2(g.ml)}), with low and high within 10% of theirs: counted as a cost element; remove it if it is a subtotal.`);
+      if (same.length > 5) notes.push(`${plural(same.length - 5, 'more row')} (${ids(same.slice(5).map(([e]) => e), 'row')}) also equal the sum of the rows beside them on most likely, with low and high within 10%: counted as cost elements; remove any that is a subtotal.`);
     }
     const seen = new Map(), items = all.filter(e => !out.has(e) && !(!judged && c.strict(e.r)) && c.unique(e.r, 'wbs', seen, 'WBS') != null);
     return c.done('items', items, notes);
@@ -620,8 +620,8 @@ const RK = (() => {
     // Repeated codes (P6 gives each activity its WBS node, shared by many) decide nothing. Level of effort is left out, as there.
     // A Type the page does not know as a task type, such as Project's Fixed Units, decides nothing either, and one note says so.
     const said = t => { const ty = norm(c.get(t.r, 'type')), s = c.get(t.r, 'summary');
-      return /^(y|yes|true|1)$/i.test(s) || ty.includes('summary') ? 'summary' : /loe|levelofeffort|hammock/.test(ty) ? 'loe'
-        : /task|mile|resourcedependent/.test(ty) || /^(n|no|false|0)$/i.test(s) ? 'task' : null; };
+      return /^(y|yes|true|1)$/i.test(s) || ty.includes('summary') || ty === 'ttwbs' ? 'summary' : /loe|levelofeffort|hammock/.test(ty) ? 'loe'
+        : /^(tt)?(task|mile|rsrc|resourcedependent|startmile|finishmile|finmile)/.test(ty) || /^(n|no|false|0)$/i.test(s) ? 'task' : null; };
     const odd = [...new Set(all.filter(t => c.get(t.r, 'type') && !said(t)).map(t => c.get(t.r, 'type')))];
     const lv = c.col.level != null, outline = lv || c.col.outline != null;
     const D = outline ? all.map(t => { const v = idKey(c.get(t.r, lv ? 'level' : 'outline')); return !v ? null : lv ? Number(v) : v.split('.').length; }) : [];
@@ -652,28 +652,52 @@ const RK = (() => {
     if (loe.length) notes.push(`Left out ${plural(loe.length, 'level of effort row')} (${rowsOf(loe)}): as on the schedule page, level of effort runs beside the work and does not drive it. Their durations are not read.`);
     // A task that follows a level of effort row follows that row's own predecessors instead, so it starts no earlier than they
     // allow: from their anchor (start or finish) to the task's anchor, with both lags. A link that bounds only the row's finish
-    // cannot carry over to a link from the row's start, and is dropped. Each task that changes is named.
-    const isLoe = new Set(loe.map(t => t.id)), moved = [];
-    const via = (p, seen) => !isLoe.has(p.id) ? [p] : seen.has(p.id) ? [] : (seen.add(p.id), by.get(p.id).preds
-      .filter(q => by.has(q.id) && !Number.isNaN(q.lag) && (p.type[0] === 'F' || q.type[1] === 'S'))
-      .flatMap(q => via({id: q.id, type: q.type[0] + p.type[1], lag: q.lag + p.lag}, seen)));
+    // cannot carry over to a link from the row's start, and is dropped. Each task that changes is named. Each level of effort row
+    // resolves once, to {id, from, to, lag} on rows that are not level of effort, with a stack rather than recursion, so a chain of
+    // thousands does not overflow. A loop among level of effort rows, or a task that waits on itself through one, is refused.
+    const isLoe = new Set(loe.map(t => t.id)), res = new Map(), thru = new Map(), moved = [];
+    const own = x => { const keep = new Map();
+      for (const q of x.preds) if (by.has(q.id) && !Number.isNaN(q.lag))
+        for (const r of !isLoe.has(q.id) ? [{id: q.id, from: q.type[0], to: q.type[1], lag: q.lag}]
+          : (res.get(q.id) || []).filter(r => q.type[0] === 'F' || r.to === 'S').map(r => ({...r, to: q.type[1], lag: r.lag + q.lag}))) keep.set(`${r.id} ${r.from}${r.to} ${r.lag}`, r);
+      return [...keep.values()]; };
+    for (const L of loe) if (!res.has(L.id)) {
+      const stack = [[L, 0]], on = new Map([[L.id, 0]]);
+      while (stack.length) {
+        const top = stack[stack.length - 1], x = top[0], q = x.preds[top[1]++];
+        if (!q) { stack.pop(); on.delete(x.id); res.set(x.id, own(x)); continue; }
+        if (!isLoe.has(q.id) || res.has(q.id) || q.id === x.id) continue;   // a row that lists itself is refused below
+        if (!on.has(q.id)) { on.set(q.id, stack.length); stack.push([by.get(q.id), 0]); continue; }
+        const ring = stack.slice(on.get(q.id)).map(s => s[0]);
+        c.bad(ring[0].r, 'predecessors', `Level of effort rows ${ring.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop: each waits on another. Break the loop.`);
+      }
+    }
     for (const t of all) if (!out.has(t) && t.preds.some(p => isLoe.has(p.id))) {
-      const raw = raws.get(t), keep = new Map(), was = t.preds.filter(p => isLoe.has(p.id)).map(p => p.id);
-      t.preds.forEach((p, i) => { for (const q of via(p, new Set())) if (q.id !== t.id) keep.set(`${q.id} ${q.type} ${q.lag}`, [q, isLoe.has(p.id) ? q.id : raw[i]]); });
-      t.preds = [...keep.values()].map(x => x[0]); raws.set(t, [...keep.values()].map(x => x[1]));
-      const now = t.preds.filter(p => !raw.includes(p.id)).map(p => p.id);
-      moved.push(`${t.id} followed ${was.join(' and ')}, so it now follows ${now.length ? now.join(', ') : 'nothing in their place'}`);
+      const raw = raws.get(t), keep = new Map(), was = [...new Set(t.preds.filter(p => isLoe.has(p.id)).map(p => p.id))], now = new Map(), self = new Set();
+      t.preds.forEach((p, i) => {
+        if (!isLoe.has(p.id)) return keep.set(`${p.id} ${p.type} ${p.lag}`, [p, raw[i]]);
+        for (const r of (res.get(p.id) || []).filter(r => p.type[0] === 'F' || r.to === 'S')) {
+          if (r.id === t.id) { self.add(p.id); continue; }
+          const q = {id: r.id, type: r.from + p.type[1], lag: r.lag + p.lag};
+          keep.set(`${q.id} ${q.type} ${q.lag}`, [q, q.id]); now.set(q.id, p.id);
+        }
+      });
+      if (self.size) c.bad(t.r, 'predecessors', `Task ${t.id} waits on itself through level of effort ${self.size > 1 ? 'rows' : 'row'} ${[...self].join(', ')}. Break the loop.`);
+      t.preds = [...keep.values()].map(x => x[0]); raws.set(t, [...keep.values()].map(x => x[1])); thru.set(t, now);
+      moved.push(`${t.id} followed ${was.join(' and ')}, so it now follows ${now.size ? [...now.keys()].join(', ') : t.preds.length ? 'only its other links' : 'nothing and can start on the status date'}`);
     }
     if (moved.length) notes.push(`Links through level of effort: task ${moved.slice(0, 5).join('; task ')}${moved.length > 5 ? `; and ${moved.length - 5} more` : ''}. A task keeps the start the work before the level of effort allows.`);
     if (totals.length) notes.push(`Left out ${plural(totals.length, 'total row')} (${rowsOf(totals)}): counted as a task, a total would double the figures.`);
     const seen = new Map(), tasks = [];
+    const unread = t => t.preds.some(p => Number.isNaN(p.lag)) && c.bad(t.r, 'predecessors', `A lag in "${c.get(t.r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
     for (const t of all) {   // durations are read for the rows that stay, so a summary row may leave them blank
       if (out.has(t) || c.unique(t.r, 'id', seen, 'id') == null) continue;
       Object.assign(t, c.three(t.r, days, DURATION));
-      if (t.preds.some(p => Number.isNaN(p.lag))) c.bad(t.r, 'predecessors', `A lag in "${c.get(t.r, 'predecessors')}" is not readable. Write links like 12FS+5d, 14SS or 20FF-2d, with lags in working days: a decimal lag takes a point, such as 1.5d, and elapsed units such as 2ed are not read.`);
+      unread(t);
       tasks.push(t);
     }
-    for (const t of tasks) {
+    loe.forEach(unread);   // a level of effort row's links carry to the tasks after it, so they are checked as a task's are
+    for (const t of [...tasks, ...loe]) {
       const raw = raws.get(t);
       t.preds.forEach((p, i) => {
         if (p.id === t.id) return c.bad(t.r, 'predecessors', `Task ${t.id} lists itself as a predecessor.`);
@@ -687,8 +711,9 @@ const RK = (() => {
     }
     if (!c.errors.length && tasks.length) {
       const g = network(tasks);
+      const via = g.cycle && [...new Set(g.cycle.flatMap(t => g.cycle.map(u => thru.get(t)?.get(u.id)).filter(Boolean)))];
       if (g.cycle) c.bad({n: g.cycle[0].row}, 'predecessors',
-        `Tasks ${g.cycle.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop: each waits on another. Break the loop.`);
+        `Tasks ${g.cycle.map(t => `${t.id} (row ${t.row})`).join(', ')} form a loop${via.length ? ` through level of effort ${via.length > 1 ? 'rows' : 'row'} ${via.join(', ')}` : ''}: each waits on another. Break the loop.`);
     }
     return c.done('tasks', tasks, notes);
   }
