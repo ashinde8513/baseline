@@ -249,7 +249,7 @@ On 2026-12-11 the readers read four public sample files. A second parser, writte
 - **Project XML.** Elapsed durations are taken as the working days from start to finish, percent lags are read as no lag, links through an inactive task are not carried, and a level of effort task counts as a task, because Project has no such type. Each case is named in a note.
 - **Calendar.** One Monday-to-Friday calendar with no holidays, whatever the file's calendars say. The page calculates dates in one place only, the critical path test, and calculates float only when the file has none. Elapsed lags are converted at 5 working days for every 7 elapsed days, an average, so a lag can leave a small negative float that your scheduling tool would not show.
 - **The goals are prompts for a closer look, not pass marks.** A sound schedule can trip a check for a good reason. Check the pamphlet before you quote a goal in a formal review.
-- Never checked for any of the pages: Firefox, real Safari, a real screen reader and a real print.
+- Never checked for any of the pages: real Safari, a real screen reader and a real print. In Playwright's Firefox build on 2026-12-14, each page worked and logged one console error, for `/favicon.ico`.
 
 ## The risk page
 

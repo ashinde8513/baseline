@@ -1,6 +1,6 @@
 # PROJECT STATE — baseline
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ## Current status
 - Pull request "Risk page, Project and P6 readers, wide monthly paste, rollup rows found by their figures" (https://github.com/ashinde8513/baseline/pull/1) merged on 2026-12-11 as 17cce6b. It holds three finished feature branches: `feat/wide-paste` (9aac8e1), `feat/schedule-readers` (58a9b8b) and `feat/risk-page` (d55f73e). Pages run 48868512940 passed, and the live `index.html`, `schedule.html` and `risk.html` are byte-equal to the merged files.
@@ -15,7 +15,7 @@ Last updated: 2026-12-13
 - Private demo copies of the two published pages are kept outside this repository. They are the same files with the Content-Security-Policy line removed, because their host sets its own. They do not have the changes on this branch.
 
 ## Validation (2026-12-11)
-- Since this section was written, the branch was merged and is live (see Recent sessions). The pages were also loaded in Playwright's Firefox on 2026-12-13, where each logs one console error about `/favicon.ico`. The readers also read four public sample files on 2026-12-11 (README.md). The rest of this section is as written on 2026-12-11, when "this branch" meant `feat/readers-wide-risk`.
+- Since this section was written, the branch was merged and is live (see Recent sessions). The pages were also loaded in Playwright's Firefox on 2026-12-14, where each logs one console error about `/favicon.ico`. The readers also read four public sample files on 2026-12-11 (README.md). The rest of this section is as written on 2026-12-11, when "this branch" meant `feat/readers-wide-risk`.
 - `node --test` from the repository root on HEAD 0fd562a: 214 tests, 214 pass, 0 fail. The merge itself added one test, that all three pages carry the same top bar (8164cf9). Expected values in the tests are worked out by hand.
 - Wide paste and sum rows on `index.html` (9 independent review rounds). The ninth, on 3850743, found 0 High and 1 Medium, a README sentence that understated the whole-number limit below, now corrected. The code fix in 9aac8e1 makes a group row written with fewer decimals than its lines read right (108.33, where 234ad78 read 216.73 with no note). Two written limits read double with no note: a group row rounded from the source when more than about one figure in ten carries an extra decimal, and a group row in whole numbers rounded one place coarser than its lines (37 of 40 files in a reviewer's sets). Measured at 9fa3ed9 (sixth round, generated files, 231 kinds x 300 and 14 clean kinds x 2,000): real work packages lost fell from 14,238 to 125, all named in a note, and sum rows counted with no note fell from 4,105 to 22. Measured at 234ad78 against 9fa3ed9 (seeds 808 to 810, 3,600 snapshot, 3,600 time-phased and 1,200 wide group-row files, 120 wide and 3,600 clean files): one file went from right to wrong, a clean $M two-decimal snapshot that loses one work package, named in a note; none newly refused, none newly silent. Measured at 9aac8e1 against 234ad78 (builder's sets, 4,200 snapshot, 4,200 time-phased, 2,100 wide, 7,000 clean, 4,620 stray-cell snapshot and time-phased files): no file that read right changed class, and the "may be a subtotal" note shows on a few more files. In a reviewer's sets, files that read double with no note fell from 35 of 40 to 0 with a one-decimal group row over lines in cents of 0.5 to 9, from 24 to 18 of 320 with three stray cells, and from 98 to 78 of 320 with six. The builder's browser harness passed 18 of 18 at that commit. The rates that stay open are in the README under **Earned value limitations**; the newer measure is used where two disagree.
 - Risk page (7 independent review rounds). The last verdict, on 5d10950, was ship: 0 High, 0 Medium, 149 of 149 tests passing at that commit. A regression sweep against 7825c58 found identical counts on 4,000 generated cost files (right 3,420, noted 534, refused 46) and no new refusals on 4,000 more, and 40,000 rows loaded in 215 ms and 166 ms. Chromium and WebKit at 1280 and 375 pixels showed the new notes and the load dialog with no page error. The Medium left from round 6, an ordinary-named subtotal counted twice with no note when its range is further than 10% from the sum of its rows, became a written limit in `docs/risk-method.md` in round 7. The only later commit, d55f73e, changed that doc. A docs check on the merged branch found one more case counted twice with no note, an ordinary-named subtotal whose most likely is rounded (4 probes, all silent); it is a written limit too.
@@ -65,9 +65,9 @@ Last updated: 2026-12-13
 
 ## Recent sessions
 <!-- SESSIONS:newest-first -->
-### 2026-12-13 - Claude - Three pages are public
+### 2026-12-14 - Claude - Three pages are public
 - Pull request "Risk page, Project and P6 readers, wide monthly paste, rollup rows found by their figures" (https://github.com/ashinde8513/baseline/pull/1) merged on 2026-12-11 as 17cce6b. Pages run 48868512940 passed. The live `index.html`, `schedule.html` and `risk.html` at https://ashinde8513.github.io/baseline/ are byte-equal to the merged files.
-- Chromium and WebKit live: 0 console messages, 0 page errors, 0 outside requests on all three pages. Firefox on 2026-12-13: the same favicon console error on each page. The fix is on branch `fix/inline-icon`, not pushed.
+- Chromium and WebKit live: 0 console messages, 0 page errors, 0 outside requests on all three pages. Firefox on 2026-12-14: the same favicon console error on each page. The fix is on branch `fix/inline-icon`, not pushed.
 - Not verified: real Safari, a real screen reader, real print.
 
 ### 2026-12-11 — Claude — Three pages on one branch
