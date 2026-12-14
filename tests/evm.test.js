@@ -86,7 +86,9 @@ test('the page is self-contained: one-line CSP, shared nav, no network or storag
   assert.match(lines[at - 2], /charset="utf-8"/);
   assert.ok(html.includes('<nav class="pages" aria-label="Baseline pages"><a href="index.html" aria-current="page">Earned value</a><a href="schedule.html">Schedule health</a><a href="risk.html">Risk</a></nav>'));
   for (const banned of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource', 'localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', '<link', '@import', 'url(', ' src=', '<iframe', '<form'])
-    assert.ok(!html.includes(banned), `the page must not contain ${banned}`);
+    assert.ok(!html.replace('<link rel="icon" href="data:,">', '').includes(banned), `the page must not contain ${banned}`);
+  for (const file of ['index.html', 'schedule.html', 'risk.html'])
+    assert.deepEqual(fs.readFileSync(path.join(root, file), 'utf8').match(/<link[^>]*>/g), ['<link rel="icon" href="data:,">'], `${file}: the inline icon is the only link, so a browser does not ask for /favicon.ico`);
   assert.ok(html.includes('Runs entirely in this browser tab. Nothing is uploaded.'));
 });
 
