@@ -58,7 +58,7 @@ Last updated: 2026-12-13
 - None of the pages is a certified earned value management system, and none produces contract deliverables.
 
 ## Exact next step
-1. Merge the inline icon line for the three pages (branch `fix/inline-icon`, which waits for the owner's approval to push), so Firefox stops logging a console error for `/favicon.ico`. Then load the three live pages in Firefox and confirm that the console is clean.
+1. The inline icon line for the three pages is on branch `fix/inline-icon`. Until it is merged, Firefox logs one console error per page for `/favicon.ico`. Once it is merged, load the three live pages in Firefox and confirm that the console is clean.
 2. Then test the readers on a real export that holds progress, constraints, a baseline and Project links.
 3. Run the checks that were never run: real Safari, a real screen reader and a real print, on all three pages. Also open each page from Finder in Chrome and Safari to confirm the offline path, download one CSV and open the print preview, and repeat on the hosted pages.
 4. Try the earned value page on an export with the real column layout but non-sensitive numbers, such as a time-phased cost export or a wide monthly export. Record any header that is not recognized and add it as an alias with a test.
